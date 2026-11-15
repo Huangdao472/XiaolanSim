@@ -1,0 +1,229 @@
+import { useEffect, useState } from "react";
+import { audioManager, type SfxName } from "./audio/audioManager";
+import { campaignLevels } from "./content/campaign";
+import {
+  loadCampaignProgress,
+  saveCampaignProgress,
+  type CampaignProgress,
+} from "./content/campaignProgress";
+import { creditGroups, privacyPolicy } from "./content/siteContent";
+import { EditorScreen } from "./editor/EditorScreen";
+import type { MapTheme } from "./render/MapRenderer";
+import type { LevelConfig } from "./types/game";
+import { GameScreen } from "./ui/GameScreen";
+import { InfoPage } from "./ui/InfoPage";
+import { LevelBriefing } from "./ui/LevelBriefing";
+import { StartMenu } from "./ui/StartMenu";
+import styles from "./App.module.css";
+
+type Screen = "menu" | "briefing" | "game" | "editor" | "privacy" | "credits";
+
+export default function App() {
+  const [screen, setScreen] = useState<Screen>(() => {
+    const requested = new URLSearchParams(window.location.search).get("screen");
+    return requested === "editor" || requested === "privacy" || requested === "credits"
+      ? requested
+      : "menu";
+  });
+  const [progress, setProgress] = useState<CampaignProgress>(loadCampaignProgress);
+  const [selectedLevelIndex, setSelectedLevelIndex] = useState(1);
+  const [activeLevel, setActiveLevel] = useState<LevelConfig>(campaignLevels[0]!.level);
+  const [activeLevelNumber, setActiveLevelNumber] = useState(1);
+  const [customRun, setCustomRun] = useState(false);
+  const [runKey, setRunKey] = useState(0);
+  const [theme, setTheme] = useState<MapTheme>(() => {
+    const saved = localStorage.getItem("xiaolan-theme");
+    return saved === "dark" ? "dark" : "light";
+  });
+  const [musicEnabled, setMusicEnabled] = useState(
+    () => localStorage.getItem("xiaolan-music") !== "off",
+  );
+  const [soundEnabled, setSoundEnabled] = useState(
+    () => localStorage.getItem("xiaolan-sound") !== "off",
+  );
+  const [debugEnabled, setDebugEnabled] = useState(
+    () => localStorage.getItem("xiaolan-debug") === "on",
+  );
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("xiaolan-theme", theme);
+  }, [theme]);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [screen]);
+
+  useEffect(() => {
+    localStorage.setItem("xiaolan-sound", soundEnabled ? "on" : "off");
+    audioManager.setSoundEnabled(soundEnabled);
+  }, [soundEnabled]);
+
+  useEffect(() => {
+    localStorage.setItem("xiaolan-music", musicEnabled ? "on" : "off");
+    audioManager.setMusicEnabled(musicEnabled);
+  }, [musicEnabled]);
+
+  useEffect(() => {
+    audioManager.setScene(screen === "game" ? "game" : "menu");
+  }, [screen]);
+
+  useEffect(() => {
+    localStorage.setItem("xiaolan-debug", debugEnabled ? "on" : "off");
+    if (debugEnabled) {
+      setProgress((current) => {
+        if (current.unlocked >= campaignLevels.length) return current;
+        const next = { ...current, unlocked: campaignLevels.length };
+        saveCampaignProgress(next);
+        return next;
+      });
+    }
+  }, [debugEnabled]);
+
+  const selectLevel = (index: number) => {
+    if (debugEnabled || index <= progress.unlocked) setSelectedLevelIndex(index);
+  };
+
+  const prepareCampaignLevel = (index: number) => {
+    const campaign = campaignLevels.find((item) => item.index === index) ?? campaignLevels[0]!;
+    setSelectedLevelIndex(index);
+    setActiveLevel(campaign.level);
+    setActiveLevelNumber(campaign.index);
+    setCustomRun(false);
+    setScreen("briefing");
+  };
+
+  const startActiveGame = () => {
+    setRunKey((value) => value + 1);
+    setScreen("game");
+  };
+
+  const restartGame = () => {
+    setRunKey((value) => value + 1);
+  };
+
+  const loadCustomLevel = (customLevel: LevelConfig) => {
+    setActiveLevel(customLevel);
+    setActiveLevelNumber(0);
+    setCustomRun(true);
+    setRunKey((value) => value + 1);
+    setScreen("game");
+  };
+
+  const recordCompletion = (stars: number, _score: number) => {
+    if (customRun || activeLevelNumber < 1) return;
+    setProgress((current) => {
+      const next = {
+        unlocked: Math.max(
+          current.unlocked,
+          Math.min(campaignLevels.length, activeLevelNumber + 1),
+        ),
+        stars: {
+          ...current.stars,
+          [activeLevelNumber]: Math.max(current.stars[activeLevelNumber] ?? 0, stars),
+        },
+      };
+      saveCampaignProgress(next);
+      return next;
+    });
+  };
+
+  const nextLevel = () => {
+    if (customRun) {
+      setScreen("menu");
+      return;
+    }
+    prepareCampaignLevel(Math.min(campaignLevels.length, activeLevelNumber + 1));
+  };
+
+  const unlockAllLevels = () => {
+    setDebugEnabled(true);
+    const next = { ...progress, unlocked: campaignLevels.length };
+    setProgress(next);
+    saveCampaignProgress(next);
+  };
+
+  let content;
+  if (screen === "menu") {
+    content = (
+      <StartMenu
+        levels={campaignLevels}
+        progress={progress}
+        selectedIndex={selectedLevelIndex}
+        theme={theme}
+        musicEnabled={musicEnabled}
+        soundEnabled={soundEnabled}
+        debugEnabled={debugEnabled}
+        onSelectLevel={selectLevel}
+        onThemeChange={setTheme}
+        onMusicChange={setMusicEnabled}
+        onSoundChange={setSoundEnabled}
+        onDebugChange={setDebugEnabled}
+        onEnterLevel={prepareCampaignLevel}
+        onOpenEditor={() => setScreen("editor")}
+        onOpenPrivacy={() => setScreen("privacy")}
+        onOpenCredits={() => setScreen("credits")}
+      />
+    );
+  } else if (screen === "briefing") {
+    const campaign =
+      campaignLevels.find((item) => item.index === activeLevelNumber) ?? campaignLevels[0]!;
+    content = (
+      <LevelBriefing
+        campaignLevel={campaign}
+        bestStars={progress.stars[campaign.index] ?? 0}
+        onBack={() => setScreen("menu")}
+        onStart={startActiveGame}
+      />
+    );
+  } else if (screen === "privacy") {
+    content = (
+      <InfoPage
+        kind="privacy"
+        updatedAt={privacyPolicy.updatedAt}
+        intro={privacyPolicy.intro}
+        sections={privacyPolicy.sections}
+        onBack={() => setScreen("menu")}
+      />
+    );
+  } else if (screen === "credits") {
+    content = <InfoPage kind="credits" groups={creditGroups} onBack={() => setScreen("menu")} />;
+  } else if (screen === "editor") {
+    content = <EditorScreen onExit={() => setScreen("menu")} onPlaytest={loadCustomLevel} />;
+  } else {
+    content = (
+      <GameScreen
+        key={`${activeLevel.id}-${runKey}`}
+        level={activeLevel}
+        levelNumber={activeLevelNumber}
+        theme={theme}
+        debugEnabled={debugEnabled}
+        onExit={() => setScreen("menu")}
+        onRestart={restartGame}
+        onLoadLevel={loadCustomLevel}
+        onLevelComplete={recordCompletion}
+        onNextLevel={nextLevel}
+        onUnlockAll={unlockAllLevels}
+        hasNextLevel={!customRun && activeLevelNumber < campaignLevels.length}
+      />
+    );
+  }
+
+  return (
+    <div
+      key={`${screen}-${activeLevelNumber}`}
+      className={styles.page}
+      onClick={(event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        const button = target.closest("button");
+        if (button && !button.hasAttribute("disabled")) {
+          const requested = button.dataset.sfx as SfxName | undefined;
+          audioManager.playSfx(requested ?? "click");
+        }
+      }}
+    >
+      {content}
+    </div>
+  );
+}

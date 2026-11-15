@@ -1,0 +1,139 @@
+import type { EdgeConfig, LevelConfig, PathResult, Point } from "../types/game";
+
+export function isPeakMinute(gameMinute: number) {
+  return (
+    (gameMinute >= 450 && gameMinute <= 510) ||
+    (gameMinute >= 690 && gameMinute <= 810) ||
+    (gameMinute >= 1050 && gameMinute <= 1170)
+  );
+}
+
+function orientedPoints(edge: EdgeConfig, from: string): Point[] {
+  // Route geometry belongs to the caller, never to the shared map configuration.
+  const points = edge.points.map((point) => ({ ...point }));
+  return edge.from === from ? points : points.reverse();
+}
+
+export function pathTravelMinutes(edge: EdgeConfig, gameMinute: number) {
+  return edge.minutes * (isPeakMinute(gameMinute) ? edge.peakCongestion : 1);
+}
+
+export function findShortestPath(
+  level: LevelConfig,
+  fromId: string,
+  toId: string,
+  gameMinute: number,
+): PathResult | null {
+  if (fromId === toId) {
+    const station = level.stations.find((item) => item.id === fromId);
+    return station
+      ? {
+          stationIds: [fromId],
+          edgeIds: [],
+          points: [{ ...station.position }],
+          minutes: 0,
+        }
+      : null;
+  }
+
+  const ids = level.stations.map((station) => station.id);
+  if (!ids.includes(fromId) || !ids.includes(toId)) return null;
+
+  const distances = new Map<string, number>(ids.map((id) => [id, Number.POSITIVE_INFINITY]));
+  const previous = new Map<string, { stationId: string; edgeId: string }>();
+  const unvisited = new Set(ids);
+  distances.set(fromId, 0);
+
+  while (unvisited.size > 0) {
+    let current: string | null = null;
+    let currentDistance = Number.POSITIVE_INFINITY;
+    for (const id of unvisited) {
+      const distance = distances.get(id) ?? Number.POSITIVE_INFINITY;
+      if (distance < currentDistance) {
+        current = id;
+        currentDistance = distance;
+      }
+    }
+    if (current === null || currentDistance === Number.POSITIVE_INFINITY) break;
+    if (current === toId) break;
+    unvisited.delete(current);
+
+    for (const edge of level.edges) {
+      const neighbor = edge.from === current ? edge.to : edge.to === current ? edge.from : null;
+      if (neighbor === null) continue;
+      if (!unvisited.has(neighbor)) continue;
+      const nextDistance = currentDistance + pathTravelMinutes(edge, gameMinute);
+      if (nextDistance < (distances.get(neighbor) ?? Number.POSITIVE_INFINITY)) {
+        distances.set(neighbor, nextDistance);
+        previous.set(neighbor, { stationId: current, edgeId: edge.id });
+      }
+    }
+  }
+
+  if (!Number.isFinite(distances.get(toId) ?? Number.POSITIVE_INFINITY)) return null;
+
+  const stationIds = [toId];
+  const edgeIds: string[] = [];
+  let cursor = toId;
+  while (cursor !== fromId) {
+    const step = previous.get(cursor);
+    if (!step) return null;
+    edgeIds.unshift(step.edgeId);
+    stationIds.unshift(step.stationId);
+    cursor = step.stationId;
+  }
+
+  const points: Point[] = [];
+  for (let index = 0; index < edgeIds.length; index += 1) {
+    const edgeId = edgeIds[index];
+    const stationId = stationIds[index];
+    if (!edgeId || !stationId) continue;
+    const edge = level.edges.find((item) => item.id === edgeId);
+    if (!edge) return null;
+    const segment = orientedPoints(edge, stationId);
+    const previousPoint = points[points.length - 1];
+    const firstPoint = segment[0];
+    const sharesEndpoint = previousPoint && firstPoint &&
+      previousPoint.x === firstPoint.x && previousPoint.y === firstPoint.y;
+    points.push(...(sharesEndpoint ? segment.slice(1) : segment));
+  }
+
+  return {
+    stationIds,
+    edgeIds,
+    points,
+    minutes: distances.get(toId) ?? 0,
+  };
+}
+
+export function pointAlongPath(points: Point[], progress: number): Point {
+  if (points.length === 0) return { x: 0.5, y: 0.5 };
+  if (points.length === 1) return points[0] ?? { x: 0.5, y: 0.5 };
+  const clamped = Math.max(0, Math.min(1, progress));
+  const lengths: number[] = [];
+  let total = 0;
+  for (let index = 1; index < points.length; index += 1) {
+    const previousPoint = points[index - 1];
+    const currentPoint = points[index];
+    if (!previousPoint || !currentPoint) continue;
+    const length = Math.hypot(currentPoint.x - previousPoint.x, currentPoint.y - previousPoint.y);
+    lengths.push(length);
+    total += length;
+  }
+  let targetLength = total * clamped;
+  for (let index = 1; index < points.length; index += 1) {
+    const previousPoint = points[index - 1];
+    const currentPoint = points[index];
+    const segmentLength = lengths[index - 1] ?? 0;
+    if (!previousPoint || !currentPoint) continue;
+    if (targetLength <= segmentLength || index === points.length - 1) {
+      const local = segmentLength === 0 ? 0 : targetLength / segmentLength;
+      return {
+        x: previousPoint.x + (currentPoint.x - previousPoint.x) * local,
+        y: previousPoint.y + (currentPoint.y - previousPoint.y) * local,
+      };
+    }
+    targetLength -= segmentLength;
+  }
+  return points[points.length - 1] ?? { x: 0.5, y: 0.5 };
+}

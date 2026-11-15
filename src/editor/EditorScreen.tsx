@@ -1,0 +1,778 @@
+import { useEffect, useRef, useState } from "react";
+import { parseLevelConfig, tutorialLevel } from "../content/loadLevel";
+import type {
+  DecorationConfig,
+  LevelConfig,
+  Point,
+  StationConfig,
+  StationGlyph,
+  StationKind,
+} from "../types/game";
+import { Icon } from "../ui/Icons";
+import { EditorCanvas } from "./EditorCanvas";
+import { moveStationWithRoads } from "./mapEdits";
+import { editorToolLabels, type EditorSelection, type EditorTool } from "./editorTypes";
+import styles from "./EditorScreen.module.css";
+
+const DRAFT_KEY = "xiaolan-level-draft-v1";
+
+interface EditorScreenProps {
+  onExit: () => void;
+  onPlaytest: (level: LevelConfig) => void;
+}
+
+const toolIcons: Record<EditorTool, "cursor" | "map" | "route" | "water" | "tree" | "cube"> = {
+  select: "cursor",
+  station: "map",
+  road: "route",
+  water: "water",
+  park: "tree",
+  building: "cube",
+};
+
+const stationKinds: Array<{ value: StationKind; label: string }> = [
+  { value: "dormitory", label: "宿舍区" },
+  { value: "teaching", label: "教学区" },
+  { value: "academy", label: "学院楼" },
+  { value: "study", label: "自习区" },
+  { value: "life", label: "生活区" },
+];
+
+const stationGlyphs: Array<{ value: StationGlyph; label: string }> = [
+  { value: "dormitory", label: "宿舍" },
+  { value: "teaching", label: "教学楼" },
+  { value: "academy", label: "学院楼" },
+  { value: "study", label: "自习区" },
+  { value: "food", label: "食堂" },
+  { value: "gate", label: "校门" },
+  { value: "hospital", label: "校医院" },
+  { value: "parcel", label: "快递点" },
+];
+
+function cloneLevel(level: LevelConfig): LevelConfig {
+  return structuredClone(level);
+}
+
+function normalizeWeights(weights: Record<string, number>, stationIds: string[]) {
+  const next = Object.fromEntries(
+    stationIds.map((id) => [id, Math.max(0, weights[id] ?? 1)]),
+  );
+  const total = Object.values(next).reduce((sum, weight) => sum + weight, 0);
+  if (total <= 0) {
+    return Object.fromEntries(stationIds.map((id) => [id, 1 / stationIds.length]));
+  }
+  return Object.fromEntries(
+    Object.entries(next).map(([id, weight]) => [id, Number((weight / total).toFixed(4))]),
+  );
+}
+
+function normalizeDemand(level: LevelConfig) {
+  const ids = level.stations.map((station) => station.id);
+  return {
+    ...level,
+    demandWindows: level.demandWindows.map((window) => ({
+      ...window,
+      originWeights: normalizeWeights(window.originWeights, ids),
+      destinationWeights: normalizeWeights(window.destinationWeights, ids),
+    })),
+  };
+}
+
+function createNewLevel(): LevelConfig {
+  const source = cloneLevel(tutorialLevel);
+  const removedId = "eastgate";
+  const stayIds = new Set(source.stations.filter((station) => station.id !== removedId).map((station) => station.id));
+  const next: LevelConfig = {
+    ...source,
+    id: `custom-${Date.now()}`,
+    name: "未命名地图",
+    subtitle: "自定义关卡",
+    description: "在编辑器中创建自己的校园调度地图。",
+    stations: source.stations.filter((station) => station.id !== removedId),
+    edges: source.edges.filter(
+      (edge) => stayIds.has(edge.from) && stayIds.has(edge.to),
+    ),
+    decorations: [],
+    tutorial: {
+      ...source.tutorial,
+      title: "自定义运营日",
+      description: "观察客流、提前布车，并让站点保持可用运力。",
+      goal: "完成一次有效的车辆调运。",
+    },
+  };
+  return normalizeDemand(next);
+}
+
+function loadDraft() {
+  try {
+    const saved = localStorage.getItem(DRAFT_KEY);
+    return saved ? parseLevelConfig(JSON.parse(saved)) : createNewLevel();
+  } catch {
+    return createNewLevel();
+  }
+}
+
+function updateWeightsAfterRemove(weights: Record<string, number>, stationId: string) {
+  const next = { ...weights };
+  delete next[stationId];
+  return next;
+}
+
+function nextNumericId(prefix: string, existing: string[]) {
+  let index = 1;
+  while (existing.includes(`${prefix}-${index}`)) index += 1;
+  return `${prefix}-${index}`;
+}
+
+function minuteToTime(minute: number) {
+  return `${String(Math.floor(minute / 60) % 24).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+}
+
+function timeToMinute(value: string, fallback: number) {
+  const [hour = Number.NaN, minute = Number.NaN] = value.split(":").map(Number);
+  return Number.isFinite(hour) && Number.isFinite(minute)
+    ? Math.max(0, Math.min(1439, hour * 60 + minute))
+    : fallback;
+}
+
+function stationTruckCount(level: LevelConfig, station: StationConfig) {
+  return station.initialTrucks ??
+    (station.id === level.unit.truckStartStationId ? level.unit.truckCount : 0);
+}
+
+function stationWorkerCount(level: LevelConfig, station: StationConfig) {
+  return station.initialWorkers ??
+    (station.id === level.unit.truckStartStationId ? level.unit.workerCount : 0);
+}
+
+function withExplicitVehicleAllocations(level: LevelConfig): LevelConfig {
+  return {
+    ...level,
+    stations: level.stations.map((station) => ({
+      ...station,
+      initialTrucks: stationTruckCount(level, station),
+      initialWorkers: stationWorkerCount(level, station),
+    })),
+  };
+}
+
+function syncVehicleTotals(level: LevelConfig): LevelConfig {
+  const truckCount = level.stations.reduce(
+    (sum, station) => sum + (station.initialTrucks ?? 0),
+    0,
+  );
+  const workerCount = level.stations.reduce(
+    (sum, station) => sum + (station.initialWorkers ?? 0),
+    0,
+  );
+  const truckStart =
+    level.stations.find((station) => (station.initialTrucks ?? 0) > 0)?.id ??
+    level.stations.find((station) => station.id === level.unit.truckStartStationId)?.id ??
+    level.stations[0]?.id ??
+    level.unit.truckStartStationId;
+  return {
+    ...level,
+    unit: {
+      ...level.unit,
+      truckCount,
+      workerCount,
+      truckStartStationId: truckStart,
+    },
+  };
+}
+
+export function EditorScreen({ onExit, onPlaytest }: EditorScreenProps) {
+  const [level, setLevel] = useState<LevelConfig>(loadDraft);
+  const [tool, setTool] = useState<EditorTool>("select");
+  const [selection, setSelection] = useState<EditorSelection>(null);
+  const [roadStartId, setRoadStartId] = useState<string | null>(null);
+  const [pointer, setPointer] = useState<Point | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [saveLabel, setSaveLabel] = useState("已载入");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [historyTick, setHistoryTick] = useState(0);
+  const pastRef = useRef<LevelConfig[]>([]);
+  const futureRef = useRef<LevelConfig[]>([]);
+  const dragSnapshotRef = useRef<LevelConfig | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const pushHistory = (snapshot = level) => {
+    pastRef.current.push(cloneLevel(snapshot));
+    if (pastRef.current.length > 40) pastRef.current.shift();
+    futureRef.current = [];
+    setHistoryTick((value) => value + 1);
+  };
+
+  const commit = (next: LevelConfig) => {
+    pushHistory();
+    setLevel(next);
+    setDirty(true);
+    setSaveLabel("未保存");
+  };
+
+  const showNotice = (message: string) => {
+    setNotice(message);
+    window.setTimeout(() => setNotice(null), 2200);
+  };
+
+  useEffect(() => {
+    if (!dirty) return;
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(level));
+        setDirty(false);
+        setSaveLabel("已自动保存");
+      } catch {
+        setSaveLabel("自动保存失败");
+      }
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [dirty, level]);
+
+  useEffect(() => {
+    setRoadStartId(null);
+  }, [tool]);
+
+  const updateStation = (id: string, patch: Partial<StationConfig>, recordHistory = true) => {
+    const current = patch.position ? moveStationWithRoads(level, id, patch.position) : level;
+    const next = {
+      ...current,
+      stations: current.stations.map((station) =>
+        station.id === id ? { ...station, ...patch } : station,
+      ),
+    };
+    if (recordHistory) commit(next);
+    else setLevel(next);
+  };
+
+  const moveStation = (id: string, position: Point) => {
+    setLevel((current) => moveStationWithRoads(current, id, position));
+    setDirty(true);
+    setSaveLabel("未保存");
+  };
+
+  const updateStationAllocation = (
+    id: string,
+    key: "initialTrucks" | "initialWorkers",
+    value: number,
+  ) => {
+    const explicit = withExplicitVehicleAllocations(level);
+    const maximum = key === "initialTrucks" ? 12 : 8;
+    const stations = explicit.stations.map((station) =>
+      station.id === id
+        ? {
+            ...station,
+            [key]: Math.max(0, Math.min(maximum, Math.round(value))),
+          }
+        : station,
+    );
+    commit(syncVehicleTotals({ ...explicit, stations }));
+  };
+
+  const addStation = (position: Point) => {
+    const explicit = withExplicitVehicleAllocations(level);
+    const id = nextNumericId("station", level.stations.map((station) => station.id));
+    const number = level.stations.length + 1;
+    const station: StationConfig = {
+      id,
+      name: `新站点 ${number}`,
+      shortName: `站点${number}`,
+      kind: "life",
+      glyph: "gate",
+      position,
+      capacity: 30,
+      initialAvailable: 12,
+      initialLowBattery: 0,
+      initialUnavailable: 0,
+      initialWaiting: 0,
+      initialTrucks: 0,
+      initialWorkers: 0,
+    };
+    const next = normalizeDemand({
+      ...syncVehicleTotals(explicit),
+      stations: [...explicit.stations, station],
+    });
+    commit(next);
+    setSelection({ type: "station", id });
+    showNotice("已添加站点");
+  };
+
+  const addRoad = (stationId: string) => {
+    if (!roadStartId) {
+      setRoadStartId(stationId);
+      setSelection({ type: "station", id: stationId });
+      showNotice("请选择第二个站点");
+      return;
+    }
+    if (roadStartId === stationId) {
+      setRoadStartId(null);
+      showNotice("已取消道路起点");
+      return;
+    }
+    if (
+      level.edges.some(
+        (edge) =>
+          (edge.from === roadStartId && edge.to === stationId) ||
+          (edge.from === stationId && edge.to === roadStartId),
+      )
+    ) {
+      setRoadStartId(null);
+      showNotice("这两个站点已经连接");
+      return;
+    }
+    const from = level.stations.find((station) => station.id === roadStartId);
+    const to = level.stations.find((station) => station.id === stationId);
+    if (!from || !to) return;
+    const dx = to.position.x - from.position.x;
+    const dy = to.position.y - from.position.y;
+    const length = Math.max(1, Math.hypot(dx, dy));
+    const bend = Math.min(70, length * 0.13);
+    const midpoint: Point = {
+      x: Number(((from.position.x + to.position.x) / 2 - (dy / length) * bend).toFixed(2)),
+      y: Number(((from.position.y + to.position.y) / 2 + (dx / length) * bend).toFixed(2)),
+    };
+    const edgeId = `edge-${from.id}-${to.id}`;
+    const next: LevelConfig = {
+      ...level,
+      edges: [
+        ...level.edges,
+        {
+          id: edgeId,
+          from: from.id,
+          to: to.id,
+          points: [from.position, midpoint, to.position],
+          minutes: Number((1.4 + length / 140).toFixed(1)),
+          arterial: true,
+          peakCongestion: 1.2,
+        },
+      ],
+    };
+    commit(next);
+    setSelection({ type: "edge", id: edgeId });
+    setRoadStartId(null);
+    showNotice("道路已连接");
+  };
+
+  const addDecoration = (type: DecorationConfig["type"], position: Point) => {
+    const id = nextNumericId(
+      `deco-${type}`,
+      (level.decorations ?? []).map((decoration) => decoration.id),
+    );
+    const decorationWidth = type === "building" ? 108 : 216;
+    const decorationHeight = type === "building" ? 47 : 115;
+    const decoration: DecorationConfig = {
+      id,
+      type,
+      x: Math.max(
+        0,
+        Math.min(level.coordinateSystem.width - decorationWidth, position.x - decorationWidth / 2),
+      ),
+      y: Math.max(
+        0,
+        Math.min(level.coordinateSystem.height - decorationHeight, position.y - decorationHeight / 2),
+      ),
+      width: decorationWidth,
+      height: decorationHeight,
+      rotation: 0,
+      ...(type === "water" ? { rings: 3 } : {}),
+    };
+    commit({ ...level, decorations: [...(level.decorations ?? []), decoration] });
+    setSelection({ type: "decoration", id });
+    showNotice("已添加地图装饰");
+  };
+
+  const moveDecoration = (id: string, position: Point) => {
+    setLevel((current) => ({
+      ...current,
+      decorations: (current.decorations ?? []).map((decoration) =>
+        decoration.id === id ? { ...decoration, ...position } : decoration,
+      ),
+    }));
+    setDirty(true);
+  };
+
+  const resizeDecoration = (id: string, width: number, height: number) => {
+    setLevel((current) => ({
+      ...current,
+      decorations: (current.decorations ?? []).map((decoration) =>
+        decoration.id === id ? { ...decoration, width, height } : decoration,
+      ),
+    }));
+    setDirty(true);
+  };
+
+  const moveEdgeControl = (id: string, position: Point) => {
+    setLevel((current) => ({
+      ...current,
+      edges: current.edges.map((edge) =>
+        edge.id === id
+          ? { ...edge, points: [edge.points[0]!, position, edge.points[edge.points.length - 1]!] }
+          : edge,
+      ),
+    }));
+    setDirty(true);
+  };
+
+  const beginEdit = () => {
+    dragSnapshotRef.current = cloneLevel(level);
+  };
+
+  const endEdit = () => {
+    if (!dragSnapshotRef.current) return;
+    if (JSON.stringify(dragSnapshotRef.current) !== JSON.stringify(level)) {
+      pushHistory(dragSnapshotRef.current);
+    }
+    dragSnapshotRef.current = null;
+    setDirty(true);
+    setSaveLabel("未保存");
+  };
+
+  const deleteSelection = () => {
+    if (!selection) return;
+    if (selection.type === "station") {
+      const explicit = withExplicitVehicleAllocations(level);
+      const stations = explicit.stations.filter((station) => station.id !== selection.id);
+      const edges = level.edges.filter(
+        (edge) => edge.from !== selection.id && edge.to !== selection.id,
+      );
+      const demandWindows = explicit.demandWindows.map((window) => ({
+        ...window,
+        originWeights: updateWeightsAfterRemove(window.originWeights, selection.id),
+        destinationWeights: updateWeightsAfterRemove(window.destinationWeights, selection.id),
+      }));
+      const withStation = normalizeDemand({
+        ...explicit,
+        stations,
+        edges,
+        demandWindows,
+      });
+      const synchronized = syncVehicleTotals(withStation);
+      commit(synchronized);
+    } else if (selection.type === "edge") {
+      commit({ ...level, edges: level.edges.filter((edge) => edge.id !== selection.id) });
+    } else {
+      commit({
+        ...level,
+        decorations: (level.decorations ?? []).filter(
+          (decoration) => decoration.id !== selection.id,
+        ),
+      });
+    }
+    setSelection(null);
+  };
+
+  const undo = () => {
+    const previous = pastRef.current.pop();
+    if (!previous) return;
+    futureRef.current.push(cloneLevel(level));
+    setLevel(previous);
+    setSelection(null);
+    setDirty(true);
+    setHistoryTick((value) => value + 1);
+  };
+
+  const redo = () => {
+    const next = futureRef.current.pop();
+    if (!next) return;
+    pastRef.current.push(cloneLevel(level));
+    setLevel(next);
+    setSelection(null);
+    setDirty(true);
+    setHistoryTick((value) => value + 1);
+  };
+
+  const saveNow = () => {
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(level));
+      setDirty(false);
+      setSaveLabel("已保存");
+      showNotice("草稿已保存");
+    } catch {
+      showNotice("保存失败");
+    }
+  };
+
+  const exportLevel = () => {
+    const blob = new Blob([JSON.stringify(level, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${level.name || "custom-map"}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const importLevel = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const imported = parseLevelConfig(JSON.parse(await file.text()));
+      commit(normalizeDemand(imported));
+      setSelection(null);
+      showNotice("地图已导入");
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : "地图导入失败");
+    }
+  };
+
+  const playtest = () => {
+    try {
+      const validated = parseLevelConfig(cloneLevel(level));
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(validated));
+      onPlaytest(validated);
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : "地图配置不完整");
+    }
+  };
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const editingText =
+        target &&
+        (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
+          target.isContentEditable);
+      if (editingText) return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        saveNow();
+      } else if (event.key === "Delete" || event.key === "Backspace") {
+        event.preventDefault();
+        deleteSelection();
+      } else if (event.key === "Escape") {
+        setRoadStartId(null);
+        setSelection(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  });
+
+  const selectedStation =
+    selection?.type === "station"
+      ? level.stations.find((station) => station.id === selection.id)
+      : null;
+  const selectedEdge =
+    selection?.type === "edge"
+      ? level.edges.find((edge) => edge.id === selection.id)
+      : null;
+  const selectedDecoration =
+    selection?.type === "decoration"
+      ? level.decorations?.find((decoration) => decoration.id === selection.id)
+      : null;
+
+  return (
+    <div className={styles.screen}>
+      <header className={styles.header}>
+        <button type="button" className={styles.backButton} onClick={onExit} aria-label="退出编辑器">
+          <Icon name="exit" size={19} />
+        </button>
+        <div className={styles.editorBrand}>
+          <span><Icon name="map" size={21} /></span>
+          <div><small>MAP CREATOR</small><strong>地图编辑器</strong></div>
+        </div>
+        <input
+          className={styles.mapName}
+          value={level.name}
+          onChange={(event) => commit({ ...level, name: event.target.value })}
+          aria-label="地图名称"
+        />
+        <span className={dirty ? styles.saveDirty : styles.saveState}>{saveLabel}</span>
+        <div className={styles.headerActions}>
+          <button type="button" onClick={undo} disabled={pastRef.current.length === 0} aria-label="撤销">
+            <Icon name="undo" size={17} />
+          </button>
+          <button type="button" onClick={redo} disabled={futureRef.current.length === 0} aria-label="重做">
+            <Icon name="redo" size={17} />
+          </button>
+          <button type="button" onClick={saveNow}>
+            <Icon name="save" size={17} />保存
+          </button>
+          <button type="button" onClick={() => fileInputRef.current?.click()}>
+            <Icon name="upload" size={16} />导入
+          </button>
+          <button type="button" onClick={exportLevel}>
+            <Icon name="download" size={16} />导出
+          </button>
+          <button type="button" className={styles.playButton} onClick={playtest}>
+            <Icon name="play" size={16} />试玩
+          </button>
+        </div>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          onChange={(event) => void importLevel(event.target.files?.[0])}
+        />
+      </header>
+
+      <main className={styles.workspace}>
+        <aside className={styles.toolbar}>
+          {(Object.keys(toolIcons) as EditorTool[]).map((item) => (
+            <button
+              type="button"
+              key={item}
+              className={tool === item ? styles.toolActive : ""}
+              onClick={() => setTool(item)}
+              aria-label={editorToolLabels[item]}
+              title={editorToolLabels[item]}
+            >
+              <Icon name={toolIcons[item]} size={21} />
+              <span>{editorToolLabels[item]}</span>
+            </button>
+          ))}
+        </aside>
+
+        <section className={styles.canvasPanel}>
+          <EditorCanvas
+            level={level}
+            tool={tool}
+            selection={selection}
+            roadStartId={roadStartId}
+            onSelect={setSelection}
+            onAddStation={addStation}
+            onAddRoad={addRoad}
+            onAddDecoration={addDecoration}
+            onMoveStation={moveStation}
+            onMoveDecoration={moveDecoration}
+            onResizeDecoration={resizeDecoration}
+            onMoveEdgeControl={moveEdgeControl}
+            onBeginEdit={beginEdit}
+            onEndEdit={endEdit}
+            onPointerPosition={setPointer}
+          />
+          <div className={styles.canvasTitle}>
+            <span>{level.stations.length} 站点</span>
+            <i />
+            <span>{level.edges.length} 路段</span>
+            <i />
+            <span>{level.decorations?.length ?? 0} 装饰</span>
+          </div>
+        </section>
+
+        <aside className={styles.inspector}>
+          <div className={styles.inspectorTitle}>
+            <span>INSPECTOR</span>
+            <strong>
+              {selectedStation?.name ??
+                (selectedEdge ? "路段属性" : selectedDecoration ? "装饰属性" : "地图设置")}
+            </strong>
+          </div>
+
+          {selectedStation ? (
+            <div className={styles.form}>
+              <label>站点名称<input value={selectedStation.name} onChange={(event) => updateStation(selectedStation.id, { name: event.target.value })} /></label>
+              <label>简称<input value={selectedStation.shortName} maxLength={6} onChange={(event) => updateStation(selectedStation.id, { shortName: event.target.value })} /></label>
+              <div className={styles.formRow}>
+                <label>X 坐标<input type="number" min="0" max={level.coordinateSystem.width} step="0.01" value={selectedStation.position.x} onChange={(event) => updateStation(selectedStation.id, { position: { ...selectedStation.position, x: Math.max(0, Math.min(level.coordinateSystem.width, Number(event.target.value))) } })} /></label>
+                <label>Y 坐标<input type="number" min="0" max={level.coordinateSystem.height} step="0.01" value={selectedStation.position.y} onChange={(event) => updateStation(selectedStation.id, { position: { ...selectedStation.position, y: Math.max(0, Math.min(level.coordinateSystem.height, Number(event.target.value))) } })} /></label>
+              </div>
+              <div className={styles.formRow}>
+                <label>区域<select value={selectedStation.kind} onChange={(event) => updateStation(selectedStation.id, { kind: event.target.value as StationKind })}>
+                  {stationKinds.map((kind) => <option key={kind.value} value={kind.value}>{kind.label}</option>)}
+                </select></label>
+                <label>图标<select value={selectedStation.glyph ?? "food"} onChange={(event) => updateStation(selectedStation.id, { glyph: event.target.value as StationGlyph })}>
+                  {stationGlyphs.map((glyph) => <option key={glyph.value} value={glyph.value}>{glyph.label}</option>)}
+                </select></label>
+              </div>
+              <div className={styles.formRow}>
+                <label>容量<input type="number" min="1" value={selectedStation.capacity} onChange={(event) => updateStation(selectedStation.id, { capacity: Math.max(1, Number(event.target.value)) })} /></label>
+                <label>初始车辆<input type="number" min="0" max={level.unit.bikeLimit} value={selectedStation.initialAvailable} onChange={(event) => updateStation(selectedStation.id, { initialAvailable: Math.max(0, Math.min(level.unit.bikeLimit, Number(event.target.value))) })} /></label>
+              </div>
+              <div className={styles.formRow}>
+                <label>初始低电量<input type="number" min="0" value={selectedStation.initialLowBattery} onChange={(event) => updateStation(selectedStation.id, { initialLowBattery: Math.max(0, Number(event.target.value)) })} /></label>
+                <label>初始等待<input type="number" min="0" value={selectedStation.initialWaiting} onChange={(event) => updateStation(selectedStation.id, { initialWaiting: Math.max(0, Number(event.target.value)) })} /></label>
+              </div>
+              <div className={styles.formRow}>
+                <label>初始拖车<input type="number" min="0" max="12" value={stationTruckCount(level, selectedStation)} onChange={(event) => updateStationAllocation(selectedStation.id, "initialTrucks", Number(event.target.value))} /></label>
+                <label>初始维修工<input type="number" min="0" max="8" value={stationWorkerCount(level, selectedStation)} onChange={(event) => updateStationAllocation(selectedStation.id, "initialWorkers", Number(event.target.value))} /></label>
+              </div>
+              <p className={styles.help}>拖车和维修工人会从各自站点的设定数量开始，可在多个站点同时分配。</p>
+              <button type="button" className={styles.deleteButton} onClick={deleteSelection}>删除站点</button>
+            </div>
+          ) : selectedEdge ? (
+            <div className={styles.form}>
+              <div className={styles.edgeTitle}>
+                <strong>{level.stations.find((station) => station.id === selectedEdge.from)?.shortName}</strong>
+                <Icon name="arrow" size={15} />
+                <strong>{level.stations.find((station) => station.id === selectedEdge.to)?.shortName}</strong>
+              </div>
+              <div className={styles.formRow}>
+                <label>通行分钟<input type="number" min="0.2" step="0.1" value={selectedEdge.minutes} onChange={(event) => commit({ ...level, edges: level.edges.map((edge) => edge.id === selectedEdge.id ? { ...edge, minutes: Math.max(0.2, Number(event.target.value)) } : edge) })} /></label>
+                <label>高峰倍率<input type="number" min="1" step="0.05" value={selectedEdge.peakCongestion} onChange={(event) => commit({ ...level, edges: level.edges.map((edge) => edge.id === selectedEdge.id ? { ...edge, peakCongestion: Math.max(1, Number(event.target.value)) } : edge) })} /></label>
+              </div>
+              <label className={styles.checkRow}><input type="checkbox" checked={selectedEdge.arterial} onChange={(event) => commit({ ...level, edges: level.edges.map((edge) => edge.id === selectedEdge.id ? { ...edge, arterial: event.target.checked } : edge) })} />主干道</label>
+              <p className={styles.help}>拖动路段中间的黄色控制点可以调整道路弯曲。</p>
+              <button type="button" className={styles.deleteButton} onClick={deleteSelection}>删除道路</button>
+            </div>
+          ) : selectedDecoration ? (
+            <div className={styles.form}>
+              <div className={styles.decorationType}>
+                {selectedDecoration.type === "water" ? "水域" : selectedDecoration.type === "park" ? "绿地" : "建筑"}
+              </div>
+              <div className={styles.formRow}>
+                <label>X 坐标<input type="number" min="0" max={level.coordinateSystem.width} step="0.01" value={selectedDecoration.x} onChange={(event) => commit({ ...level, decorations: (level.decorations ?? []).map((item) => item.id === selectedDecoration.id ? { ...item, x: Number(event.target.value) } : item) })} /></label>
+                <label>Y 坐标<input type="number" min="0" max={level.coordinateSystem.height} step="0.01" value={selectedDecoration.y} onChange={(event) => commit({ ...level, decorations: (level.decorations ?? []).map((item) => item.id === selectedDecoration.id ? { ...item, y: Number(event.target.value) } : item) })} /></label>
+              </div>
+              <div className={styles.formRow}>
+                <label>宽度<input type="number" min="1" max={level.coordinateSystem.width} step="0.01" value={selectedDecoration.width} onChange={(event) => commit({ ...level, decorations: (level.decorations ?? []).map((item) => item.id === selectedDecoration.id ? { ...item, width: Math.max(1, Number(event.target.value)) } : item) })} /></label>
+                <label>高度<input type="number" min="1" max={level.coordinateSystem.height} step="0.01" value={selectedDecoration.height} onChange={(event) => commit({ ...level, decorations: (level.decorations ?? []).map((item) => item.id === selectedDecoration.id ? { ...item, height: Math.max(1, Number(event.target.value)) } : item) })} /></label>
+              </div>
+              <label>旋转角度
+                <input type="range" min="-180" max="180" value={Math.round((selectedDecoration.rotation ?? 0) * 180 / Math.PI)} onChange={(event) => setLevel((current) => ({ ...current, decorations: (current.decorations ?? []).map((item) => item.id === selectedDecoration.id ? { ...item, rotation: Number(event.target.value) * Math.PI / 180 } : item) }))} />
+              </label>
+              <p className={styles.help}>拖动装饰本身移动，拖动右下角控制点调整尺寸。</p>
+              <button type="button" className={styles.deleteButton} onClick={deleteSelection}>删除装饰</button>
+            </div>
+          ) : (
+            <div className={styles.form}>
+              <label>地图名称<input value={level.name} onChange={(event) => commit({ ...level, name: event.target.value })} /></label>
+              <label>地图说明<textarea value={level.description} onChange={(event) => commit({ ...level, description: event.target.value })} /></label>
+              <div className={styles.formRow}>
+                <label>初始资金<input type="number" value={level.startingFunds} onChange={(event) => commit({ ...level, startingFunds: Number(event.target.value) })} /></label>
+                <label>拖车总数<input type="number" value={level.stations.reduce((sum, station) => sum + stationTruckCount(level, station), 0)} disabled /></label>
+              </div>
+              <div className={styles.formRow}>
+                <label>单车容量<input type="number" min="1" value={level.unit.truckCapacity} onChange={(event) => commit({ ...level, unit: { ...level.unit, truckCapacity: Math.max(1, Math.round(Number(event.target.value))) } })} /></label>
+                <label>站点单车上限<input type="number" min="1" value={level.unit.bikeLimit} onChange={(event) => commit({ ...level, unit: { ...level.unit, bikeLimit: Math.max(1, Math.round(Number(event.target.value))) } })} /></label>
+              </div>
+              <div className={styles.formRow}>
+                <label>开始时间<input type="time" value={minuteToTime(level.startMinute)} onChange={(event) => commit({ ...level, startMinute: timeToMinute(event.target.value, level.startMinute) })} /></label>
+                <label>结束时间<input type="time" value={minuteToTime(level.endMinute)} onChange={(event) => commit({ ...level, endMinute: timeToMinute(event.target.value, level.endMinute) })} /></label>
+              </div>
+              <div className={styles.formRow}>
+                <label>维修工人总数<input type="number" value={level.stations.reduce((sum, station) => sum + stationWorkerCount(level, station), 0)} disabled /></label>
+                <label>拖车日薪<input type="number" min="0" value={level.unit.truckWage} onChange={(event) => commit({ ...level, unit: { ...level.unit, truckWage: Math.max(0, Number(event.target.value)) } })} /></label>
+              </div>
+              <div className={styles.summary}>
+                <span>运营时间</span><strong>{minuteToTime(level.startMinute)} — {minuteToTime(level.endMinute)}</strong>
+                <span>拖车日薪</span><strong>{level.unit.truckWage}</strong>
+                <span>车队规模</span><strong>{level.unit.truckCount} 辆</strong>
+                <span>维修工人</span><strong>{level.unit.workerCount} 人</strong>
+              </div>
+              <button type="button" className={styles.secondaryButton} onClick={() => { const created = createNewLevel(); commit(created); setSelection(null); }}>新建空白模板</button>
+            </div>
+          )}
+        </aside>
+      </main>
+
+      <footer className={styles.statusbar}>
+        <span>{editorToolLabels[tool]}</span>
+        <i />
+        <span>{pointer ? `${pointer.x.toFixed(2)}, ${pointer.y.toFixed(2)}` : "—"}</span>
+        <b>
+          {roadStartId
+            ? "选择第二个站点完成道路"
+            : `坐标 0–${level.coordinateSystem.width} × 0–${level.coordinateSystem.height} · 0.01 精度`}
+        </b>
+        <em>{dirty ? "草稿有未保存修改" : "草稿就绪"}</em>
+      </footer>
+
+      {notice && <div className={styles.notice}>{notice}</div>}
+    </div>
+  );
+}

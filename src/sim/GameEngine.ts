@@ -1,0 +1,1109 @@
+import type {
+  DemandWindow,
+  DispatchUnitState,
+  DispatchResult,
+  GameLog,
+  GameSpeed,
+  GameState,
+  LevelConfig,
+  MaintenanceTaskKind,
+  PathResult,
+  StationState,
+  StudentVoice,
+  TripVisual,
+  WorkerUnitState,
+} from "../types/game";
+import { studentVoiceLines } from "../content/studentVoices";
+import { findShortestPath, pathTravelMinutes } from "./pathfinding";
+import { createRandom, type SeededRandom } from "./random";
+
+const MAX_TRIPS = 300;
+const MAX_LOGS = 60;
+const WAIT_CANCEL_MINUTES = 5;
+const REAL_SECONDS_TO_GAME_MINUTES = 0.65;
+export const MAX_TRANSFER_QUANTITY = 20;
+const TRUCK_ROUTE_BASE_FACTOR = 0.74;
+const TRUCK_ROUTE_LOAD_FACTOR = 0.21;
+const TRUCK_LOADING_BASE_MINUTES = 0.2;
+const TRUCK_LOADING_LOAD_MINUTES = 0.45;
+const TRUCK_UNLOADING_BASE_MINUTES = 0.18;
+const TRUCK_UNLOADING_LOAD_MINUTES = 0.32;
+const MAINTENANCE_SERVICE_LIMIT = 8;
+const MAINTENANCE_WORK_MINUTES = 0.65;
+
+function rounded(value: number, digits = 1) {
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
+}
+
+function cargoRatio(quantity: number) {
+  return Math.max(0, Math.min(1, quantity / MAX_TRANSFER_QUANTITY));
+}
+
+function truckRouteMinutes(baseMinutes: number, quantity: number) {
+  return Math.max(
+    0.4,
+    baseMinutes *
+      (TRUCK_ROUTE_BASE_FACTOR + cargoRatio(quantity) * TRUCK_ROUTE_LOAD_FACTOR),
+  );
+}
+
+function truckLoadingMinutes(quantity: number) {
+  return TRUCK_LOADING_BASE_MINUTES + cargoRatio(quantity) * TRUCK_LOADING_LOAD_MINUTES;
+}
+
+function truckUnloadingMinutes(quantity: number) {
+  return TRUCK_UNLOADING_BASE_MINUTES + cargoRatio(quantity) * TRUCK_UNLOADING_LOAD_MINUTES;
+}
+
+export function stationOccupancy(station: StationState) {
+  return station.availableBikes + station.lowBatteryBikes + station.unavailableBikes +
+    station.assignedWorkers;
+}
+
+export function stationBikeLimit(level: LevelConfig, stationId: string) {
+  const station = level.stations.find((item) => item.id === stationId);
+  return Math.max(1, Math.min(station?.capacity ?? 1, level.unit.bikeLimit));
+}
+
+export class GameEngine {
+  private state: GameState;
+  private random: SeededRandom;
+  private accumulatedRealMinutes = 0;
+  private demandAccumulators = new Map<string, number>();
+  private logSequence = 1;
+  private voiceSequence = 1;
+  private waitingSequence = 1;
+  private nextVoiceMinute: number;
+  private debugJumping = false;
+  private pathCacheMinute = -1;
+  private pathCache = new Map<string, PathResult | null>();
+  private maintenanceCooldowns = new Map<string, number>();
+
+  constructor(level: LevelConfig, seed = Date.now() % 100000) {
+    this.random = createRandom(seed);
+    this.nextVoiceMinute = level.startMinute + 6;
+    const clonedLevel = structuredClone(level);
+    const hasTruckAllocations = clonedLevel.stations.some(
+      (station) => station.initialTrucks !== undefined,
+    );
+    const truckStartStations = hasTruckAllocations
+      ? clonedLevel.stations.flatMap((station) =>
+          Array.from({ length: station.initialTrucks ?? 0 }, () => station.id),
+        )
+      : Array.from(
+          { length: clonedLevel.unit.truckCount },
+          () => clonedLevel.unit.truckStartStationId,
+        );
+    while (truckStartStations.length < clonedLevel.unit.truckCount) {
+      truckStartStations.push(clonedLevel.unit.truckStartStationId);
+    }
+    const hasWorkerAllocations = clonedLevel.stations.some(
+      (station) => station.initialWorkers !== undefined,
+    );
+    const workerStartStations = hasWorkerAllocations
+      ? clonedLevel.stations.flatMap((station) =>
+          Array.from({ length: station.initialWorkers ?? 0 }, () => station.id),
+        )
+      : Array.from(
+          { length: clonedLevel.unit.workerCount },
+          () => clonedLevel.unit.truckStartStationId,
+        );
+    while (workerStartStations.length < clonedLevel.unit.workerCount) {
+      workerStartStations.push(clonedLevel.unit.truckStartStationId);
+    }
+    const workers: WorkerUnitState[] = Array.from(
+      { length: workerStartStations.length },
+      (_, index) => ({
+        id: `worker-${String(index + 1).padStart(2, "0")}`,
+        name: `维修工 ${String(index + 1).padStart(2, "0")}`,
+        stationId: workerStartStations[index] ?? clonedLevel.unit.truckStartStationId,
+        status: "idle",
+        task: null,
+      }),
+    );
+    this.state = {
+      level: clonedLevel,
+      seed,
+      gameMinute: level.startMinute,
+      speed: 1,
+      paused: false,
+      status: "playing",
+      funds: level.startingFunds,
+      complaint: 0,
+      compliance: 100,
+      stations: clonedLevel.stations.map((station) => {
+        const limit = stationBikeLimit(clonedLevel, station.id);
+        const assignedWorkers = workers.filter((worker) => worker.stationId === station.id).length;
+        const bikeCapacity = Math.max(0, limit - assignedWorkers);
+        const availableBikes = Math.min(bikeCapacity, station.initialAvailable);
+        const lowBatteryBikes = Math.min(
+          bikeCapacity - availableBikes,
+          station.initialLowBattery,
+        );
+        return {
+          id: station.id,
+          availableBikes,
+          lowBatteryBikes,
+          unavailableBikes: Math.min(
+            bikeCapacity - availableBikes - lowBatteryBikes,
+            station.initialUnavailable,
+          ),
+          waitingStudents: 0,
+          blockedReturning: 0,
+          waitPressureMinutes: 0,
+          waitingQueue: [],
+          assignedWorkers,
+        };
+      }),
+      units: truckStartStations.map((stationId, index) => ({
+        id: `truck-${String(index + 1).padStart(2, "0")}`,
+        name: clonedLevel.unit.truckCount === 1
+          ? clonedLevel.unit.truckName
+          : `${clonedLevel.unit.truckName.replace(/\s*\d+$/, "")} ${String(index + 1).padStart(2, "0")}`,
+        type: "flatbed" as const,
+        stationId,
+        capacity: clonedLevel.unit.truckCapacity,
+        status: "idle" as const,
+        task: null,
+        wageCharged: false,
+      })),
+      workers,
+      trips: [],
+      logs: [],
+      voices: [],
+      ridesCompleted: 0,
+      abandonedStudents: 0,
+      complainedStudents: 0,
+      complaintsFromAbandonment: 0,
+      cancelledWaitMinutes: 0,
+      revenue: 0,
+      wageSpent: 0,
+      tutorial: {
+        dispatchedBeforePeak: false,
+        bikesRelocated: 0,
+        sawPeak: false,
+      },
+      endReason: null,
+      score: 0,
+      stars: 0,
+    };
+    for (const station of clonedLevel.stations) this.demandAccumulators.set(station.id, 0);
+    for (const station of clonedLevel.stations) this.enqueueStudents(station.id, station.initialWaiting);
+    this.log("info", "关卡开始", clonedLevel.tutorial.goal);
+  }
+
+  getState() {
+    return this.state;
+  }
+
+  getRenderMinute() {
+    return Math.min(
+      this.state.level.endMinute,
+      this.state.gameMinute + Math.max(0, this.accumulatedRealMinutes),
+    );
+  }
+
+  getStation(stationId: string) {
+    return this.state.stations.find((station) => station.id === stationId);
+  }
+
+  getConfig(stationId: string) {
+    return this.state.level.stations.find((station) => station.id === stationId);
+  }
+
+  getUnit(unitId?: string) {
+    return unitId
+      ? this.state.units.find((unit) => unit.id === unitId)
+      : this.state.units[0];
+  }
+
+  getWorker(workerId?: string) {
+    return workerId
+      ? this.state.workers.find((worker) => worker.id === workerId)
+      : this.state.workers[0];
+  }
+
+  getPathCacheSize() {
+    return this.pathCache.size;
+  }
+
+  private getPath(fromId: string, toId: string) {
+    const minute = Math.floor(this.state.gameMinute);
+    if (minute !== this.pathCacheMinute) {
+      this.pathCacheMinute = minute;
+      this.pathCache.clear();
+    }
+    const key = `${fromId}>${toId}`;
+    if (this.pathCache.has(key)) return this.pathCache.get(key) ?? null;
+    const path = findShortestPath(this.state.level, fromId, toId, this.state.gameMinute);
+    this.pathCache.set(key, path);
+    return path;
+  }
+
+  getCurrentWindow(): DemandWindow | null {
+    return (
+      this.state.level.demandWindows.find(
+        (window) =>
+          this.state.gameMinute >= window.startMinute && this.state.gameMinute < window.endMinute,
+      ) ?? null
+    );
+  }
+
+  setSpeed(speed: GameSpeed) {
+    this.state.speed = speed;
+  }
+
+  togglePause() {
+    if (this.state.status !== "playing") return;
+    this.state.paused = !this.state.paused;
+  }
+
+  setPaused(paused: boolean) {
+    if (this.state.status !== "playing") return;
+    this.state.paused = paused;
+  }
+
+  advanceReal(realSeconds: number) {
+    if (this.state.status !== "playing" || this.state.paused) return;
+    this.accumulatedRealMinutes +=
+      Math.min(realSeconds, 0.25) * REAL_SECONDS_TO_GAME_MINUTES * this.state.speed;
+    const step = this.state.level.simulationStepMinutes;
+    let safety = 0;
+    while (this.accumulatedRealMinutes >= step && safety < 100) {
+      this.simulateStep(step);
+      this.accumulatedRealMinutes -= step;
+      safety += 1;
+    }
+  }
+
+  advanceGameMinutes(minutes: number) {
+    const step = this.state.level.simulationStepMinutes;
+    let remaining = Math.max(0, minutes);
+    let safety = 0;
+    while (remaining > 0 && safety < 30000 && this.state.status === "playing") {
+      const delta = Math.min(step, remaining);
+      this.simulateStep(delta);
+      remaining -= delta;
+      safety += 1;
+    }
+  }
+
+  jumpTo(gameMinute: number) {
+    if (this.state.status !== "playing") return;
+    const target = Math.max(this.state.gameMinute, Math.min(gameMinute, this.state.level.endMinute));
+    this.state.paused = false;
+    this.debugJumping = true;
+    try {
+      this.advanceGameMinutes(target - this.state.gameMinute);
+    } finally {
+      this.debugJumping = false;
+    }
+    if (this.state.status === "playing" && this.state.gameMinute < target) {
+      this.state.gameMinute = target;
+    }
+    if (this.state.status === "playing") this.state.paused = true;
+  }
+
+  issueTruckDispatch(
+    sourceId: string,
+    targetId: string,
+    requestedCount: number,
+    unitId?: string,
+  ): DispatchResult {
+    const { level } = this.state;
+    const unit = this.getUnit(unitId);
+    if (!unit) return { ok: false, message: "拖车不存在" };
+    if (!Number.isFinite(requestedCount) || requestedCount <= 0) {
+      return { ok: false, message: "托运数量必须大于 0" };
+    }
+    if (this.state.status !== "playing") return { ok: false, message: "本局已经结束" };
+    if (unit.status !== "idle" || unit.task) return { ok: false, message: "货车正在执行任务" };
+    if (sourceId === targetId) return { ok: false, message: "起点和终点不能相同" };
+    if (unit.stationId !== sourceId) return { ok: false, message: "货车必须先位于起点站" };
+    const source = this.getStation(sourceId);
+    const target = this.getStation(targetId);
+    const targetConfig = this.getConfig(targetId);
+    if (!source || !target || !targetConfig) return { ok: false, message: "站点不存在" };
+    if (source.availableBikes <= 0) return { ok: false, message: "起点没有可用车辆" };
+    if (stationOccupancy(target) >= stationBikeLimit(level, targetId)) {
+      return { ok: false, message: "终点停车位已满" };
+    }
+
+    const path = this.getPath(sourceId, targetId);
+    if (!path) return { ok: false, message: "两个站点之间没有可达路线" };
+    const capacityLeft = stationBikeLimit(level, targetId) - stationOccupancy(target);
+    const count = Math.min(
+      Math.floor(requestedCount),
+      unit.capacity,
+      source.availableBikes,
+      capacityLeft,
+      MAX_TRANSFER_QUANTITY,
+    );
+    if (count <= 0) return { ok: false, message: "当前没有可装运的车辆" };
+    const transferMinutes = truckRouteMinutes(path.minutes, count);
+    const loadingMinutes = truckLoadingMinutes(count);
+    const unloadingMinutes = truckUnloadingMinutes(count);
+
+    unit.status = "busy";
+    unit.task = {
+      kind: "transfer",
+      sourceId,
+      targetId,
+      requestedCount: count,
+      loadedCount: 0,
+      phase: "loading",
+      phaseMinutesRemaining: loadingMinutes,
+      routeMinutes: transferMinutes,
+      route: path.points,
+    };
+
+    if (!unit.wageCharged) {
+      this.state.funds -= level.unit.truckWage;
+      this.state.wageSpent += level.unit.truckWage;
+      unit.wageCharged = true;
+      this.log("info", "平板货车出勤", `支付日薪 ¥${level.unit.truckWage}，本日不再重复计费。`);
+    }
+    this.log(
+      "info",
+      "调运指令已下达",
+      `${this.getConfig(sourceId)?.shortName ?? sourceId} → ${targetConfig.shortName}，计划 ${count} 辆，预计 ${rounded(transferMinutes + loadingMinutes + unloadingMinutes)} 分钟。`,
+    );
+    return { ok: true, message: `已装载指令：${count} 辆` };
+  }
+
+  issueEmptyMove(targetId: string, unitId?: string): DispatchResult {
+    const unit = this.getUnit(unitId);
+    if (!unit) return { ok: false, message: "拖车不存在" };
+    if (this.state.status !== "playing") return { ok: false, message: "本局已经结束" };
+    if (unit.status !== "idle" || unit.task) return { ok: false, message: "货车正在执行任务" };
+    if (targetId === unit.stationId) return { ok: false, message: "货车已经在该站点" };
+    const targetConfig = this.getConfig(targetId);
+    if (!targetConfig) return { ok: false, message: "目标站点不存在" };
+    const path = this.getPath(unit.stationId, targetId);
+    if (!path) return { ok: false, message: "两个站点之间没有可达路线" };
+    const truckMinutes = truckRouteMinutes(path.minutes, 0);
+    const sourceId = unit.stationId;
+    unit.status = "busy";
+    unit.task = {
+      kind: "empty",
+      sourceId,
+      targetId,
+      requestedCount: 0,
+      loadedCount: 0,
+      phase: "moving",
+      phaseMinutesRemaining: truckMinutes,
+      routeMinutes: truckMinutes,
+      route: path.points,
+    };
+    this.log(
+      "info",
+      "空车前往",
+      `${this.getConfig(sourceId)?.shortName ?? sourceId} → ${targetConfig.shortName}，预计 ${rounded(truckMinutes)} 分钟。`,
+    );
+    return { ok: true, message: `空车前往${targetConfig.shortName}` };
+  }
+
+  issueWorkerTask(
+    workerId: string,
+    targetId: string,
+  ): DispatchResult {
+    const worker = this.getWorker(workerId);
+    if (!worker) return { ok: false, message: "维修工人不存在" };
+    if (this.state.status !== "playing") return { ok: false, message: "本局已经结束" };
+    if (worker.status !== "idle" || worker.task) return { ok: false, message: "工人正在执行任务" };
+    if (worker.stationId === targetId) return { ok: false, message: "工人已经在该站点" };
+    const source = this.getStation(worker.stationId);
+    const target = this.getStation(targetId);
+    const targetConfig = this.getConfig(targetId);
+    if (!source || !target || !targetConfig) return { ok: false, message: "站点不存在" };
+    const targetLimit = stationBikeLimit(this.state.level, targetId);
+    if (stationOccupancy(target) >= targetLimit) {
+      if (target.availableBikes > 0) target.availableBikes -= 1;
+      else if (target.unavailableBikes > 0) target.unavailableBikes -= 1;
+      else if (target.lowBatteryBikes > 0) target.lowBatteryBikes -= 1;
+      else return { ok: false, message: "目标站点没有车位或可腾挪车辆" };
+    }
+    const path = this.getPath(worker.stationId, targetId);
+    if (!path) return { ok: false, message: "两个站点之间没有可达路线" };
+    const minutes = Math.max(0.55, path.minutes * 0.9);
+    source.assignedWorkers = Math.max(0, source.assignedWorkers - 1);
+    target.assignedWorkers += 1;
+    worker.status = "busy";
+    worker.task = {
+      kind: "auto",
+      sourceId: worker.stationId,
+      targetId,
+      phase: "moving",
+      phaseMinutesRemaining: minutes,
+      routeMinutes: minutes,
+      route: path.points,
+    };
+    this.log(
+      "info",
+      "工人前往维修",
+      `${worker.name} 从${this.getConfig(source.id)?.shortName ?? source.id}前往${targetConfig.shortName}，已预留 1 个工人车位。`,
+    );
+    return { ok: true, message: `${worker.name}正在前往${targetConfig.shortName}` };
+  }
+
+  cancelTruckTask(unitId?: string): DispatchResult {
+    const unit = this.getUnit(unitId);
+    if (!unit) return { ok: false, message: "拖车不存在" };
+    if (!unit.task) return { ok: false, message: "当前没有任务" };
+    if (unit.task.phase !== "loading") {
+      return { ok: false, message: "车辆已上路，不支持中途取消" };
+    }
+    unit.task = null;
+    unit.status = "idle";
+    this.log("warning", "调运已取消", "车辆仍在原地，已支付的出勤日薪不会退还。");
+    return { ok: true, message: "已取消装车" };
+  }
+
+  addFunds(amount: number) {
+    this.state.funds += amount;
+    this.log("success", "调试：资金调整", `运营资金 ${amount >= 0 ? "+" : ""}${amount} 元。`);
+  }
+
+  addBikes(stationId: string, amount = 10) {
+    const station = this.getStation(stationId);
+    const config = this.getConfig(stationId);
+    if (!station || !config) return;
+    const added = Math.min(
+      amount,
+      Math.max(0, stationBikeLimit(this.state.level, stationId) - stationOccupancy(station)),
+    );
+    station.availableBikes += added;
+    this.log("success", "调试：补充车辆", `${config.name} 增加 ${added} 辆可用车。`);
+  }
+
+  spawnStudents(stationId: string, amount = 20) {
+    const station = this.getStation(stationId);
+    const config = this.getConfig(stationId);
+    if (!station || !config) return;
+    this.enqueueStudents(stationId, amount);
+    this.log("warning", "调试：客流注入", `${config.name} 新增 ${amount} 名等待学生。`);
+  }
+
+  triggerPeakPreview() {
+    const peak = [...this.state.level.demandWindows].sort(
+      (left, right) => right.baseRate - left.baseRate,
+    )[0];
+    const originId = peak ? Object.entries(peak.originWeights).sort((left, right) => right[1] - left[1])[0]?.[0] : undefined;
+    if (originId) this.spawnStudents(originId, 28);
+    this.jumpTo(peak ? Math.max(this.state.gameMinute, peak.startMinute) : this.state.gameMinute);
+  }
+
+  private simulateStep(deltaMinutes: number) {
+    if (this.state.status !== "playing") return;
+    this.state.gameMinute = Math.min(
+      this.state.level.endMinute,
+      this.state.gameMinute + deltaMinutes,
+    );
+
+    if (this.state.gameMinute >= 450 && this.state.gameMinute < 525) {
+      this.state.tutorial.sawPeak = true;
+    }
+    this.generateDemand(deltaMinutes);
+    this.expireWaitingStudents(deltaMinutes);
+    this.dispatchWaitingStudents();
+    this.updateTrucks(deltaMinutes);
+    this.updateWorkers(deltaMinutes);
+    this.updateTrips();
+    this.updateLocalMaintenance(deltaMinutes);
+    this.updateComplaints(deltaMinutes);
+    this.updateStudentVoices();
+    this.state.complaint = Math.max(0, Math.min(100, this.state.complaint));
+    this.state.compliance = Math.max(0, Math.min(100, this.state.compliance));
+    if (this.debugJumping) {
+      this.state.complaint = Math.min(this.state.complaint, 88);
+      this.state.funds = Math.max(this.state.funds, this.state.level.bankruptcyLine + 100);
+    }
+    this.checkTerminalState();
+  }
+
+  private generateDemand(deltaMinutes: number) {
+    const window = this.getCurrentWindow();
+    if (!window) return;
+    const originEntries = Object.entries(window.originWeights);
+    const destinationEntries = Object.entries(window.destinationWeights);
+    if (destinationEntries.length === 0) return;
+
+    for (const [stationId, weight] of originEntries) {
+      const station = this.getStation(stationId);
+      if (!station) continue;
+      const jitter = this.random.between(0.88, 1.12);
+      const added = window.baseRate * weight * deltaMinutes * jitter;
+      const accumulator = (this.demandAccumulators.get(stationId) ?? 0) + added;
+      const wholeStudents = Math.floor(accumulator);
+      this.demandAccumulators.set(stationId, accumulator - wholeStudents);
+      this.enqueueStudents(stationId, wholeStudents);
+    }
+  }
+
+  private chooseDestination(fromId: string) {
+    const window = this.getCurrentWindow();
+    if (!window) return undefined;
+    const educationStations = this.state.level.stations.filter(
+      (station) => station.kind === "teaching" || station.kind === "academy",
+    );
+    const configured = new Map(Object.entries(window.destinationWeights));
+    const educationWeight = educationStations.reduce(
+      (sum, station) => sum + (configured.get(station.id) ?? 0),
+      0,
+    );
+    const choices: Array<{ value: string; weight: number }> = [];
+
+    for (const [stationId, baseWeight] of configured) {
+      const config = this.getConfig(stationId);
+      if (!config || stationId === fromId || baseWeight <= 0) continue;
+      if (config.kind !== "teaching" && config.kind !== "academy") {
+        choices.push({ value: stationId, weight: baseWeight });
+      }
+    }
+
+    if (educationStations.length > 0 && educationWeight > 0) {
+      for (const config of educationStations) {
+        if (config.id === fromId) continue;
+        const station = this.getStation(config.id);
+        if (!station) continue;
+        const configuredShare = configured.get(config.id) ?? educationWeight / educationStations.length;
+        const academyAhead = config.kind === "academy" ? 1.12 : 1;
+        const pressure = 1 + station.waitingStudents / Math.max(8, config.capacity * 0.55);
+        const capacityFactor = Math.max(0.45, Math.min(1.4, config.capacity / 45));
+        choices.push({
+          value: config.id,
+          weight: Math.max(0.02, configuredShare * academyAhead * capacityFactor / pressure),
+        });
+      }
+    }
+
+    return this.random.weighted(choices);
+  }
+
+  private enqueueStudents(stationId: string, count: number) {
+    const station = this.getStation(stationId);
+    if (!station || count <= 0) return;
+    for (let index = 0; index < count; index += 1) {
+      const destinationId =
+        this.chooseDestination(stationId) ??
+        this.state.level.stations.find((candidate) => candidate.id !== stationId)?.id;
+      if (!destinationId) return;
+      station.waitingQueue.push({
+        id: this.waitingSequence,
+        destinationId,
+        minutesWaiting: 0,
+      });
+      this.waitingSequence += 1;
+      station.waitingStudents += 1;
+    }
+  }
+
+  private expireWaitingStudents(deltaMinutes: number) {
+    for (const station of this.state.stations) {
+      if (station.waitingQueue.length === 0) {
+        station.waitPressureMinutes = 0;
+        continue;
+      }
+      const active = [];
+      let abandoned = 0;
+      let longestWait = 0;
+      for (const student of station.waitingQueue) {
+        student.minutesWaiting += deltaMinutes;
+        if (student.minutesWaiting + 1e-7 >= WAIT_CANCEL_MINUTES) {
+          abandoned += 1;
+        } else {
+          active.push(student);
+          longestWait = Math.max(longestWait, student.minutesWaiting);
+        }
+      }
+      station.waitingQueue = active;
+      station.waitPressureMinutes = longestWait;
+      if (abandoned === 0) continue;
+
+      station.waitingStudents = Math.max(0, station.waitingStudents - abandoned);
+      const bikeLimit = stationBikeLimit(this.state.level, station.id);
+      const pressureRatio = station.waitingStudents / Math.max(1, bikeLimit);
+      const complaintChance = Math.max(
+        0.18,
+        Math.min(0.58, 0.18 + pressureRatio * 0.34 + (station.availableBikes === 0 ? 0.12 : 0)),
+      );
+      let complained = 0;
+      for (let index = 0; index < abandoned; index += 1) {
+        if (this.random.next() < complaintChance) complained += 1;
+      }
+      const complaintAdded = complained * 1.2;
+      this.state.abandonedStudents += abandoned;
+      this.state.complainedStudents += complained;
+      this.state.complaintsFromAbandonment += complaintAdded;
+      this.state.cancelledWaitMinutes += abandoned * WAIT_CANCEL_MINUTES;
+      this.state.complaint += complaintAdded;
+      this.state.compliance -= abandoned * 0.06;
+      if (abandoned >= 3 || this.state.abandonedStudents % 10 < abandoned) {
+        const config = this.getConfig(station.id);
+        this.log(
+          "warning",
+          `${config?.shortName ?? station.id} 有学生取消等待`,
+          `${abandoned} 人等待超过 5 分钟，其中 ${complained} 人提交投诉；投诉只结算一次。`,
+        );
+      }
+    }
+  }
+
+  private dispatchWaitingStudents() {
+    for (const station of this.state.stations) {
+      while (station.availableBikes > 0 && station.waitingQueue.length > 0) {
+        const student = station.waitingQueue[0];
+        if (!student) break;
+        const destinationId = student.destinationId;
+        if (!destinationId) break;
+        const path = this.getPath(station.id, destinationId);
+        if (!path) break;
+        station.waitingQueue.shift();
+        station.availableBikes -= 1;
+        station.waitingStudents -= 1;
+        if (this.state.trips.length < MAX_TRIPS) {
+          const routeMinutes = Math.max(0.7, path.minutes * this.random.between(0.92, 1.08));
+          const trip: TripVisual = {
+            id: `trip-${this.state.gameMinute.toFixed(1)}-${station.id}-${this.state.trips.length}-${this.logSequence}`,
+            fromId: station.id,
+            toId: destinationId,
+            route: path.points,
+            startedAt: this.state.gameMinute,
+            arrivesAt: this.state.gameMinute + routeMinutes,
+            batteryAtStart: this.random.between(0.27, 0.98),
+          };
+          this.state.trips.push(trip);
+        } else {
+          station.waitingQueue.unshift(student);
+          break;
+        }
+      }
+      station.waitPressureMinutes = station.waitingQueue.reduce(
+        (longest, student) => Math.max(longest, student.minutesWaiting),
+        0,
+      );
+    }
+  }
+
+  private updateTrucks(deltaMinutes: number) {
+    for (const unit of this.state.units) this.updateTruck(unit, deltaMinutes);
+  }
+
+  private updateTruck(unit: DispatchUnitState, deltaMinutes: number) {
+    const task = unit.task;
+    if (!task) return;
+    task.phaseMinutesRemaining -= deltaMinutes;
+    if (task.phaseMinutesRemaining > 0) return;
+
+    if (task.kind === "empty" && task.phase === "moving") {
+      const targetConfig = this.getConfig(task.targetId);
+      unit.stationId = task.targetId;
+      unit.task = null;
+      unit.status = "idle";
+      this.log(
+        "success",
+        "货车已到位",
+        `${targetConfig?.name ?? task.targetId} 当前没有产生转运，货车可继续执行新任务。`,
+      );
+      return;
+    }
+
+    if (task.phase === "loading") {
+      const source = this.getStation(task.sourceId);
+      const target = this.getStation(task.targetId);
+      const targetConfig = this.getConfig(task.targetId);
+      if (!source || !target || !targetConfig) {
+        unit.task = null;
+        unit.status = "idle";
+        return;
+      }
+      const freeSlots = Math.max(
+        0,
+        stationBikeLimit(this.state.level, task.targetId) - stationOccupancy(target),
+      );
+      const loaded = Math.min(
+        task.requestedCount,
+        source.availableBikes,
+        unit.capacity,
+        freeSlots,
+      );
+      if (loaded <= 0) {
+        unit.task = null;
+        unit.status = "idle";
+        this.log("danger", "调运未能执行", "装车时起点已无车或终点已经停满。");
+        return;
+      }
+      source.availableBikes -= loaded;
+      task.loadedCount = loaded;
+      task.phase = "moving";
+      task.phaseMinutesRemaining = Math.max(0.2, task.routeMinutes);
+      this.log(
+        "success",
+        "装车完成",
+        `${this.getConfig(task.sourceId)?.shortName} 装车 ${loaded} 辆，货车开始前往 ${targetConfig.shortName}。`,
+      );
+      return;
+    }
+
+    if (task.phase === "moving") {
+      task.phase = "unloading";
+      task.phaseMinutesRemaining = truckUnloadingMinutes(task.loadedCount);
+      return;
+    }
+
+    const target = this.getStation(task.targetId);
+    const targetConfig = this.getConfig(task.targetId);
+    if (!target || !targetConfig) {
+      unit.task = null;
+      unit.status = "idle";
+      return;
+    }
+    const freeSlots = Math.max(
+      0,
+      stationBikeLimit(this.state.level, task.targetId) - stationOccupancy(target),
+    );
+    const unloaded = Math.min(freeSlots, task.loadedCount);
+    target.availableBikes += unloaded;
+    unit.stationId = task.targetId;
+    unit.task = null;
+    unit.status = "idle";
+    this.state.tutorial.bikesRelocated += unloaded;
+    if (this.state.gameMinute <= 480 && this.state.tutorial.bikesRelocated >= 6) {
+      this.state.tutorial.dispatchedBeforePeak = true;
+    }
+    this.log(
+      "success",
+      "调运完成",
+      `${targetConfig.name} 新增 ${unloaded} 辆可用车，货车已在此站待命。`,
+    );
+  }
+
+  private updateWorkers(deltaMinutes: number) {
+    for (const worker of this.state.workers) {
+      const task = worker.task;
+      if (!task) continue;
+      task.phaseMinutesRemaining -= deltaMinutes;
+      if (task.phaseMinutesRemaining > 0) continue;
+      if (task.phase === "moving") {
+        task.phase = "working";
+        task.phaseMinutesRemaining = MAINTENANCE_WORK_MINUTES;
+        continue;
+      }
+      const result = this.performAutoMaintenance(task.targetId);
+      worker.stationId = task.targetId;
+      worker.status = "idle";
+      worker.task = null;
+      this.log(
+        "success",
+        "工人维修完成",
+        `${worker.name}：${result.message}`,
+      );
+    }
+  }
+
+  private updateLocalMaintenance(deltaMinutes: number) {
+    const agents = [
+      ...this.state.units
+        .filter((unit) => unit.status === "idle")
+        .map((unit) => ({ id: unit.id, stationId: unit.stationId, name: unit.name })),
+      ...this.state.workers
+        .filter((worker) => worker.status === "idle")
+        .map((worker) => ({ id: worker.id, stationId: worker.stationId, name: worker.name })),
+    ];
+    for (const agent of agents) {
+      const remaining = Math.max(0, (this.maintenanceCooldowns.get(agent.id) ?? 0) - deltaMinutes);
+      this.maintenanceCooldowns.set(agent.id, remaining);
+      if (remaining > 0) continue;
+      const station = this.getStation(agent.stationId);
+      if (!station) continue;
+      const kind: MaintenanceTaskKind | null =
+        station.blockedReturning > 0 ? "return" :
+          station.lowBatteryBikes > 0 ? "recharge" :
+            null;
+      if (!kind) continue;
+      const result = this.performMaintenance(station.id, kind);
+      if (!result.serviced) continue;
+      this.maintenanceCooldowns.set(agent.id, 1);
+      this.log(
+        "success",
+        kind === "return" ? "自动疏导还车" : "自动补电",
+        `${agent.name}：${result.message}`,
+      );
+    }
+  }
+
+  private performAutoMaintenance(stationId: string) {
+    const station = this.getStation(stationId);
+    if (!station) {
+      return { serviced: false, message: "目标站点不存在，本次维护未执行。" };
+    }
+    if (station.blockedReturning > 0) {
+      return this.performMaintenance(stationId, "return");
+    }
+    if (station.lowBatteryBikes > 0) {
+      return this.performMaintenance(stationId, "recharge");
+    }
+    return { serviced: false, message: "该站点当前没有需要处理的故障。" };
+  }
+
+  private performMaintenance(stationId: string, kind: MaintenanceTaskKind) {
+    const station = this.getStation(stationId);
+    const config = this.getConfig(stationId);
+    if (!station || !config) {
+      return { serviced: false, message: "目标站点不存在，本次维护未执行。" };
+    }
+    if (kind === "recharge") {
+      const recharged = Math.min(MAINTENANCE_SERVICE_LIMIT, station.lowBatteryBikes);
+      station.lowBatteryBikes -= recharged;
+      station.availableBikes += recharged;
+      return {
+        serviced: recharged > 0,
+        message: recharged > 0
+          ? `${config.name} 完成 ${recharged} 辆低电量车辆补电。`
+          : `${config.name} 当前没有需要补电的车辆。`,
+      };
+    }
+
+    const blocked = Math.ceil(station.blockedReturning);
+    const bikeLimit = stationBikeLimit(this.state.level, station.id);
+    const bikeOccupancy =
+      station.availableBikes + station.lowBatteryBikes + station.unavailableBikes;
+    const freeBikeSlots = Math.max(0, bikeLimit - station.assignedWorkers - bikeOccupancy);
+    const resolved = Math.min(
+      MAINTENANCE_SERVICE_LIMIT,
+      blocked,
+      freeBikeSlots,
+    );
+    station.availableBikes += resolved;
+    station.blockedReturning = Math.max(0, station.blockedReturning - resolved);
+    this.state.compliance = Math.min(100, this.state.compliance + resolved * 0.15);
+    return {
+      serviced: resolved > 0,
+      message: resolved > 0
+        ? `${config.name} 接收 ${resolved} 辆返回车辆并恢复还车秩序。`
+        : blocked > 0
+          ? `${config.name} 车位已满，需先由拖车减少车辆占用。`
+          : `${config.name} 当前没有需要处理的还车阻塞。`,
+    };
+  }
+
+  private updateTrips() {
+    const stillMoving: TripVisual[] = [];
+    for (const trip of this.state.trips) {
+      if (this.state.gameMinute < trip.arrivesAt) {
+        stillMoving.push(trip);
+        continue;
+      }
+      const target = this.getStation(trip.toId);
+      const targetConfig = this.getConfig(trip.toId);
+      if (!target || !targetConfig) continue;
+      if (stationOccupancy(target) >= stationBikeLimit(this.state.level, trip.toId)) {
+        target.blockedReturning += 1;
+        if (target.blockedReturning === 1 || target.blockedReturning % 8 === 0) {
+          this.log(
+            "danger",
+            `${targetConfig.shortName}还车受阻`,
+            `${target.blockedReturning} 名学生无法还车，投诉正在上升。`,
+          );
+        }
+      } else if (trip.batteryAtStart < 0.2) {
+        target.lowBatteryBikes += 1;
+      } else {
+        target.availableBikes += 1;
+        this.state.ridesCompleted += 1;
+        const fare = 1.5;
+        this.state.revenue += fare;
+        this.state.funds += fare;
+      }
+    }
+    this.state.trips = stillMoving;
+  }
+
+  private updateComplaints(deltaMinutes: number) {
+    for (const station of this.state.stations) {
+      if (station.blockedReturning > 0) {
+        this.state.complaint +=
+          (0.015 + station.blockedReturning * 0.0025) * deltaMinutes;
+        this.state.compliance -= station.blockedReturning * 0.0022 * deltaMinutes;
+        station.blockedReturning = Math.max(
+          0,
+          station.blockedReturning - deltaMinutes * 0.18,
+        );
+      }
+    }
+  }
+
+  private updateStudentVoices() {
+    if (this.state.gameMinute < this.nextVoiceMinute) return;
+    const currentWindow = this.getCurrentWindow();
+    const demandFactor = currentWindow ? currentWindow.baseRate : 0.5;
+    const stationStates = this.state.stations.map((station) => ({
+      station,
+      config: this.getConfig(station.id),
+      pressure:
+        station.waitingStudents +
+        station.blockedReturning * 1.6 -
+        station.availableBikes * 0.42,
+    }));
+    const focus = [...stationStates].sort((a, b) => b.pressure - a.pressure)[0];
+    if (!focus?.config) return;
+
+    const totalAvailable = this.state.stations.reduce(
+      (sum, station) => sum + station.availableBikes,
+      0,
+    );
+    const totalCapacity = this.state.level.stations.reduce(
+      (sum, station) => sum + stationBikeLimit(this.state.level, station.id),
+      0,
+    );
+    const availability = totalAvailable / Math.max(1, totalCapacity);
+    const negative =
+      this.state.complaint >= 42 ||
+      focus.station.waitingStudents > Math.max(6, focus.station.availableBikes + 3) ||
+      focus.station.blockedReturning > 1;
+    const positive =
+      !negative &&
+      this.state.complaint < 18 &&
+      availability > 0.24 &&
+      focus.pressure < 2 &&
+      demandFactor < 3.6;
+    const mood = negative ? "negative" : positive ? "positive" : "neutral";
+    const lines = studentVoiceLines[mood];
+    const line = this.random.pick(lines);
+    if (!line) return;
+
+    const voice: StudentVoice = {
+      id: this.voiceSequence,
+      minute: this.state.gameMinute,
+      stationId: focus.station.id,
+      text: line.text,
+      mood,
+      emoji: line.emoji,
+    };
+    this.voiceSequence += 1;
+    this.state.voices.unshift(voice);
+    this.state.voices = this.state.voices.slice(0, 40);
+    this.nextVoiceMinute = this.state.gameMinute + this.random.between(8, 13);
+  }
+
+  private checkTerminalState() {
+    if (this.state.gameMinute >= this.state.level.endMinute) {
+      this.finish("closing");
+    } else if (this.state.complaint >= this.state.level.complaintFailure) {
+      this.finish("complaint");
+    } else if (this.state.funds <= this.state.level.bankruptcyLine) {
+      this.finish("bankruptcy");
+    }
+  }
+
+  private finish(reason: NonNullable<GameState["endReason"]>) {
+    if (this.state.status === "finished") return;
+    this.state.status = "finished";
+    this.state.paused = true;
+    this.state.endReason = reason;
+    if (reason === "closing") {
+      const fundRange = Math.max(1, this.state.level.startingFunds - this.state.level.bankruptcyLine);
+      const fundRatio = Math.max(
+        0,
+        Math.min(1, (this.state.funds - this.state.level.bankruptcyLine) / fundRange),
+      );
+      const complaintRatio = Math.max(
+        0,
+        Math.min(1, 1 - this.state.complaint / Math.max(1, this.state.level.complaintFailure)),
+      );
+      this.state.score = Math.round(fundRatio * 55 + complaintRatio * 45);
+      this.state.stars =
+        this.state.score >= 90 ? 5 :
+          this.state.score >= 75 ? 4 :
+            this.state.score >= 60 ? 3 :
+              this.state.score >= 45 ? 2 :
+                this.state.score >= 30 ? 1 : 0;
+    }
+    const title =
+      reason === "closing"
+        ? "今日运营结束"
+        : reason === "complaint"
+          ? "投诉触发校方整改"
+          : "运营资金跌破破产线";
+    this.log(
+      reason === "closing" ? "success" : "danger",
+      title,
+      "可以查看复盘摘要、重试本关或进入下一关。",
+    );
+  }
+
+  private log(tone: GameLog["tone"], title: string, detail: string) {
+    this.state.logs.unshift({
+      id: this.logSequence,
+      minute: this.state.gameMinute,
+      title,
+      detail,
+      tone,
+    });
+    this.logSequence += 1;
+    this.state.logs = this.state.logs.slice(0, MAX_LOGS);
+  }
+}
+
+export function previewTruckDispatch(
+  engine: GameEngine,
+  sourceId: string,
+  targetId: string,
+  unitId?: string,
+) {
+  if (sourceId === targetId) return null;
+  const state = engine.getState();
+  const source = engine.getStation(sourceId);
+  const target = engine.getStation(targetId);
+  const targetConfig = engine.getConfig(targetId);
+  const unit = engine.getUnit(unitId);
+  if (!source || !target || !targetConfig || !unit) return null;
+  const path = findShortestPath(state.level, sourceId, targetId, state.gameMinute);
+  if (!path) return null;
+  const freeSlots = Math.max(
+    0,
+    stationBikeLimit(state.level, targetId) - stationOccupancy(target),
+  );
+  const plannedCount = Math.min(
+    unit.capacity,
+    source.availableBikes,
+    freeSlots,
+    MAX_TRANSFER_QUANTITY,
+  );
+  return {
+    path,
+    plannedCount,
+    estimatedMinutes:
+      truckRouteMinutes(path.minutes, plannedCount) +
+      truckLoadingMinutes(plannedCount) +
+      truckUnloadingMinutes(plannedCount),
+    wage: unit.wageCharged ? 0 : state.level.unit.truckWage,
+    canDispatch: unit.status === "idle" && plannedCount > 0,
+  };
+}
+
+export function previewTruckMove(engine: GameEngine, targetId: string, unitId?: string) {
+  const state = engine.getState();
+  const unit = engine.getUnit(unitId);
+  if (!unit || targetId === unit.stationId) return null;
+  const targetConfig = engine.getConfig(targetId);
+  if (!targetConfig) return null;
+  const path = findShortestPath(
+    state.level,
+    unit.stationId,
+    targetId,
+    state.gameMinute,
+  );
+  if (!path) return null;
+  return {
+    path,
+    estimatedMinutes: truckRouteMinutes(path.minutes, 0),
+    canDispatch: unit.status === "idle",
+  };
+}
+
+export function edgeDisplayMinutes(level: LevelConfig, edgeId: string, gameMinute: number) {
+  const edge = level.edges.find((item) => item.id === edgeId);
+  return edge ? pathTravelMinutes(edge, gameMinute) : 0;
+}

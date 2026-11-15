@@ -1,0 +1,254 @@
+export type StationKind = "dormitory" | "teaching" | "academy" | "study" | "life";
+export type StationGlyph =
+  | "dormitory"
+  | "teaching"
+  | "academy"
+  | "study"
+  | "food"
+  | "gate"
+  | "hospital"
+  | "parcel";
+export type GameStatus = "playing" | "finished";
+export type GameSpeed = 1 | 2 | 4;
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface CoordinateSystem {
+  width: number;
+  height: number;
+  precision: number;
+}
+
+export interface StationConfig {
+  id: string;
+  name: string;
+  shortName: string;
+  kind: StationKind;
+  glyph?: StationGlyph;
+  position: Point;
+  capacity: number;
+  initialAvailable: number;
+  initialLowBattery: number;
+  initialUnavailable: number;
+  initialWaiting: number;
+  initialTrucks?: number;
+  initialWorkers?: number;
+}
+
+export interface EdgeConfig {
+  id: string;
+  from: string;
+  to: string;
+  points: Point[];
+  minutes: number;
+  arterial: boolean;
+  peakCongestion: number;
+}
+
+export type DecorationKind = "water" | "park" | "building";
+
+export interface DecorationConfig {
+  id: string;
+  type: DecorationKind;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation?: number;
+  rings?: number;
+}
+
+export interface DemandWindow {
+  id: string;
+  label: string;
+  startMinute: number;
+  endMinute: number;
+  baseRate: number;
+  originWeights: Record<string, number>;
+  destinationWeights: Record<string, number>;
+}
+
+export interface TutorialConfig {
+  eyebrow: string;
+  title: string;
+  description: string;
+  goal: string;
+  steps: string[];
+}
+
+export interface UnitConfig {
+  truckStartStationId: string;
+  truckCount: number;
+  truckCapacity: number;
+  bikeLimit: number;
+  workerCount: number;
+  truckWage: number;
+  truckName: string;
+}
+
+export interface LevelConfig {
+  schemaVersion: 1;
+  coordinateSystem: CoordinateSystem;
+  id: string;
+  name: string;
+  subtitle: string;
+  description: string;
+  startMinute: number;
+  endMinute: number;
+  startingFunds: number;
+  bankruptcyLine: number;
+  simulationStepMinutes: number;
+  complaintFailure: number;
+  tutorial: TutorialConfig;
+  stations: StationConfig[];
+  edges: EdgeConfig[];
+  decorations?: DecorationConfig[];
+  demandWindows: DemandWindow[];
+  unit: UnitConfig;
+}
+
+export interface StationState {
+  id: string;
+  availableBikes: number;
+  lowBatteryBikes: number;
+  unavailableBikes: number;
+  waitingStudents: number;
+  blockedReturning: number;
+  waitPressureMinutes: number;
+  waitingQueue: WaitingStudent[];
+  assignedWorkers: number;
+}
+
+export interface WaitingStudent {
+  id: number;
+  destinationId: string;
+  minutesWaiting: number;
+}
+
+export type TruckPhase = "loading" | "moving" | "unloading";
+
+export type MaintenanceTaskKind = "recharge" | "return";
+
+export interface DispatchTask {
+  kind: "empty" | "transfer";
+  sourceId: string;
+  targetId: string;
+  requestedCount: number;
+  loadedCount: number;
+  phase: TruckPhase;
+  phaseMinutesRemaining: number;
+  routeMinutes: number;
+  route: Point[];
+}
+
+export interface DispatchUnitState {
+  id: string;
+  name: string;
+  type: "flatbed";
+  stationId: string;
+  capacity: number;
+  status: "idle" | "busy";
+  task: DispatchTask | null;
+  wageCharged: boolean;
+}
+
+export type WorkerPhase = "moving" | "working";
+
+export interface WorkerTask {
+  kind: "auto";
+  sourceId: string;
+  targetId: string;
+  phase: WorkerPhase;
+  phaseMinutesRemaining: number;
+  routeMinutes: number;
+  route: Point[];
+}
+
+export interface WorkerUnitState {
+  id: string;
+  name: string;
+  stationId: string;
+  status: "idle" | "busy";
+  task: WorkerTask | null;
+}
+
+export interface TripVisual {
+  id: string;
+  fromId: string;
+  toId: string;
+  route: Point[];
+  startedAt: number;
+  arrivesAt: number;
+  batteryAtStart: number;
+}
+
+export type LogTone = "info" | "success" | "warning" | "danger";
+
+export interface GameLog {
+  id: number;
+  minute: number;
+  title: string;
+  detail: string;
+  tone: LogTone;
+}
+
+export type StudentVoiceMood = "positive" | "neutral" | "negative";
+
+export interface StudentVoice {
+  id: number;
+  minute: number;
+  stationId: string;
+  text: string;
+  mood: StudentVoiceMood;
+  emoji: string;
+}
+
+export interface TutorialProgress {
+  dispatchedBeforePeak: boolean;
+  bikesRelocated: number;
+  sawPeak: boolean;
+}
+
+export interface GameState {
+  level: LevelConfig;
+  seed: number;
+  gameMinute: number;
+  speed: GameSpeed;
+  paused: boolean;
+  status: GameStatus;
+  funds: number;
+  complaint: number;
+  compliance: number;
+  stations: StationState[];
+  units: DispatchUnitState[];
+  workers: WorkerUnitState[];
+  trips: TripVisual[];
+  logs: GameLog[];
+  voices: StudentVoice[];
+  ridesCompleted: number;
+  abandonedStudents: number;
+  complainedStudents: number;
+  complaintsFromAbandonment: number;
+  cancelledWaitMinutes: number;
+  revenue: number;
+  wageSpent: number;
+  tutorial: TutorialProgress;
+  endReason: "closing" | "complaint" | "bankruptcy" | null;
+  score: number;
+  stars: number;
+}
+
+export interface DispatchResult {
+  ok: boolean;
+  message: string;
+}
+
+export interface PathResult {
+  stationIds: string[];
+  edgeIds: string[];
+  points: Point[];
+  minutes: number;
+}

@@ -1,0 +1,552 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { build } from "esbuild";
+
+// Bundle the actual app modules in memory, including the preset JSON.
+const bundle = await build({
+  stdin: {
+    contents: `
+      export * from './src/content/loadLevel';
+      export * from './src/sim/pathfinding';
+      export * from './src/sim/GameEngine';
+      export * from './src/content/campaign';
+      export * from './src/editor/mapEdits';
+      export * from './src/render/MapRenderer';
+    `,
+    resolveDir: process.cwd(),
+  },
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  write: false,
+});
+const { tutorialLevel, parseLevelConfig, findShortestPath, pointAlongPath, GameEngine, campaignLevels,
+  moveStationWithRoads, MapRenderer } = await import(
+  `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`,
+);
+
+function freezeDeep(value) {
+  for (const child of Object.values(value)) {
+    if (child && typeof child === "object") freezeDeep(child);
+  }
+  return Object.freeze(value);
+}
+
+function expectedPoints(level, path) {
+  const points = [];
+  for (let index = 0; index < path.edgeIds.length; index++) {
+    const edge = level.edges.find((item) => item.id === path.edgeIds[index]);
+    const segment = structuredClone(edge.points);
+    if (edge.from !== path.stationIds[index]) segment.reverse();
+    if (points.length && JSON.stringify(points.at(-1)) === JSON.stringify(segment[0])) segment.shift();
+    points.push(...segment);
+  }
+  return points;
+}
+
+function checkPath(level, from, to, minute = 390) {
+  const path = findShortestPath(level, from, to, minute);
+  assert.ok(path, `${from} -> ${to} must be reachable`);
+  assert.deepEqual(path.points[0], level.stations.find((s) => s.id === from).position);
+  assert.deepEqual(path.points.at(-1), level.stations.find((s) => s.id === to).position);
+  if (from !== to) assert.deepEqual(path.points, expectedPoints(level, path));
+  return path;
+}
+
+function customChain() {
+  const level = structuredClone(tutorialLevel);
+  level.id = "custom-chain";
+  level.stations = level.stations.slice(0, 4);
+  level.unit.truckStartStationId = level.stations[0].id;
+  for (const station of level.stations) {
+    station.initialTrucks = station.id === level.stations[0].id ? 1 : 0;
+    station.initialWorkers = station.id === level.stations[0].id ? 1 : 0;
+  }
+  level.unit.truckCount = 1;
+  level.unit.workerCount = 1;
+  level.edges = level.stations.slice(1).map((to, i) => {
+    const from = level.stations[i];
+    return {
+      id: `custom-edge-${i}`, from: from.id, to: to.id,
+      points: [from.position, { x: from.position.x + 20, y: to.position.y + 30 }, to.position],
+      minutes: 1, arterial: true, peakCongestion: 1.5,
+    };
+  });
+  level.demandWindows = [{
+    id: "custom-demand", label: "验证", startMinute: 390, endMinute: 1410, baseRate: 1,
+    originWeights: { tinghai: 1 }, destinationWeights: { canteen: 1 },
+  }];
+  return parseLevelConfig(level);
+}
+
+test("all preset station pairs retain every bend across repeated peak/off-peak searches", () => {
+  const level = freezeDeep(structuredClone(tutorialLevel));
+  const original = JSON.stringify(level);
+  for (let repeat = 0; repeat < 100; repeat++) {
+    for (const from of level.stations) {
+      for (const to of level.stations) checkPath(level, from.id, to.id, repeat % 2 ? 480 : 390);
+    }
+  }
+  assert.equal(JSON.stringify(level), original);
+});
+
+test("returned geometry is isolated from map points and other routes in both directions", () => {
+  for (const [from, to] of [["tinghai", "eastgate"], ["eastgate", "tinghai"], ["teaching", "teaching"]]) {
+    const level = structuredClone(tutorialLevel);
+    const original = JSON.stringify(level);
+    const first = checkPath(level, from, to);
+    const second = checkPath(level, from, to);
+    first.points[0].x = -100;
+    first.points.pop();
+    assert.equal(JSON.stringify(level), original);
+    assert.deepEqual(second, findShortestPath(level, from, to, 390));
+  }
+});
+
+test("custom multi-edge chain remains usable in both directions after repeated searches", () => {
+  const level = freezeDeep(customChain());
+  for (let i = 0; i < 100; i++) {
+    for (const from of level.stations) {
+      for (const to of level.stations) checkPath(level, from.id, to.id);
+    }
+  }
+  const path = checkPath(level, "tinghai", "canteen");
+  assert.equal(path.points.length, 7);
+  assert.equal(path.minutes, 3);
+  assert.equal(checkPath(level, "tinghai", "canteen", 480).minutes, 4.5);
+});
+
+test("parallel edges choose the fastest road with its matching geometry", () => {
+  const level = customChain();
+  const fast = { ...structuredClone(level.edges[0]), id: "fast", minutes: 0.5 };
+  fast.points[1].y += 10;
+  level.edges.push(fast);
+  for (const [from, to] of [["tinghai", "canteen"], ["canteen", "tinghai"]]) {
+    const path = checkPath(level, from, to);
+    assert.ok(path.edgeIds.includes("fast"));
+    assert.equal(path.minutes, 2.5);
+  }
+});
+
+test("unknown and genuinely disconnected stations return no route", () => {
+  const level = customChain();
+  level.edges.pop();
+  assert.equal(findShortestPath(level, "tinghai", "canteen", 390), null);
+  assert.equal(findShortestPath(level, "unknown", "teaching", 390), null);
+  assert.equal(findShortestPath(level, "unknown", "unknown", 390), null);
+});
+
+test("truck and riding dots follow the custom chain, then export/reimport/restart preserve it", () => {
+  const level = freezeDeep(customChain());
+  const original = JSON.stringify(level);
+  for (let run = 0; run < 3; run++) {
+    const engine = new GameEngine(level, 42);
+    const state = engine.getState();
+    assert.notEqual(state.level, level);
+    const path = checkPath(state.level, "tinghai", "canteen");
+    assert.equal(engine.issueEmptyMove("canteen").ok, true);
+    assert.deepEqual(state.units[0].task.route, path.points);
+    assert.deepEqual(pointAlongPath(state.units[0].task.route, 0), level.stations[0].position);
+    assert.deepEqual(pointAlongPath(state.units[0].task.route, 1), level.stations[3].position);
+    engine.advanceGameMinutes(0.2);
+    assert.ok(state.trips.length > 0);
+    for (const trip of state.trips) {
+      assert.deepEqual(trip.route, checkPath(state.level, trip.fromId, trip.toId).points);
+    }
+    engine.advanceGameMinutes(4);
+    assert.equal(state.units[0].stationId, "canteen");
+    assert.equal(engine.issueTruckDispatch("canteen", "tinghai", 1).ok, true);
+    assert.deepEqual(state.units[0].task.route, checkPath(state.level, "canteen", "tinghai").points);
+    engine.advanceGameMinutes(8);
+    assert.equal(state.units[0].stationId, "tinghai");
+    assert.equal(state.units[0].task, null);
+    assert.deepEqual(parseLevelConfig(JSON.parse(JSON.stringify(state.level))), level);
+    assert.equal(JSON.stringify(level), original);
+  }
+});
+
+test("long preset simulations keep geometry and exported maps intact across new games", () => {
+  const level = structuredClone(tutorialLevel);
+  level.complaintFailure = 1e9;
+  level.startingFunds = 1e9;
+  level.endMinute = 1410;
+  const original = JSON.stringify(level);
+  for (let run = 0; run < 3; run++) {
+    const engine = new GameEngine(level, 123 + run);
+    engine.advanceGameMinutes(900);
+    const state = engine.getState();
+    assert.ok(state.gameMinute >= 1289);
+    assert.ok(state.ridesCompleted > 0);
+    assert.equal(JSON.stringify(state.level), original);
+    assert.deepEqual(parseLevelConfig(JSON.parse(JSON.stringify(state.level))), level);
+    for (const from of level.stations) {
+      for (const to of level.stations) checkPath(state.level, from.id, to.id);
+    }
+  }
+});
+
+test("moving a station through editor operations keeps incoming/outgoing road endpoints attached", () => {
+  const level = freezeDeep(structuredClone(tutorialLevel));
+  const position = { x: 600, y: 250 };
+  const moved = moveStationWithRoads(level, "teaching", position);
+  for (const edge of moved.edges) {
+    const original = level.edges.find((item) => item.id === edge.id);
+    if (edge.from === "teaching") assert.deepEqual(edge.points[0], position);
+    if (edge.to === "teaching") assert.deepEqual(edge.points.at(-1), position);
+    assert.deepEqual(edge.points.slice(1, -1), original.points.slice(1, -1));
+  }
+  checkPath(moved, "tinghai", "library");
+  assert.deepEqual(parseLevelConfig(JSON.parse(JSON.stringify(moved))), moved);
+});
+
+test("import rejects duplicate/missing edge IDs, invalid geometry and impassable costs", () => {
+  const cases = [
+    [(level) => { level.edges[1].id = level.edges[0].id; }, /边 id 重复/],
+    [(level) => { delete level.edges[0].id; }, /边缺少 id/],
+    [(level) => { level.edges[0].points = []; }, /至少需要 2 个折点/],
+    [(level) => { level.edges[0].points[0].x = NaN; }, /折点坐标/],
+    [(level) => { level.edges[0].points[1] = null; }, /折点坐标/],
+    [(level) => { level.edges[0].from = "missing"; }, /起点不存在/],
+    ...[0, -1, NaN, Infinity, undefined].map((value) => [
+      (level) => { level.edges[0].minutes = value; }, /通行分钟/,
+    ]),
+    ...[0, NaN, Infinity, undefined].map((value) => [
+      (level) => { level.edges[0].peakCongestion = value; }, /高峰倍率/,
+    ]),
+  ];
+  for (const [mutate, message] of cases) {
+    const level = structuredClone(tutorialLevel);
+    mutate(level);
+    assert.throws(() => parseLevelConfig(level), message);
+  }
+});
+
+test("legacy normalized-coordinate imports still retain all route bends", () => {
+  const level = structuredClone(tutorialLevel);
+  delete level.coordinateSystem;
+  for (const station of level.stations) {
+    station.position.x /= 1200;
+    station.position.y /= 720;
+  }
+  for (const edge of level.edges) {
+    for (const point of edge.points) { point.x /= 1200; point.y /= 720; }
+  }
+  delete level.decorations;
+  const migrated = parseLevelConfig(level);
+  assert.deepEqual(migrated.edges, tutorialLevel.edges);
+  checkPath(migrated, "tinghai", "eastgate");
+});
+
+test("legacy editor exports receive safe fleet and bike-limit defaults", () => {
+  const level = structuredClone(tutorialLevel);
+  delete level.unit.truckCount;
+  delete level.unit.bikeLimit;
+  const migrated = parseLevelConfig(level);
+  assert.equal(migrated.unit.truckCount, 1);
+  assert.equal(migrated.unit.workerCount, 1);
+  assert.equal(
+    migrated.unit.bikeLimit,
+    Math.max(...migrated.stations.map((station) => station.capacity)),
+  );
+  assert.equal(new GameEngine(migrated, 1).getState().units.length, 1);
+});
+
+test("global station bike limit caps initial inventory, returns and debug refills", () => {
+  const level = structuredClone(tutorialLevel);
+  level.unit.bikeLimit = 20;
+  level.stations[0].capacity = 90;
+  level.stations[0].initialAvailable = 70;
+  level.stations[0].initialLowBattery = 10;
+  const engine = new GameEngine(parseLevelConfig(level), 3);
+  const station = engine.getStation("tinghai");
+  assert.equal(station.availableBikes, 20);
+  assert.equal(station.lowBatteryBikes, 0);
+  engine.addBikes("tinghai", 50);
+  assert.equal(
+    station.availableBikes + station.lowBatteryBikes + station.unavailableBikes,
+    20,
+  );
+});
+
+test("road cache redraws when a different map has the same ID", () => {
+  const savedDocument = globalThis.document;
+  const context = { setTransform() {}, clearRect() {} };
+  globalThis.document = { createElement: () => ({ getContext: () => context }) };
+  try {
+    const renderer = new MapRenderer({ getContext: () => context });
+    const drawn = [];
+    renderer.drawCampusTexture = () => {};
+    renderer.drawEdges = (_context, state) => drawn.push(structuredClone(state.level.edges));
+    const state = new GameEngine(tutorialLevel, 42).getState();
+    renderer.renderBaseLayer(state, {}, {}, "light");
+    renderer.renderBaseLayer(state, {}, {}, "light");
+    assert.equal(drawn.length, 1);
+    renderer.canvas.style = {};
+    renderer.resize(1440, 900, 2);
+    const originalEdges = JSON.stringify(state.level.edges);
+    for (let i = 0; i < 100; i++) {
+      renderer.panBy(i % 2 ? -20 : 20, i % 2 ? 10 : -10);
+      renderer.zoomAt(720, 450, i % 2 ? 0.92 : 1.08);
+      renderer.updateAnimation();
+      renderer.renderBaseLayer(state, {}, {}, "light");
+    }
+    assert.equal(drawn.length, 1, "camera changes must reuse the complete road layer");
+    assert.equal(JSON.stringify(state.level.edges), originalEdges);
+    state.level = moveStationWithRoads(state.level, "teaching", { x: 600, y: 250 });
+    renderer.renderBaseLayer(state, {}, {}, "light");
+    assert.equal(drawn.length, 2);
+    assert.deepEqual(drawn[1], state.level.edges);
+    renderer.renderBaseLayer(state, {}, {}, "dark");
+    assert.equal(drawn.length, 3);
+  } finally {
+    globalThis.document = savedDocument;
+  }
+});
+
+test("waiting cancellations produce complaints probabilistically and only once", () => {
+  const level = customChain();
+  for (const station of level.stations) {
+    station.initialAvailable = 0;
+    station.initialLowBattery = 0;
+    station.initialWaiting = 0;
+  }
+  level.stations[0].initialWaiting = 25;
+  level.demandWindows[0].baseRate = 0;
+  const engine = new GameEngine(level, 71);
+  engine.advanceGameMinutes(4.9);
+  assert.equal(engine.getState().abandonedStudents, 0);
+  assert.equal(engine.getState().complaint, 0);
+  engine.advanceGameMinutes(0.1);
+  const state = engine.getState();
+  const complaintAfterCancellation = state.complaint;
+  assert.equal(state.abandonedStudents, 25);
+  assert.ok(state.complainedStudents > 0);
+  assert.ok(state.complainedStudents < 25);
+  assert.equal(state.complaintsFromAbandonment, state.complainedStudents * 1.2);
+  assert.equal(state.cancelledWaitMinutes, 125);
+  assert.ok(complaintAfterCancellation < 25 * 1.75);
+  assert.equal(state.stations.every((station) => station.waitingStudents === 0), true);
+  engine.advanceGameMinutes(8);
+  assert.equal(state.complaint, complaintAfterCancellation);
+  assert.equal(state.abandonedStudents, 25);
+});
+
+test("first level uses reduced demand and a more forgiving complaint threshold", () => {
+  const first = campaignLevels[0].level;
+  assert.equal(first.complaintFailure, 85);
+  assert.equal(Math.max(...first.demandWindows.map((window) => window.baseRate)), 2.45);
+  assert.equal(first.stations.find((station) => station.id === "tinghai").initialAvailable, 56);
+});
+
+test("truck transfer time scales with the player-selected quantity from zero to twenty", () => {
+  const level = structuredClone(tutorialLevel);
+  level.stations.find((station) => station.id === "teaching").initialAvailable = 30;
+  const fastEngine = new GameEngine(parseLevelConfig(level), 8);
+  const heavyEngine = new GameEngine(parseLevelConfig(level), 9);
+  assert.equal(fastEngine.issueTruckDispatch("teaching", "tinghai", 0).ok, false);
+  assert.equal(fastEngine.issueTruckDispatch("teaching", "tinghai", 5).ok, true);
+  assert.equal(heavyEngine.issueTruckDispatch("teaching", "tinghai", 20).ok, true);
+  const fastTask = fastEngine.getState().units[0].task;
+  const heavyTask = heavyEngine.getState().units[0].task;
+  assert.equal(fastTask.requestedCount, 5);
+  assert.equal(heavyTask.requestedCount, 20);
+  assert.ok(heavyTask.phaseMinutesRemaining > fastTask.phaseMinutesRemaining);
+  assert.ok(heavyTask.routeMinutes > fastTask.routeMinutes);
+  assert.ok(heavyTask.phaseMinutesRemaining >= 0.6);
+  assert.ok(heavyTask.routeMinutes < 2.6);
+});
+
+test("real-time simulation runs slower while debug and deterministic advancement stay unchanged", () => {
+  const engine = new GameEngine(tutorialLevel, 12);
+  for (let index = 0; index < 100; index += 1) engine.advanceReal(0.1);
+  const advanced = engine.getState().gameMinute - tutorialLevel.startMinute;
+  assert.ok(advanced >= 6.3 && advanced <= 6.5);
+  assert.ok(advanced < 10);
+
+  const accelerated = new GameEngine(tutorialLevel, 12);
+  accelerated.advanceGameMinutes(10);
+  assert.ok(Math.abs(accelerated.getState().gameMinute - (tutorialLevel.startMinute + 10)) < 0.01);
+});
+
+test("academy and teaching buildings share education demand dynamically", () => {
+  const level = structuredClone(campaignLevels[1].level);
+  for (const station of level.stations) {
+    station.initialAvailable = 0;
+    station.initialWaiting = 0;
+  }
+  level.demandWindows = [{
+    ...level.demandWindows[0],
+    startMinute: level.startMinute,
+    endMinute: level.startMinute + 10,
+    baseRate: 40,
+    originWeights: { tinghai: 1 },
+    destinationWeights: { teaching: 0.7, academy: 0.3 },
+  }];
+  const engine = new GameEngine(parseLevelConfig(level), 19);
+  engine.advanceGameMinutes(4.8);
+  const queue = engine.getState().stations.flatMap((station) => station.waitingQueue);
+  assert.ok(queue.length > 20);
+  assert.ok(queue.some((student) => student.destinationId === "teaching"));
+  assert.ok(queue.some((student) => student.destinationId === "academy"));
+  assert.equal(engine.getState().abandonedStudents, 0);
+});
+
+test("three trucks can move concurrently and retain independent tasks", () => {
+  const level = structuredClone(tutorialLevel);
+  for (const station of level.stations) station.initialTrucks = station.id === "teaching" ? 3 : 0;
+  level.unit.truckCount = 3;
+  level.startMinute = 390;
+  level.endMinute = 510;
+  const engine = new GameEngine(parseLevelConfig(level), 31);
+  const state = engine.getState();
+  assert.equal(state.units.length, 3);
+  assert.equal(engine.issueEmptyMove("library", state.units[0].id).ok, true);
+  assert.equal(engine.issueEmptyMove("canteen", state.units[1].id).ok, true);
+  assert.equal(engine.issueEmptyMove("eastgate", state.units[2].id).ok, true);
+  assert.equal(state.units.every((unit) => unit.task && unit.status === "busy"), true);
+  engine.advanceGameMinutes(10);
+  assert.deepEqual(
+    state.units.map((unit) => unit.stationId),
+    ["library", "canteen", "eastgate"],
+  );
+  assert.equal(state.units.every((unit) => unit.task === null && unit.status === "idle"), true);
+});
+
+test("campaign maps can start trucks and workers from multiple stations", () => {
+  const level = campaignLevels[5].level;
+  const truckStarts = new Set(
+    level.stations.flatMap((station) =>
+      Array.from({ length: station.initialTrucks ?? 0 }, () => station.id),
+    ),
+  );
+  const workerStarts = level.stations.flatMap((station) =>
+    Array.from({ length: station.initialWorkers ?? 0 }, () => station.id),
+  );
+  assert.equal(truckStarts.size >= 5, true);
+  assert.equal(workerStarts.length, 3);
+  assert.equal(new Set(workerStarts).size >= 3, true);
+});
+
+test("six campaign maps validate and multi-teaching simulation keeps path cache bounded", () => {
+  assert.equal(campaignLevels.length, 6);
+  assert.deepEqual(campaignLevels.map((item) => item.index), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(campaignLevels.map((item) => item.level.unit.truckCount), [1, 2, 2, 3, 4, 5]);
+  const level = structuredClone(campaignLevels[3].level);
+  level.complaintFailure = 1e9;
+  level.startingFunds = 1e9;
+  const engine = new GameEngine(parseLevelConfig(level), 88);
+  engine.advanceGameMinutes(150);
+  const state = engine.getState();
+  assert.equal(state.status, "finished");
+  assert.equal(state.endReason, "closing");
+  assert.ok(state.ridesCompleted > 0);
+  assert.ok(engine.getPathCacheSize() <= level.stations.length * level.stations.length);
+  assert.equal(state.level.stations.filter((station) => station.kind === "teaching" || station.kind === "academy").length >= 3, true);
+});
+
+test("campaign completion ends at the configured time and awards up to five stars", () => {
+  const level = structuredClone(tutorialLevel);
+  level.demandWindows = level.demandWindows.map((window) => ({ ...window, baseRate: 0 }));
+  const engine = new GameEngine(parseLevelConfig(level), 5);
+  engine.addFunds(2000);
+  engine.advanceGameMinutes(level.endMinute - level.startMinute);
+  const state = engine.getState();
+  assert.equal(state.gameMinute, 510);
+  assert.equal(state.endReason, "closing");
+  assert.equal(state.score, 100);
+  assert.equal(state.stars, 5);
+});
+
+test("workers reserve one station slot and complete recharge and return-flow repairs", () => {
+  const rechargeLevel = customChain();
+  for (const station of rechargeLevel.stations) station.initialWaiting = 0;
+  rechargeLevel.demandWindows.forEach((window) => { window.baseRate = 0; });
+  const rechargeTarget = rechargeLevel.stations.find((station) => station.id === "teaching");
+  rechargeTarget.initialLowBattery = 8;
+  const rechargeEngine = new GameEngine(rechargeLevel, 41);
+  const before = rechargeEngine.getState();
+  assert.equal(before.stations.find((station) => station.id === "tinghai").assignedWorkers, 1);
+  assert.equal(rechargeEngine.issueWorkerTask("worker-01", "teaching").ok, true);
+  assert.equal(rechargeEngine.getStation("tinghai").assignedWorkers, 0);
+  assert.equal(rechargeEngine.getStation("teaching").assignedWorkers, 1);
+  assert.ok(rechargeEngine.getStation("teaching").assignedWorkers > 0);
+  rechargeEngine.advanceGameMinutes(3);
+  assert.equal(rechargeEngine.getWorker("worker-01").stationId, "teaching");
+  assert.equal(rechargeEngine.getStation("teaching").lowBatteryBikes, 0);
+
+  const returnLevel = customChain();
+  for (const station of returnLevel.stations) station.initialWaiting = 0;
+  returnLevel.demandWindows.forEach((window) => { window.baseRate = 0; });
+  const returnEngine = new GameEngine(returnLevel, 42);
+  const blockedTarget = returnEngine.getStation("canteen");
+  blockedTarget.blockedReturning = 5;
+  const availableBefore = blockedTarget.availableBikes;
+  assert.equal(returnEngine.issueWorkerTask("worker-01", "canteen").ok, true);
+  returnEngine.advanceGameMinutes(4.5);
+  assert.equal(returnEngine.getStation("canteen").blockedReturning, 0);
+  assert.ok(returnEngine.getStation("canteen").availableBikes > availableBefore);
+});
+
+test("a worker reserving the final slot prevents a bicycle transfer into that station", () => {
+  const level = customChain();
+  const engine = new GameEngine(level, 61);
+  const target = engine.getStation("teaching");
+  target.availableBikes = 56;
+  target.lowBatteryBikes = 0;
+  target.unavailableBikes = 0;
+  assert.equal(engine.issueWorkerTask("worker-01", "teaching").ok, true);
+  assert.equal(
+    target.availableBikes + target.lowBatteryBikes + target.unavailableBikes +
+      target.assignedWorkers,
+    56,
+  );
+  assert.equal(engine.issueTruckDispatch("tinghai", "teaching", 5).ok, false);
+});
+
+test("a full station blocks return repairs until a truck frees parking slots", () => {
+  const level = customChain();
+  for (const station of level.stations) {
+    station.initialWaiting = 0;
+    station.initialTrucks = 0;
+    station.initialWorkers = station.id === "tinghai" ? 1 : 0;
+  }
+  level.unit.truckCount = 0;
+  level.unit.workerCount = 1;
+  level.demandWindows.forEach((window) => { window.baseRate = 0; });
+  const engine = new GameEngine(level, 72);
+  const station = engine.getStation("tinghai");
+  station.availableBikes = 89;
+  station.lowBatteryBikes = 0;
+  station.unavailableBikes = 0;
+  station.blockedReturning = 4;
+  assert.equal(
+    station.availableBikes + station.lowBatteryBikes + station.unavailableBikes +
+      station.assignedWorkers,
+    90,
+  );
+  engine.advanceGameMinutes(1.1);
+  assert.ok(station.blockedReturning > 0);
+  assert.equal(station.availableBikes, 89);
+
+  station.availableBikes -= 5;
+  engine.advanceGameMinutes(1.1);
+  assert.equal(station.blockedReturning, 0);
+  assert.ok(station.availableBikes > 84);
+});
+
+test("stationed truck drivers also automatically clear local return-flow faults", () => {
+  const level = customChain();
+  for (const station of level.stations) {
+    station.initialWaiting = 0;
+    station.initialTrucks = station.id === "tinghai" ? 1 : 0;
+    station.initialWorkers = 0;
+  }
+  level.unit.truckCount = 1;
+  level.unit.workerCount = 0;
+  level.demandWindows.forEach((window) => { window.baseRate = 0; });
+  const engine = new GameEngine(level, 73);
+  const station = engine.getStation("tinghai");
+  station.blockedReturning = 3;
+  engine.advanceGameMinutes(1.1);
+  assert.equal(station.blockedReturning, 0);
+});
