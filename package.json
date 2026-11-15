@@ -1,7 +1,7 @@
 {
   "name": "xiaolan-dispatcher",
   "private": true,
-  "version": "0.1.3",
+  "version": "0.1.4",
   "type": "module",
   "scripts": {
     "test": "node --test scripts/routes.test.mjs scripts/audio.test.mjs",

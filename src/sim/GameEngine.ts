@@ -9,6 +9,7 @@ import type {
   MaintenanceTaskKind,
   PathResult,
   StationState,
+  StationKind,
   StudentVoice,
   TripVisual,
   WorkerUnitState,
@@ -16,6 +17,12 @@ import type {
 import { studentVoiceLines } from "../content/studentVoices";
 import { findShortestPath, pathTravelMinutes } from "./pathfinding";
 import { createRandom, type SeededRandom } from "./random";
+import {
+  resolveDemandWeights,
+  resolveDestinationKindWeights,
+  resolveOriginWeights,
+  stationPopulation,
+} from "./personFlow";
 
 const MAX_TRIPS = 300;
 const MAX_LOGS = 60;
@@ -242,12 +249,24 @@ export class GameEngine {
   }
 
   getCurrentWindow(): DemandWindow | null {
-    return (
-      this.state.level.demandWindows.find(
-        (window) =>
-          this.state.gameMinute >= window.startMinute && this.state.gameMinute < window.endMinute,
-      ) ?? null
-    );
+    let current: DemandWindow | null = null;
+    for (const window of this.state.level.demandWindows) {
+      if (
+        this.state.gameMinute >= window.startMinute &&
+        this.state.gameMinute < window.endMinute &&
+        (!current || window.startMinute >= current.startMinute)
+      ) {
+        current = window;
+      }
+    }
+    return current;
+  }
+
+  getDemandWeights() {
+    const window = this.getCurrentWindow();
+    return window
+      ? resolveDemandWeights(this.state.level, window)
+      : { semantic: false, originWeights: {}, destinationWeights: {} };
   }
 
   setSpeed(speed: GameSpeed) {
@@ -489,7 +508,10 @@ export class GameEngine {
     const peak = [...this.state.level.demandWindows].sort(
       (left, right) => right.baseRate - left.baseRate,
     )[0];
-    const originId = peak ? Object.entries(peak.originWeights).sort((left, right) => right[1] - left[1])[0]?.[0] : undefined;
+    const originId = peak
+      ? Object.entries(resolveOriginWeights(this.state.level, peak))
+          .sort((left, right) => right[1] - left[1])[0]?.[0]
+      : undefined;
     if (originId) this.spawnStudents(originId, 28);
     this.jumpTo(peak ? Math.max(this.state.gameMinute, peak.startMinute) : this.state.gameMinute);
   }
@@ -525,9 +547,9 @@ export class GameEngine {
   private generateDemand(deltaMinutes: number) {
     const window = this.getCurrentWindow();
     if (!window) return;
-    const originEntries = Object.entries(window.originWeights);
-    const destinationEntries = Object.entries(window.destinationWeights);
-    if (destinationEntries.length === 0) return;
+    const originEntries = Object.entries(resolveOriginWeights(this.state.level, window));
+    const destinationEntries = resolveDemandWeights(this.state.level, window).destinationWeights;
+    if (originEntries.length === 0 || Object.keys(destinationEntries).length === 0) return;
 
     for (const [stationId, weight] of originEntries) {
       const station = this.getStation(stationId);
@@ -544,10 +566,34 @@ export class GameEngine {
   private chooseDestination(fromId: string) {
     const window = this.getCurrentWindow();
     if (!window) return undefined;
+    if (window.flow?.sources?.length) {
+      const kindWeights = resolveDestinationKindWeights(this.state.level, window, fromId);
+      const destinationKind = this.random.weighted<StationKind>(
+        Object.entries(kindWeights).map(([kind, weight]) => ({
+          value: kind as StationKind,
+          weight,
+        })),
+      );
+      if (destinationKind) {
+        const destinations = this.state.level.stations
+          .filter((station) => station.kind === destinationKind && station.id !== fromId)
+          .map((station) => {
+            const stateStation = this.getStation(station.id);
+            const pressure = 1 + (stateStation?.waitingStudents ?? 0) / Math.max(8, station.capacity * 0.55);
+            return {
+              value: station.id,
+              weight: Math.max(1e-9, stationPopulation(station) / pressure),
+            };
+          });
+        const destination = this.random.weighted(destinations);
+        if (destination) return destination;
+      }
+    }
+
     const educationStations = this.state.level.stations.filter(
       (station) => station.kind === "teaching" || station.kind === "academy",
     );
-    const configured = new Map(Object.entries(window.destinationWeights));
+    const configured = new Map(Object.entries(window.destinationWeights ?? {}));
     const educationWeight = educationStations.reduce(
       (sum, station) => sum + (configured.get(station.id) ?? 0),
       0,

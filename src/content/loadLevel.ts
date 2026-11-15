@@ -113,6 +113,17 @@ export function parseLevelConfig(input: unknown): LevelConfig {
         `站点 ${station.id} 的地点图标无效`,
       );
     }
+    const fallbackPopulation =
+      typeof station.capacity === "number" && Number.isFinite(station.capacity)
+        ? Math.max(0, station.capacity)
+        : 1;
+    if (station.population === undefined) station.population = fallbackPopulation;
+    assert(
+      typeof station.population === "number" &&
+        Number.isFinite(station.population) &&
+        station.population >= 0,
+      `站点 ${station.id} 的区域人数必须为不小于 0 的有限数值`,
+    );
     assert(isRecord(station.position), `站点 ${station.id} 缺少 position`);
     assert(
       typeof station.position.x === "number" &&
@@ -191,11 +202,81 @@ export function parseLevelConfig(input: unknown): LevelConfig {
 
   for (const window of config.demandWindows) {
     assert(isRecord(window), "客流窗口必须是对象");
-    for (const stationId of Object.keys((window.originWeights ?? {}) as UnknownRecord)) {
-      assert(stationIds.has(stationId), `客流窗口引用了未知起点 ${stationId}`);
+    assert(typeof window.id === "string" && window.id.length > 0, "客流窗口缺少 id");
+    assert(typeof window.label === "string" && window.label.length > 0, `客流窗口 ${window.id} 缺少名称`);
+    assert(
+      typeof window.startMinute === "number" &&
+        Number.isFinite(window.startMinute) &&
+        typeof window.endMinute === "number" &&
+        Number.isFinite(window.endMinute) &&
+        window.endMinute > window.startMinute,
+      `客流窗口 ${window.id} 的时间范围无效`,
+    );
+    assert(
+      typeof window.baseRate === "number" &&
+        Number.isFinite(window.baseRate) &&
+        window.baseRate >= 0,
+      `客流窗口 ${window.id} 的客流强度无效`,
+    );
+    if (window.originWeights !== undefined) {
+      assert(isRecord(window.originWeights), `客流窗口 ${window.id} 的起点权重必须是对象`);
+      for (const [stationId, weight] of Object.entries(window.originWeights)) {
+        assert(stationIds.has(stationId), `客流窗口引用了未知起点 ${stationId}`);
+        assert(
+          typeof weight === "number" && Number.isFinite(weight) && weight >= 0,
+          `客流窗口 ${window.id} 的起点权重无效`,
+        );
+      }
     }
-    for (const stationId of Object.keys((window.destinationWeights ?? {}) as UnknownRecord)) {
-      assert(stationIds.has(stationId), `客流窗口引用了未知终点 ${stationId}`);
+    if (window.destinationWeights !== undefined) {
+      assert(isRecord(window.destinationWeights), `客流窗口 ${window.id} 的终点权重必须是对象`);
+      for (const [stationId, weight] of Object.entries(window.destinationWeights)) {
+        assert(stationIds.has(stationId), `客流窗口引用了未知终点 ${stationId}`);
+        assert(
+          typeof weight === "number" && Number.isFinite(weight) && weight >= 0,
+          `客流窗口 ${window.id} 的终点权重无效`,
+        );
+      }
+    }
+    if (window.flow !== undefined) {
+      assert(isRecord(window.flow), `客流窗口 ${window.id} 的分类流模型无效`);
+      assert(
+        Array.isArray(window.flow.sources) && window.flow.sources.length > 0,
+        `客流窗口 ${window.id} 至少需要一条来源类型规则`,
+      );
+      const sourceKinds = new Set<string>();
+      let hasDestinationWeight = false;
+      for (const source of window.flow.sources) {
+        assert(isRecord(source), `客流窗口 ${window.id} 的来源类型规则必须是对象`);
+        assert(
+          typeof source.kind === "string" && validKinds.has(source.kind),
+          `客流窗口 ${window.id} 的来源类型无效`,
+        );
+        assert(!sourceKinds.has(source.kind), `客流窗口 ${window.id} 的来源类型重复：${source.kind}`);
+        sourceKinds.add(source.kind);
+        assert(
+          typeof source.share === "number" && Number.isFinite(source.share) && source.share >= 0,
+          `客流窗口 ${window.id} 的来源占比无效`,
+        );
+        assert(
+          isRecord(source.destinationKindWeights),
+          `客流窗口 ${window.id} 缺少目的类型权重`,
+        );
+        for (const [kind, weight] of Object.entries(source.destinationKindWeights)) {
+          assert(validKinds.has(kind), `客流窗口 ${window.id} 引用了未知目的类型 ${kind}`);
+          assert(
+            typeof weight === "number" && Number.isFinite(weight) && weight >= 0,
+            `客流窗口 ${window.id} 的目的类型权重无效`,
+          );
+          if (weight > 0) hasDestinationWeight = true;
+        }
+      }
+      assert(hasDestinationWeight, `客流窗口 ${window.id} 至少需要一个有效目的类型`);
+    } else {
+      assert(
+        isRecord(window.originWeights) && isRecord(window.destinationWeights),
+        `客流窗口 ${window.id} 缺少权重或分类流模型`,
+      );
     }
   }
 

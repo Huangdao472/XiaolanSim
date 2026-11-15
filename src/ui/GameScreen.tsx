@@ -565,6 +565,7 @@ export function GameScreen({
   ];
   const missionComplete = state.status === "finished" && state.endReason === "closing";
   const currentWindow = engine.getCurrentWindow();
+  const demandWeights = engine.getDemandWeights();
   const stationIntel = state.level.stations
     .map((config) => {
       const station = state.stations.find((item) => item.id === config.id);
@@ -572,8 +573,8 @@ export function GameScreen({
         config,
         waiting: station?.waitingStudents ?? 0,
         available: station?.availableBikes ?? 0,
-        demand: currentWindow?.destinationWeights[config.id] ?? 0,
-        origin: currentWindow?.originWeights[config.id] ?? 0,
+        demand: demandWeights.destinationWeights[config.id] ?? 0,
+        origin: demandWeights.originWeights[config.id] ?? 0,
       };
     })
     .sort((a, b) => b.demand + b.waiting * 0.03 - (a.demand + a.waiting * 0.03));

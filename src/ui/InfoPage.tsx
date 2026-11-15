@@ -1,12 +1,24 @@
-import type { ContentSection, CreditGroup } from "../content/siteContent";
+import {
+  appVersion,
+  type ChangelogRelease,
+  type ContentSection,
+  type CreditGroup,
+} from "../content/siteContent";
 import { Icon } from "./Icons";
 import styles from "./InfoPage.module.css";
 
 type InfoPageProps =
   | { kind: "privacy"; updatedAt: string; intro: string; sections: ContentSection[]; onBack: () => void }
-  | { kind: "credits"; groups: CreditGroup[]; onBack: () => void };
+  | { kind: "credits"; groups: CreditGroup[]; onBack: () => void }
+  | { kind: "changelog"; releases: ChangelogRelease[]; onBack: () => void };
 
 export function InfoPage(props: InfoPageProps) {
+  const title =
+    props.kind === "privacy"
+      ? "隐私政策"
+      : props.kind === "credits"
+        ? "鸣谢"
+        : "更新日志";
   return (
     <div className={styles.screen}>
       <header className={styles.header}>
@@ -16,7 +28,7 @@ export function InfoPage(props: InfoPageProps) {
         </button>
         <div>
           <span>小蓝调度员</span>
-          <h1>{props.kind === "privacy" ? "隐私政策" : "鸣谢"}</h1>
+          <h1>{title}</h1>
         </div>
       </header>
 
@@ -34,7 +46,7 @@ export function InfoPage(props: InfoPageProps) {
               ))}
             </div>
           </>
-        ) : (
+        ) : props.kind === "credits" ? (
           <>
             <p className={styles.intro}>
               感谢所有参与设计、测试与内容完善的人员。本页内容由
@@ -62,11 +74,30 @@ export function InfoPage(props: InfoPageProps) {
               ))}
             </div>
           </>
+        ) : (
+          <>
+            <p className={styles.intro}>查看《小蓝调度员》各版本的功能变化与重要修复。</p>
+            <div className={styles.releaseList}>
+              {props.releases.map((release) => (
+                <article key={release.version}>
+                  <header>
+                    <strong>v{release.version}</strong>
+                    <time dateTime={release.date}>{release.date}</time>
+                  </header>
+                  <h2>{release.title}</h2>
+                  <p>{release.summary}</p>
+                  <ul>
+                    {release.changes.map((change) => <li key={change}>{change}</li>)}
+                  </ul>
+                </article>
+              ))}
+            </div>
+          </>
         )}
       </main>
 
       <footer className={styles.footer}>
-        <span>小蓝调度员 v0.1.3 · 黄导</span>
+        <span>小蓝调度员 v{appVersion} · 黄导</span>
         <button type="button" onClick={props.onBack}>返回</button>
       </footer>
     </div>

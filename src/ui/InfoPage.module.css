@@ -160,6 +160,62 @@
   font-weight: 750;
 }
 
+.releaseList {
+  display: grid;
+  gap: 14px;
+}
+
+.releaseList article {
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--teal);
+  border-radius: 14px;
+  background: var(--panel-soft);
+}
+
+.releaseList article > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.releaseList article > header strong {
+  color: var(--teal-deep);
+  font: 850 24px/1 var(--font-display);
+}
+
+.releaseList article > header time {
+  color: var(--ink-muted);
+  font-size: 16px;
+}
+
+.releaseList h2 {
+  margin: 13px 0 0;
+  font-size: 23px;
+}
+
+.releaseList p {
+  margin: 9px 0 0;
+  color: var(--ink-soft);
+  font-size: 17px;
+  line-height: 1.7;
+}
+
+.releaseList ul {
+  display: grid;
+  gap: 7px;
+  margin: 15px 0 0;
+  padding-left: 22px;
+  color: var(--ink-soft);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.releaseList li::marker {
+  color: var(--teal);
+}
+
 .footer {
   display: flex;
   align-items: center;

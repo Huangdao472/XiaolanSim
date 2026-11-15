@@ -391,6 +391,124 @@ test("academy and teaching buildings share education demand dynamically", () => 
   assert.equal(engine.getState().abandonedStudents, 0);
 });
 
+test("semantic person flow allocates dorm departures by population and targets requested categories", () => {
+  const level = structuredClone(tutorialLevel);
+  const dormitory = level.stations.find((station) => station.id === "tinghai");
+  const eastDormitory = {
+    ...structuredClone(dormitory),
+    id: "tinghai-east",
+    name: "听海东苑",
+    position: { x: 240, y: 260 },
+    initialTrucks: 0,
+    initialWorkers: 0,
+  };
+  const teaching = level.stations.find((station) => station.id === "teaching");
+  const academy = {
+    ...structuredClone(teaching),
+    id: "academy",
+    name: "实验楼",
+    kind: "academy",
+    glyph: "academy",
+    position: { x: 590, y: 210 },
+    initialTrucks: 0,
+    initialWorkers: 0,
+  };
+  dormitory.population = 60;
+  eastDormitory.population = 30;
+  level.stations.push(eastDormitory, academy);
+  for (const station of level.stations) {
+    station.initialAvailable = 0;
+    station.initialWaiting = 0;
+  }
+  level.demandWindows = [{
+    id: "semantic-morning",
+    label: "分类早高峰",
+    startMinute: level.startMinute,
+    endMinute: level.startMinute + 10,
+    baseRate: 40,
+    flow: {
+      sources: [
+        {
+          kind: "dormitory",
+          share: 1,
+          destinationKindWeights: { teaching: 0.7, academy: 0.3 },
+        },
+        {
+          kind: "life",
+          share: 0,
+          destinationKindWeights: { teaching: 0.5, academy: 0.5 },
+        },
+      ],
+    },
+  }];
+  const engine = new GameEngine(parseLevelConfig(level), 23);
+  const weights = engine.getDemandWeights();
+  assert.equal(weights.semantic, true);
+  assert.ok(Math.abs(weights.originWeights["tinghai"] - 2 / 3) < 1e-9);
+  assert.ok(Math.abs(weights.originWeights["tinghai-east"] - 1 / 3) < 1e-9);
+  assert.equal(weights.originWeights.eastgate, undefined);
+
+  engine.advanceGameMinutes(4.8);
+  const queue = engine
+    .getState()
+    .stations.filter((station) => station.id === "tinghai" || station.id === "tinghai-east")
+    .flatMap((station) => station.waitingQueue);
+  assert.ok(queue.length > 20);
+  assert.equal(queue.every((student) =>
+    student.destinationId === "teaching" || student.destinationId === "academy"
+  ), true);
+  assert.ok(queue.some((student) => student.destinationId === "teaching"));
+  assert.ok(queue.some((student) => student.destinationId === "academy"));
+});
+
+test("semantic flow validates category rules and migrates missing station populations", () => {
+  const level = structuredClone(tutorialLevel);
+  for (const station of level.stations) delete station.population;
+  const migrated = parseLevelConfig(level);
+  assert.equal(
+    migrated.stations.every((station) => station.population === station.capacity),
+    true,
+  );
+
+  const invalid = structuredClone(level);
+  invalid.demandWindows = [{
+    id: "invalid-flow",
+    label: "错误规则",
+    startMinute: level.startMinute,
+    endMinute: level.startMinute + 10,
+    baseRate: 1,
+    flow: {
+      sources: [{
+        kind: "dormitory",
+        share: 1,
+        destinationKindWeights: { lecture_hall: 1 },
+      }],
+    },
+  }];
+  assert.throws(() => parseLevelConfig(invalid), /未知目的类型/);
+});
+
+test("overlapping demand windows use the latest active phase", () => {
+  const level = structuredClone(tutorialLevel);
+  level.demandWindows = [
+    {
+      ...level.demandWindows[0],
+      id: "night",
+      startMinute: level.startMinute,
+      endMinute: level.startMinute + 100,
+    },
+    {
+      ...level.demandWindows[1],
+      id: "closing",
+      startMinute: level.startMinute + 50,
+      endMinute: level.startMinute + 150,
+    },
+  ];
+  const engine = new GameEngine(parseLevelConfig(level), 2);
+  engine.jumpTo(level.startMinute + 60);
+  assert.equal(engine.getCurrentWindow()?.id, "closing");
+});
+
 test("three trucks can move concurrently and retain independent tasks", () => {
   const level = structuredClone(tutorialLevel);
   for (const station of level.stations) station.initialTrucks = station.id === "teaching" ? 3 : 0;

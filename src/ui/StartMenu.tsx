@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import type { CampaignLevel } from "../content/campaign";
 import type { CampaignProgress } from "../content/campaignProgress";
+import { appVersion } from "../content/siteContent";
 import type { MapTheme } from "../render/MapRenderer";
 import { MapRenderer } from "../render/MapRenderer";
 import { GameEngine } from "../sim/GameEngine";
@@ -28,6 +29,7 @@ interface StartMenuProps {
   onOpenEditor: () => void;
   onOpenPrivacy: () => void;
   onOpenCredits: () => void;
+  onOpenChangelog: () => void;
 }
 
 type MenuMode = "levels" | "infinite" | "creative";
@@ -106,6 +108,7 @@ export function StartMenu({
   onOpenEditor,
   onOpenPrivacy,
   onOpenCredits,
+  onOpenChangelog,
 }: StartMenuProps) {
   const [selectedMode, setSelectedMode] = useState<MenuMode>("levels");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -331,10 +334,11 @@ export function StartMenu({
       />
 
       <footer className={styles.siteFooter}>
-        <span>小蓝调度员 v0.1.3</span>
+        <span>小蓝调度员 v{appVersion}</span>
         <a href="https://hd.berorg.com" target="_blank" rel="noreferrer">黄导</a>
         <button type="button" onClick={onOpenPrivacy}>隐私政策</button>
         <button type="button" onClick={onOpenCredits}>鸣谢</button>
+        <button type="button" onClick={onOpenChangelog}>更新日志</button>
       </footer>
     </div>
   );

@@ -44,8 +44,10 @@ npm run preview
 
 内置关卡位于 `src/content/maps/`，全部采用编辑器可导入导出的 JSON 结构：
 
-- `stations`：站点位置、类别、图标、容量、初始库存，以及该站分配的拖车和维修工人数量。
+- `stations`：站点位置、类别、图标、区域人数、容量、初始库存，以及该站分配的拖车和维修工人数量。
 - `edges`：站间折线、通行时间和高峰拥堵倍率。
-- `demandWindows`：时段客流强度、出发权重和到达权重。
+- `demandWindows`：时段客流强度与人员流动规则。`flow.sources` 按站点大类配置出发占比，并通过 `destinationKindWeights` 配置前往教学区、学院楼、生活区等类别的比例；同类型站点再按 `population` 分摊。
 - `unit`：拖车总数量、维修工人总数量、装载容量、站点单车上限和出勤成本；每辆车和每名工人的实际起点由各站点的 `initialTrucks` 与 `initialWorkers` 决定。
 - `decorations`：水域、绿地和建筑。
+
+旧地图仍可使用 `originWeights` 与 `destinationWeights` 逐站权重。导入旧地图后，可在“人员流动”面板按时间段套用分类模板，再调整各站区域人数与各类别流向。

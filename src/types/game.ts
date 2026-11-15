@@ -29,6 +29,7 @@ export interface StationConfig {
   kind: StationKind;
   glyph?: StationGlyph;
   position: Point;
+  population: number;
   capacity: number;
   initialAvailable: number;
   initialLowBattery: number;
@@ -61,14 +62,27 @@ export interface DecorationConfig {
   rings?: number;
 }
 
+export type StationKindWeights = Partial<Record<StationKind, number>>;
+
+export interface DemandSourceRule {
+  kind: StationKind;
+  share: number;
+  destinationKindWeights: StationKindWeights;
+}
+
+export interface DemandFlowConfig {
+  sources: DemandSourceRule[];
+}
+
 export interface DemandWindow {
   id: string;
   label: string;
   startMinute: number;
   endMinute: number;
   baseRate: number;
-  originWeights: Record<string, number>;
-  destinationWeights: Record<string, number>;
+  originWeights?: Record<string, number>;
+  destinationWeights?: Record<string, number>;
+  flow?: DemandFlowConfig;
 }
 
 export interface TutorialConfig {

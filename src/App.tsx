@@ -6,7 +6,7 @@ import {
   saveCampaignProgress,
   type CampaignProgress,
 } from "./content/campaignProgress";
-import { creditGroups, privacyPolicy } from "./content/siteContent";
+import { changelogReleases, creditGroups, privacyPolicy } from "./content/siteContent";
 import { EditorScreen } from "./editor/EditorScreen";
 import type { MapTheme } from "./render/MapRenderer";
 import type { LevelConfig } from "./types/game";
@@ -16,12 +16,15 @@ import { LevelBriefing } from "./ui/LevelBriefing";
 import { StartMenu } from "./ui/StartMenu";
 import styles from "./App.module.css";
 
-type Screen = "menu" | "briefing" | "game" | "editor" | "privacy" | "credits";
+type Screen = "menu" | "briefing" | "game" | "editor" | "privacy" | "credits" | "changelog";
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>(() => {
     const requested = new URLSearchParams(window.location.search).get("screen");
-    return requested === "editor" || requested === "privacy" || requested === "credits"
+    return requested === "editor" ||
+      requested === "privacy" ||
+      requested === "credits" ||
+      requested === "changelog"
       ? requested
       : "menu";
   });
@@ -163,6 +166,7 @@ export default function App() {
         onOpenEditor={() => setScreen("editor")}
         onOpenPrivacy={() => setScreen("privacy")}
         onOpenCredits={() => setScreen("credits")}
+        onOpenChangelog={() => setScreen("changelog")}
       />
     );
   } else if (screen === "briefing") {
@@ -188,6 +192,14 @@ export default function App() {
     );
   } else if (screen === "credits") {
     content = <InfoPage kind="credits" groups={creditGroups} onBack={() => setScreen("menu")} />;
+  } else if (screen === "changelog") {
+    content = (
+      <InfoPage
+        kind="changelog"
+        releases={changelogReleases}
+        onBack={() => setScreen("menu")}
+      />
+    );
   } else if (screen === "editor") {
     content = <EditorScreen onExit={() => setScreen("menu")} onPlaytest={loadCustomLevel} />;
   } else {
