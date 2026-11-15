@@ -1,6 +1,6 @@
 # 小蓝调度员
 
-正式版校园共享单车调度游戏。项目使用 Vite、React、TypeScript 和 Canvas 2D，包含六个逐步解锁的关卡、可视地图编辑器、多点客流模拟、并行拖车调度和五星结算。
+校园共享单车调度游戏。项目使用 Vite、React、TypeScript 和 Canvas 2D，包含六个逐步解锁的关卡、可视地图编辑器、多点客流模拟、并行拖车调度和五星结算。
 
 ## 启动
 
@@ -49,5 +49,3 @@ npm run preview
 - `demandWindows`：时段客流强度、出发权重和到达权重。
 - `unit`：拖车总数量、维修工人总数量、装载容量、站点单车上限和出勤成本；每辆车和每名工人的实际起点由各站点的 `initialTrucks` 与 `initialWorkers` 决定。
 - `decorations`：水域、绿地和建筑。
-
-旧版编辑器导出的有效 JSON 仍可导入。缺少 `truckCount` 或 `bikeLimit` 的旧配置会自动按单辆拖车和原站点最大容量补齐。
