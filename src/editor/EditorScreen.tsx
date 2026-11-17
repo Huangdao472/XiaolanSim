@@ -12,6 +12,7 @@ import type {
   StationKindWeights,
 } from "../types/game";
 import { Icon } from "../ui/Icons";
+import type { MapTheme } from "../render/MapRenderer";
 import { EditorCanvas } from "./EditorCanvas";
 import { moveStationWithRoads } from "./mapEdits";
 import { editorToolLabels, type EditorSelection, type EditorTool } from "./editorTypes";
@@ -19,13 +20,13 @@ import {
   defaultFlowConfig,
   inferFlowConfig,
   stationKindFunctions,
-  stationKindLabels,
 } from "../sim/personFlow";
 import styles from "./EditorScreen.module.css";
 
 const DRAFT_KEY = "xiaolan-level-draft-v1";
 
 interface EditorScreenProps {
+  theme: MapTheme;
   onExit: () => void;
   onPlaytest: (level: LevelConfig) => void;
 }
@@ -65,6 +66,13 @@ const stationPopulationLabels: Record<StationKind, string> = {
   study: "自习需求人数",
   life: "日常服务人数",
 };
+
+const flowTemplatePresets = [
+  { label: "早间上课", minute: 450 },
+  { label: "午间转移", minute: 750 },
+  { label: "傍晚活动", minute: 900 },
+  { label: "晚间返程", minute: 1100 },
+];
 
 function cloneLevel(level: LevelConfig): LevelConfig {
   return structuredClone(level);
@@ -109,6 +117,11 @@ function createNewLevel(): LevelConfig {
   const stayIds = new Set(source.stations.filter((station) => station.id !== removedId).map((station) => station.id));
   const next: LevelConfig = {
     ...source,
+    coordinateSystem: {
+      ...source.coordinateSystem,
+      width: Math.max(4000, source.coordinateSystem.width),
+      height: Math.max(2400, source.coordinateSystem.height),
+    },
     id: `custom-${Date.now()}`,
     name: "未命名地图",
     subtitle: "自定义关卡",
@@ -126,7 +139,7 @@ function createNewLevel(): LevelConfig {
     },
   };
   const normalized = normalizeDemand(next);
-  return {
+  return prepareEditorCanvas({
     ...normalized,
     demandWindows: normalized.demandWindows.map((window) => ({
       ...window,
@@ -134,15 +147,41 @@ function createNewLevel(): LevelConfig {
       originWeights: undefined,
       destinationWeights: undefined,
     })),
+  });
+}
+
+function prepareEditorCanvas(level: LevelConfig) {
+  const width = Math.max(4000, level.coordinateSystem.width);
+  const height = Math.max(2400, level.coordinateSystem.height);
+  const offsetX = Math.round((width - level.coordinateSystem.width) / 2);
+  const offsetY = Math.round((height - level.coordinateSystem.height) / 2);
+  const shift = (point: Point) => ({ x: point.x + offsetX, y: point.y + offsetY });
+  return {
+    ...level,
+    coordinateSystem: { ...level.coordinateSystem, width, height },
+    stations: level.stations.map((station) => ({
+      ...station,
+      position: shift(station.position),
+    })),
+    edges: level.edges.map((edge) => ({
+      ...edge,
+      points: edge.points.map(shift),
+    })),
+    decorations: (level.decorations ?? []).map((decoration) => ({
+      ...decoration,
+      ...shift({ x: decoration.x, y: decoration.y }),
+    })),
   };
 }
 
 function loadDraft() {
   try {
     const saved = localStorage.getItem(DRAFT_KEY);
-    return saved ? parseLevelConfig(JSON.parse(saved)) : createNewLevel();
+    return prepareEditorCanvas(
+      saved ? parseLevelConfig(JSON.parse(saved)) : createNewLevel(),
+    );
   } catch {
-    return createNewLevel();
+    return prepareEditorCanvas(createNewLevel());
   }
 }
 
@@ -215,7 +254,7 @@ function syncVehicleTotals(level: LevelConfig): LevelConfig {
   };
 }
 
-export function EditorScreen({ onExit, onPlaytest }: EditorScreenProps) {
+export function EditorScreen({ theme, onExit, onPlaytest }: EditorScreenProps) {
   const [level, setLevel] = useState<LevelConfig>(loadDraft);
   const [tool, setTool] = useState<EditorTool>("select");
   const [selection, setSelection] = useState<EditorSelection>(null);
@@ -547,7 +586,7 @@ export function EditorScreen({ onExit, onPlaytest }: EditorScreenProps) {
     if (!file) return;
     try {
       const imported = parseLevelConfig(JSON.parse(await file.text()));
-      commit(normalizeDemand(imported));
+      commit(prepareEditorCanvas(normalizeDemand(imported)));
       setSelection(null);
       showNotice("地图已导入");
     } catch (error) {
@@ -615,15 +654,6 @@ export function EditorScreen({ onExit, onPlaytest }: EditorScreenProps) {
     editableFlow?.sources.find((source) => source.kind === flowSourceKind) ??
     editableFlow?.sources[0] ??
     null;
-  const sourceShareTotal =
-    editableFlow?.sources.reduce((sum, source) => sum + source.share, 0) ?? 0;
-  const destinationWeightTotal = activeSourceRule
-    ? Object.values(activeSourceRule.destinationKindWeights).reduce(
-        (sum, weight) => sum + (weight ?? 0),
-        0,
-      )
-    : 0;
-
   const updateDemandWindow = (
     id: string,
     update: (window: DemandWindow) => DemandWindow,
@@ -643,6 +673,15 @@ export function EditorScreen({ onExit, onPlaytest }: EditorScreenProps) {
       originWeights: undefined,
       destinationWeights: undefined,
     }));
+  };
+
+  const applyFlowPreset = (minute: number, label: string) => {
+    if (!activeDemandWindow) return;
+    applyFlow(
+      activeDemandWindow,
+      defaultFlowConfig({ ...activeDemandWindow, startMinute: minute }),
+    );
+    showNotice(`已应用${label}模板`);
   };
 
   const updateSourceShare = (kind: StationKind, share: number) => {
@@ -692,7 +731,7 @@ export function EditorScreen({ onExit, onPlaytest }: EditorScreenProps) {
         </button>
         <div className={styles.editorBrand}>
           <span><Icon name="map" size={21} /></span>
-          <div><small>MAP CREATOR</small><strong>地图编辑器</strong></div>
+          <div><small>CREATIVE WORKSHOP</small><strong>创意工坊</strong></div>
         </div>
         <input
           className={styles.mapName}
@@ -749,6 +788,7 @@ export function EditorScreen({ onExit, onPlaytest }: EditorScreenProps) {
 
         <section className={styles.canvasPanel}>
           <EditorCanvas
+            theme={theme}
             level={level}
             tool={tool}
             selection={selection}
@@ -805,15 +845,19 @@ export function EditorScreen({ onExit, onPlaytest }: EditorScreenProps) {
                 <label>容量<input type="number" min="1" value={selectedStation.capacity} onChange={(event) => updateStation(selectedStation.id, { capacity: Math.max(1, Number(event.target.value)) })} /></label>
                 <label>初始车辆<input type="number" min="0" max={level.unit.bikeLimit} value={selectedStation.initialAvailable} onChange={(event) => updateStation(selectedStation.id, { initialAvailable: Math.max(0, Math.min(level.unit.bikeLimit, Number(event.target.value))) })} /></label>
               </div>
-              <div className={styles.formRow}>
-                <label>初始低电量<input type="number" min="0" value={selectedStation.initialLowBattery} onChange={(event) => updateStation(selectedStation.id, { initialLowBattery: Math.max(0, Number(event.target.value)) })} /></label>
-                <label>初始等待<input type="number" min="0" value={selectedStation.initialWaiting} onChange={(event) => updateStation(selectedStation.id, { initialWaiting: Math.max(0, Number(event.target.value)) })} /></label>
-              </div>
-              <div className={styles.formRow}>
-                <label>初始拖车<input type="number" min="0" max="12" value={stationTruckCount(level, selectedStation)} onChange={(event) => updateStationAllocation(selectedStation.id, "initialTrucks", Number(event.target.value))} /></label>
-                <label>初始维修工<input type="number" min="0" max="8" value={stationWorkerCount(level, selectedStation)} onChange={(event) => updateStationAllocation(selectedStation.id, "initialWorkers", Number(event.target.value))} /></label>
-              </div>
-              <p className={styles.help}>拖车和维修工人会从各自站点的设定数量开始，可在多个站点同时分配。</p>
+              <details className={styles.advancedSection}>
+                <summary>库存与人员</summary>
+                <div className={styles.advancedContent}>
+                  <div className={styles.formRow}>
+                    <label>初始低电量<input type="number" min="0" value={selectedStation.initialLowBattery} onChange={(event) => updateStation(selectedStation.id, { initialLowBattery: Math.max(0, Number(event.target.value)) })} /></label>
+                    <label>初始等待<input type="number" min="0" value={selectedStation.initialWaiting} onChange={(event) => updateStation(selectedStation.id, { initialWaiting: Math.max(0, Number(event.target.value)) })} /></label>
+                  </div>
+                  <div className={styles.formRow}>
+                    <label>初始拖车<input type="number" min="0" max="12" value={stationTruckCount(level, selectedStation)} onChange={(event) => updateStationAllocation(selectedStation.id, "initialTrucks", Number(event.target.value))} /></label>
+                    <label>初始维修工<input type="number" min="0" max="8" value={stationWorkerCount(level, selectedStation)} onChange={(event) => updateStationAllocation(selectedStation.id, "initialWorkers", Number(event.target.value))} /></label>
+                  </div>
+                </div>
+              </details>
               <button type="button" className={styles.deleteButton} onClick={deleteSelection}>删除站点</button>
             </div>
           ) : selectedEdge ? (
@@ -867,12 +911,28 @@ export function EditorScreen({ onExit, onPlaytest }: EditorScreenProps) {
                 <label>结束时间<input type="time" value={minuteToTime(level.endMinute)} onChange={(event) => commit({ ...level, endMinute: timeToMinute(event.target.value, level.endMinute) })} /></label>
               </div>
               {activeDemandWindow && editableFlow && (
-                <div className={styles.flowEditor}>
-                  <div className={styles.flowHeading}>
+                <details className={styles.advancedSection}>
+                  <summary>客流与人员流动</summary>
+                  <div className={styles.flowEditor}>
+                  <div className={styles.flowPresets}>
+                    <span>选择最接近的出行场景</span>
                     <div>
-                      <span>人员流动</span>
-                      <strong>{activeDemandWindow.flow ? "分类流模型" : "旧版权重"}</strong>
+                      {flowTemplatePresets.map((preset) => (
+                        <button
+                          type="button"
+                          key={preset.label}
+                          onClick={() => applyFlowPreset(preset.minute, preset.label)}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
                     </div>
+                  </div>
+                  <p className={styles.flowPresetHint}>
+                    系统会自动安排主要出行人群和目的地，通常无需调整权重。
+                  </p>
+                  <div className={styles.flowHeading}>
+                    <span>编辑时段</span>
                     <select
                       value={activeDemandWindow.id}
                       onChange={(event) => setDemandWindowId(event.target.value)}
@@ -887,60 +947,66 @@ export function EditorScreen({ onExit, onPlaytest }: EditorScreenProps) {
                   </div>
                   <div className={styles.formRow}>
                     <label>时段名称<input value={activeDemandWindow.label} onChange={(event) => updateDemandWindow(activeDemandWindow.id, (window) => ({ ...window, label: event.target.value }))} /></label>
-                    <label>客流强度<input type="number" min="0" step="0.05" value={activeDemandWindow.baseRate} onChange={(event) => updateDemandWindow(activeDemandWindow.id, (window) => ({ ...window, baseRate: Math.max(0, Number(event.target.value)) }))} /></label>
+                    <label>
+                      客流量 · {activeDemandWindow.baseRate < 2.5 ? "低" : activeDemandWindow.baseRate < 5 ? "适中" : activeDemandWindow.baseRate < 7 ? "高" : "极高"}
+                      <input
+                        type="range"
+                        min="0.5"
+                        max="10"
+                        step="0.25"
+                        value={activeDemandWindow.baseRate}
+                        onChange={(event) => updateDemandWindow(activeDemandWindow.id, (window) => ({ ...window, baseRate: Math.max(0, Number(event.target.value)) }))}
+                      />
+                    </label>
                   </div>
                   <div className={styles.formRow}>
                     <label>时段开始<input type="time" value={minuteToTime(activeDemandWindow.startMinute)} onChange={(event) => updateDemandWindow(activeDemandWindow.id, (window) => ({ ...window, startMinute: timeToMinute(event.target.value, window.startMinute) }))} /></label>
                     <label>时段结束<input type="time" value={minuteToTime(activeDemandWindow.endMinute)} onChange={(event) => updateDemandWindow(activeDemandWindow.id, (window) => ({ ...window, endMinute: timeToMinute(event.target.value, window.endMinute) }))} /></label>
                   </div>
-                  {!activeDemandWindow.flow && (
-                    <button type="button" className={styles.secondaryButton} onClick={() => applyFlow(activeDemandWindow, defaultFlowConfig(activeDemandWindow))}>
-                      按时间段套用分类模板
-                    </button>
-                  )}
-                  <div className={styles.flowGrid}>
-                    {stationKinds.map((kind) => {
-                      const source = editableFlow.sources.find((item) => item.kind === kind.value);
-                      return (
-                        <label key={kind.value} title={stationKindFunctions[kind.value]}>
-                          {kind.label}
-                          <input type="number" min="0" step="0.05" value={source?.share ?? 0} onChange={(event) => updateSourceShare(kind.value, Number(event.target.value))} />
+                    <details className={styles.weightDetails}>
+                      <summary>高级规则（通常不用改）</summary>
+                      <div className={styles.weightContent}>
+                        <div className={styles.flowGrid}>
+                          {stationKinds.map((kind) => {
+                            const source = editableFlow.sources.find((item) => item.kind === kind.value);
+                            return (
+                              <label key={kind.value} title={stationKindFunctions[kind.value]}>
+                                {kind.label}
+                                <input type="number" min="0" step="0.05" value={source?.share ?? 0} onChange={(event) => updateSourceShare(kind.value, Number(event.target.value))} />
+                              </label>
+                            );
+                          })}
+                        </div>
+                        <label>
+                          来源类型
+                          <select value={activeSourceRule?.kind ?? flowSourceKind} onChange={(event) => setFlowSourceKind(event.target.value as StationKind)}>
+                            {stationKinds.filter((kind) => editableFlow.sources.some((source) => source.kind === kind.value)).map((kind) => (
+                              <option key={kind.value} value={kind.value}>{kind.label}</option>
+                            ))}
+                          </select>
                         </label>
-                      );
-                    })}
-                  </div>
-                  <p className={styles.flowMeta}>出发占比合计 {sourceShareTotal.toFixed(2)}，同类站点会按区域人数二次分摊。</p>
-                  <label>
-                    编辑来源类型
-                    <select value={activeSourceRule?.kind ?? flowSourceKind} onChange={(event) => setFlowSourceKind(event.target.value as StationKind)}>
-                      {stationKinds.filter((kind) => editableFlow.sources.some((source) => source.kind === kind.value)).map((kind) => (
-                        <option key={kind.value} value={kind.value}>{kind.label}</option>
-                      ))}
-                    </select>
-                  </label>
-                  {activeSourceRule && (
-                    <>
-                      <div className={styles.flowGrid}>
-                        {stationKinds.map((kind) => (
-                          <label key={kind.value}>
-                            {kind.label}
-                            <input
-                              type="number"
-                              min="0"
-                              step="0.05"
-                              value={activeSourceRule.destinationKindWeights[kind.value] ?? 0}
-                              onChange={(event) => updateDestinationWeight(activeSourceRule.kind, kind.value, Number(event.target.value))}
-                            />
-                          </label>
-                        ))}
+                        {activeSourceRule && (
+                          <>
+                            <div className={styles.flowGrid}>
+                              {stationKinds.map((kind) => (
+                                <label key={kind.value}>
+                                  {kind.label}
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="0.05"
+                                    value={activeSourceRule.destinationKindWeights[kind.value] ?? 0}
+                                    onChange={(event) => updateDestinationWeight(activeSourceRule.kind, kind.value, Number(event.target.value))}
+                                  />
+                                </label>
+                              ))}
+                            </div>
+                          </>
+                        )}
                       </div>
-                      <p className={styles.flowMeta}>
-                        {stationKindLabels[activeSourceRule.kind]}前往各类别的权重合计 {destinationWeightTotal.toFixed(2)}，相对值会自动归一化。
-                      </p>
-                    </>
-                  )}
-                  <p className={styles.help}>先设置该类人员从哪些站点出发，再配置其前往教学楼、学院楼、生活区等类别的比重。修改旧版地图参数时会自动切换为分类流模型。</p>
-                </div>
+                    </details>
+                  </div>
+                </details>
               )}
               <div className={styles.formRow}>
                 <label>维修工人总数<input type="number" value={level.stations.reduce((sum, station) => sum + stationWorkerCount(level, station), 0)} disabled /></label>

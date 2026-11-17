@@ -10,6 +10,7 @@ export type StationGlyph =
   | "parcel";
 export type GameStatus = "playing" | "finished";
 export type GameSpeed = 1 | 2 | 4;
+export type ScoreGrade = "S" | "A" | "B" | "C";
 
 export interface Point {
   x: number;
@@ -116,6 +117,7 @@ export interface LevelConfig {
   bankruptcyLine: number;
   simulationStepMinutes: number;
   complaintFailure: number;
+  complaintFailureMinutes?: number;
   tutorial: TutorialConfig;
   stations: StationConfig[];
   edges: EdgeConfig[];
@@ -226,6 +228,18 @@ export interface TutorialProgress {
   sawPeak: boolean;
 }
 
+export type IssueKind = "wait_cancel" | "return_block";
+
+export interface IssueSummary {
+  stationId: string;
+  kind: IssueKind;
+  affectedStudents: number;
+  affectedMinutes: number;
+  complaintAdded: number;
+  firstMinute: number;
+  lastMinute: number;
+}
+
 export interface GameState {
   level: LevelConfig;
   seed: number;
@@ -235,6 +249,7 @@ export interface GameState {
   status: GameStatus;
   funds: number;
   complaint: number;
+  complaintDangerMinutes: number;
   compliance: number;
   stations: StationState[];
   units: DispatchUnitState[];
@@ -250,9 +265,24 @@ export interface GameState {
   revenue: number;
   wageSpent: number;
   tutorial: TutorialProgress;
+  issues: IssueSummary[];
   endReason: "closing" | "complaint" | "bankruptcy" | null;
   score: number;
   stars: number;
+  grade: ScoreGrade | null;
+}
+
+export interface GameEngineSnapshot {
+  version: 1;
+  state: GameState;
+  randomState: number;
+  accumulatedRealMinutes: number;
+  demandAccumulators: Array<[string, number]>;
+  logSequence: number;
+  voiceSequence: number;
+  waitingSequence: number;
+  nextVoiceMinute: number;
+  maintenanceCooldowns: Array<[string, number]>;
 }
 
 export interface DispatchResult {

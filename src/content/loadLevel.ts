@@ -200,6 +200,14 @@ export function parseLevelConfig(input: unknown): LevelConfig {
     }
   }
 
+  if (config.complaintFailureMinutes === undefined) config.complaintFailureMinutes = 20;
+  assert(
+    typeof config.complaintFailureMinutes === "number" &&
+      Number.isFinite(config.complaintFailureMinutes) &&
+      config.complaintFailureMinutes >= 3,
+    "投诉失败持续时间必须为不小于 3 分钟的有限数值",
+  );
+
   for (const window of config.demandWindows) {
     assert(isRecord(window), "客流窗口必须是对象");
     assert(typeof window.id === "string" && window.id.length > 0, "客流窗口缺少 id");

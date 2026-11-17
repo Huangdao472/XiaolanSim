@@ -37,7 +37,7 @@ type MenuMode = "levels" | "infinite" | "creative";
 const modes = [
   { id: "levels" as const, icon: "flag" as const, label: "关卡模式" },
   { id: "infinite" as const, icon: "infinity" as const, label: "无限模式" },
-  { id: "creative" as const, icon: "build" as const, label: "创造模式" },
+  { id: "creative" as const, icon: "build" as const, label: "创意工坊" },
 ];
 
 function MenuMapPreview({ level, theme }: { level: LevelConfig; theme: MapTheme }) {
@@ -55,7 +55,6 @@ function MenuMapPreview({ level, theme }: { level: LevelConfig; theme: MapTheme 
     const to = level.stations[Math.min(3, level.stations.length - 1)];
     const route =
       from && to ? findShortestPath(level, from.id, to.id, level.startMinute) : null;
-
     const render = () => {
       renderer.draw(
         engine.getState(),
@@ -114,27 +113,13 @@ export function StartMenu({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [levelMenuOpen, setLevelMenuOpen] = useState(false);
   const [menuSelection, setMenuSelection] = useState(selectedIndex);
-  const [rightActionFlash, setRightActionFlash] = useState(false);
-  const flashTimerRef = useRef<number | null>(null);
 
   useEffect(() => setMenuSelection(selectedIndex), [selectedIndex]);
-  useEffect(() => () => {
-    if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
-  }, []);
 
   const selected = levels.find((item) => item.index === selectedIndex) ?? levels[0];
   if (!selected) return null;
 
   const unlocked = (index: number) => debugEnabled || index <= progress.unlocked;
-  const flashRightActions = () => {
-    if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
-    setRightActionFlash(false);
-    requestAnimationFrame(() => setRightActionFlash(true));
-    flashTimerRef.current = window.setTimeout(() => {
-      setRightActionFlash(false);
-      flashTimerRef.current = null;
-    }, 900);
-  };
   const openLevelMenu = () => setLevelMenuOpen(true);
   const selectMenuLevel = (index: number) => {
     setMenuSelection(index);
@@ -143,15 +128,13 @@ export function StartMenu({
 
   const modeTitle =
     selectedMode === "creative"
-      ? { eyebrow: "创造模式", title: "地图编辑器" }
+      ? { eyebrow: "创意工坊", title: "地图工坊" }
       : selectedMode === "infinite"
         ? { eyebrow: "持续运营", title: "无限模式" }
         : { eyebrow: "关卡模式", title: "校园运营" };
 
   return (
     <div className={styles.screen}>
-      <div className={styles.glow} />
-
       <main className={styles.main}>
         <section className={styles.menuColumn}>
           <div className={styles.titleBlock}>
@@ -169,12 +152,7 @@ export function StartMenu({
                   key={mode.id}
                   data-sfx="select"
                   className={`${styles.modeButton} ${active ? styles.modeActive : ""}`}
-                  onClick={() => {
-                    setSelectedMode(mode.id);
-                    if (mode.id === "levels" || mode.id === "creative") {
-                      flashRightActions();
-                    }
-                  }}
+                  onClick={() => setSelectedMode(mode.id)}
                 >
                   <span className={styles.modeIcon}><Icon name={mode.icon} size={22} /></span>
                   <span className={styles.modeText}><strong>{mode.label}</strong></span>
@@ -212,7 +190,7 @@ export function StartMenu({
                 <button
                   type="button"
                   data-sfx="select"
-                  className={`${styles.levelChoice} ${rightActionFlash ? styles.actionFlash : ""}`}
+                  className={styles.levelChoice}
                   onClick={openLevelMenu}
                 >
                   <span>选择关卡</span>
@@ -221,7 +199,7 @@ export function StartMenu({
                 <button
                   type="button"
                   data-sfx="task"
-                  className={`${styles.levelChoice} ${styles.levelChoiceActive} ${rightActionFlash ? styles.actionFlash : ""}`}
+                  className={`${styles.levelChoice} ${styles.levelChoiceActive}`}
                   onClick={() => onEnterLevel(selected.index)}
                 >
                   <span>当前关卡</span>
@@ -232,11 +210,11 @@ export function StartMenu({
               <button
                 type="button"
                 data-sfx="select"
-                className={`${styles.playButton} ${rightActionFlash ? styles.actionFlash : ""}`}
+                className={styles.playButton}
                 onClick={onOpenEditor}
               >
                 <Icon name="build" size={22} />
-                开始编辑
+                打开编辑器
               </button>
             ) : (
               <button type="button" className={styles.playButton} disabled>

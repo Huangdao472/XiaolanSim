@@ -4,7 +4,7 @@
   height: 100%;
   min-height: 420px;
   overflow: hidden;
-  background: #e7f2fb;
+  background: var(--map-gradient);
 }
 
 .canvas {
@@ -25,8 +25,8 @@
   gap: 4px;
   padding: 5px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 8px 24px rgba(27, 74, 118, 0.13);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
   backdrop-filter: blur(10px);
 }
 
@@ -37,15 +37,15 @@
   place-items: center;
   border: 0;
   border-radius: 50%;
-  background: #edf4fb;
-  color: #143b63;
+  background: var(--panel-soft);
+  color: var(--ink);
   font: 800 17px/1 var(--font-display);
   cursor: pointer;
 }
 
 .zoomControls span {
   min-width: 42px;
-  color: #627e99;
+  color: var(--ink-muted);
   font: 700 16px/1 var(--font-display);
   text-align: center;
 }
@@ -55,7 +55,7 @@
   bottom: 17px;
   left: 18px;
   margin: 0;
-  color: #6a849d;
+  color: var(--ink-muted);
   font-size: 16px;
   pointer-events: none;
 }

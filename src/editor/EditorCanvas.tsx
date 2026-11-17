@@ -1,16 +1,78 @@
 import { useEffect, useRef, useState } from "react";
 import { stationGlyphPaths } from "../lib/stationGlyphs";
 import { stationGlyph } from "../lib/stationVisuals";
+import type { MapTheme } from "../render/MapRenderer";
 import type { DecorationConfig, LevelConfig, Point, StationConfig } from "../types/game";
 import type { EditorSelection, EditorTool } from "./editorTypes";
 import styles from "./EditorCanvas.module.css";
 
-const WORLD_WIDTH = 1200;
-const WORLD_HEIGHT = 720;
 const MIN_ZOOM = 0.55;
 const MAX_ZOOM = 2.8;
 
+interface ViewBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+interface EditorPalette {
+  backgroundStart: string;
+  backgroundMid: string;
+  backgroundEnd: string;
+  grid: string;
+  water: string;
+  park: string;
+  building: string;
+  roadEdge: string;
+  roadFill: string;
+  roadDash: string;
+  selected: string;
+  handle: string;
+  handleStroke: string;
+  stationLabel: string;
+  stationLabelStroke: string;
+}
+
+const editorPalettes: Record<MapTheme, EditorPalette> = {
+  light: {
+    backgroundStart: "#e7f2fb",
+    backgroundMid: "#edf4f8",
+    backgroundEnd: "#dce9ee",
+    grid: "rgba(52, 105, 155, 0.1)",
+    water: "rgba(136, 204, 249, 0.55)",
+    park: "rgba(154, 209, 174, 0.48)",
+    building: "rgba(182, 205, 220, 0.62)",
+    roadEdge: "#7298b8",
+    roadFill: "#f5fbff",
+    roadDash: "rgba(91, 128, 158, 0.8)",
+    selected: "#0b6ff2",
+    handle: "#ffd04f",
+    handleStroke: "#0a4b9c",
+    stationLabel: "#123b62",
+    stationLabelStroke: "rgba(245, 250, 255, 0.9)",
+  },
+  dark: {
+    backgroundStart: "#102944",
+    backgroundMid: "#194166",
+    backgroundEnd: "#123454",
+    grid: "rgba(158, 196, 232, 0.12)",
+    water: "rgba(37, 112, 177, 0.55)",
+    park: "rgba(42, 112, 103, 0.52)",
+    building: "rgba(73, 108, 144, 0.56)",
+    roadEdge: "#6f9bc0",
+    roadFill: "#244b70",
+    roadDash: "rgba(181, 213, 239, 0.72)",
+    selected: "#4ea8ff",
+    handle: "#ffd45d",
+    handleStroke: "#17395d",
+    stationLabel: "#f2f8ff",
+    stationLabelStroke: "rgba(13, 39, 67, 0.92)",
+  },
+};
+
 interface EditorCanvasProps {
+  theme: MapTheme;
   level: LevelConfig;
   tool: EditorTool;
   selection: EditorSelection;
@@ -29,7 +91,7 @@ interface EditorCanvasProps {
 }
 
 type DragState =
-  | { type: "station"; id: string }
+  | { type: "station"; id: string; offset: Point }
   | { type: "decoration"; id: string; offset: Point }
   | { type: "resize"; id: string }
   | { type: "edge"; id: string }
@@ -70,7 +132,39 @@ function roundedRectPath(
   context.closePath();
 }
 
+function getContentViewBounds(level: LevelConfig): ViewBounds {
+  const minX = Math.min(
+    ...level.stations.map((station) => station.position.x),
+    ...level.edges.flatMap((edge) => edge.points.map((point) => point.x)),
+    ...(level.decorations ?? []).map((decoration) => decoration.x),
+  );
+  const maxX = Math.max(
+    ...level.stations.map((station) => station.position.x),
+    ...level.edges.flatMap((edge) => edge.points.map((point) => point.x)),
+    ...(level.decorations ?? []).map((decoration) => decoration.x + decoration.width),
+  );
+  const minY = Math.min(
+    ...level.stations.map((station) => station.position.y),
+    ...level.edges.flatMap((edge) => edge.points.map((point) => point.y)),
+    ...(level.decorations ?? []).map((decoration) => decoration.y),
+  );
+  const maxY = Math.max(
+    ...level.stations.map((station) => station.position.y),
+    ...level.edges.flatMap((edge) => edge.points.map((point) => point.y)),
+    ...(level.decorations ?? []).map((decoration) => decoration.y + decoration.height),
+  );
+  const paddingX = Math.max(220, (maxX - minX) * 0.12);
+  const paddingY = Math.max(180, (maxY - minY) * 0.12);
+  return {
+    x: minX - paddingX,
+    y: minY - paddingY,
+    width: Math.max(1, maxX - minX + paddingX * 2),
+    height: Math.max(1, maxY - minY + paddingY * 2),
+  };
+}
+
 export function EditorCanvas({
+  theme,
   level,
   tool,
   selection,
@@ -87,12 +181,14 @@ export function EditorCanvas({
   onEndEdit,
   onPointerPosition,
 }: EditorCanvasProps) {
+  const palette = editorPalettes[theme];
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const levelRef = useRef(level);
   const toolRef = useRef(tool);
   const selectionRef = useRef(selection);
   const roadStartRef = useRef(roadStartId);
+  const viewBoundsRef = useRef(getContentViewBounds(level));
   const dragRef = useRef<DragState>(null);
   const hoverRef = useRef<Point | null>(null);
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
@@ -120,14 +216,20 @@ export function EditorCanvas({
   selectionRef.current = selection;
   roadStartRef.current = roadStartId;
 
+  const getWorldSize = () => ({
+    width: Math.max(1, levelRef.current.coordinateSystem.width),
+    height: Math.max(1, levelRef.current.coordinateSystem.height),
+  });
+
   const getTransform = () => {
     const view = viewRef.current;
-    const fit = Math.min(view.width / WORLD_WIDTH, view.height / WORLD_HEIGHT) * 0.9;
+    const bounds = viewBoundsRef.current;
+    const fit = Math.min(view.width / bounds.width, view.height / bounds.height) * 0.9;
     const scale = fit * view.zoom;
     return {
       scale,
-      x: (view.width - WORLD_WIDTH * scale) / 2 + view.panX,
-      y: (view.height - WORLD_HEIGHT * scale) / 2 + view.panY,
+      x: (view.width - bounds.width * scale) / 2 + view.panX - bounds.x * scale,
+      y: (view.height - bounds.height * scale) / 2 + view.panY - bounds.y * scale,
     };
   };
 
@@ -157,17 +259,18 @@ export function EditorCanvas({
       MIN_ZOOM,
       Math.min(MAX_ZOOM, view.targetZoom * factor),
     );
-    const fit = Math.min(view.width / WORLD_WIDTH, view.height / WORLD_HEIGHT) * 0.9;
+    const bounds = viewBoundsRef.current;
+    const fit = Math.min(view.width / bounds.width, view.height / bounds.height) * 0.9;
     const scale = fit * view.targetZoom;
     view.targetPanX =
       screenX -
-      anchor.x * scale -
-      (view.width - WORLD_WIDTH * scale) / 2 +
+      (anchor.x - bounds.x) * scale -
+      (view.width - bounds.width * scale) / 2 +
       panDeltaX;
     view.targetPanY =
       screenY -
-      anchor.y * scale -
-      (view.height - WORLD_HEIGHT * scale) / 2 +
+      (anchor.y - bounds.y) * scale -
+      (view.height - bounds.height * scale) / 2 +
       panDeltaY;
     setZoomLabel(Math.round(view.targetZoom * 100));
   };
@@ -227,6 +330,14 @@ export function EditorCanvas({
   };
 
   useEffect(() => {
+    viewBoundsRef.current = getContentViewBounds(levelRef.current);
+    viewRef.current.targetZoom = 1;
+    viewRef.current.targetPanX = 0;
+    viewRef.current.targetPanY = 0;
+    setZoomLabel(100);
+  }, [level.id]);
+
+  useEffect(() => {
     const canvas = canvasRef.current;
     const container = containerRef.current;
     if (!canvas || !container) return;
@@ -263,9 +374,9 @@ export function EditorCanvas({
       context.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
       context.clearRect(0, 0, view.width, view.height);
       const background = context.createLinearGradient(0, 0, view.width, view.height);
-      background.addColorStop(0, "#e7f2fb");
-      background.addColorStop(0.55, "#edf4f8");
-      background.addColorStop(1, "#dce9ee");
+      background.addColorStop(0, palette.backgroundStart);
+      background.addColorStop(0.55, palette.backgroundMid);
+      background.addColorStop(1, palette.backgroundEnd);
       context.fillStyle = background;
       context.fillRect(0, 0, view.width, view.height);
 
@@ -274,18 +385,19 @@ export function EditorCanvas({
       context.translate(transform.x, transform.y);
       context.scale(transform.scale, transform.scale);
 
-      context.strokeStyle = "rgba(52, 105, 155, 0.1)";
+      context.strokeStyle = palette.grid;
       context.lineWidth = 1 / transform.scale;
-      for (let x = 0; x <= WORLD_WIDTH; x += 40) {
+      const world = getWorldSize();
+      for (let x = 0; x <= world.width; x += 40) {
         context.beginPath();
         context.moveTo(x, 0);
-        context.lineTo(x, WORLD_HEIGHT);
+        context.lineTo(x, world.height);
         context.stroke();
       }
-      for (let y = 0; y <= WORLD_HEIGHT; y += 40) {
+      for (let y = 0; y <= world.height; y += 40) {
         context.beginPath();
         context.moveTo(0, y);
-        context.lineTo(WORLD_WIDTH, y);
+        context.lineTo(world.width, y);
         context.stroke();
       }
 
@@ -297,7 +409,7 @@ export function EditorCanvas({
             decoration.y + decoration.height / 2,
           );
           context.rotate(decoration.rotation ?? 0);
-          context.fillStyle = "rgba(136, 204, 249, 0.55)";
+          context.fillStyle = palette.water;
           context.beginPath();
           context.ellipse(
             0,
@@ -312,8 +424,7 @@ export function EditorCanvas({
         } else {
           context.translate(decoration.x, decoration.y);
           context.rotate(decoration.rotation ?? 0);
-          context.fillStyle =
-            decoration.type === "park" ? "rgba(154, 209, 174, 0.48)" : "rgba(182, 205, 220, 0.62)";
+          context.fillStyle = decoration.type === "park" ? palette.park : palette.building;
           roundedRectPath(
             context,
             0,
@@ -340,11 +451,11 @@ export function EditorCanvas({
         context.lineCap = "round";
         context.lineJoin = "round";
         trace();
-        context.strokeStyle = selected ? "#0b6ff2" : "#7298b8";
+        context.strokeStyle = selected ? palette.selected : palette.roadEdge;
         context.lineWidth = (edge.arterial ? 11 : 8) / transform.scale;
         context.stroke();
         trace();
-        context.strokeStyle = "#f5fbff";
+        context.strokeStyle = palette.roadFill;
         context.lineWidth = (edge.arterial ? 7 : 5) / transform.scale;
         context.stroke();
       }
@@ -353,7 +464,7 @@ export function EditorCanvas({
         if (edge.points.length < 2) continue;
         context.save();
         context.setLineDash([8 / transform.scale, 7 / transform.scale]);
-        context.strokeStyle = "rgba(91, 128, 158, 0.8)";
+        context.strokeStyle = palette.roadDash;
         context.lineWidth = 1.2 / transform.scale;
         context.beginPath();
         context.moveTo(edge.points[0]!.x, edge.points[0]!.y);
@@ -374,13 +485,13 @@ export function EditorCanvas({
           const width = decoration.width;
           const height = decoration.height;
           context.save();
-          context.strokeStyle = "#0b6ff2";
+          context.strokeStyle = palette.selected;
           context.lineWidth = 2 / transform.scale;
           context.setLineDash([6 / transform.scale, 4 / transform.scale]);
           context.strokeRect(x, y, width, height);
           context.setLineDash([]);
-          context.fillStyle = "#ffd04f";
-          context.strokeStyle = "#ffffff";
+          context.fillStyle = palette.handle;
+          context.strokeStyle = palette.handleStroke;
           context.lineWidth = 2 / transform.scale;
           context.fillRect(x + width - 7, y + height - 7, 14, 14);
           context.strokeRect(x + width - 7, y + height - 7, 14, 14);
@@ -396,7 +507,7 @@ export function EditorCanvas({
         if (start && end) {
           context.save();
           context.setLineDash([9 / transform.scale, 7 / transform.scale]);
-          context.strokeStyle = "#ffc84b";
+          context.strokeStyle = palette.handle;
           context.lineWidth = 2.5 / transform.scale;
           context.beginPath();
           context.moveTo(start.position.x, start.position.y);
@@ -454,10 +565,13 @@ export function EditorCanvas({
           context.arc(0, 0, 5 * markerUnit, 0, Math.PI * 2);
           context.fill();
         }
-        context.fillStyle = "#123b62";
+        context.fillStyle = palette.stationLabel;
         context.font = `700 ${Math.max(16, 16 * markerUnit)}px "Microsoft YaHei", sans-serif`;
         context.textAlign = "center";
         context.textBaseline = "middle";
+        context.strokeStyle = palette.stationLabelStroke;
+        context.lineWidth = 4 * markerUnit;
+        context.strokeText(station.shortName, 0, 34 * markerUnit);
         context.fillText(station.shortName, 0, 34 * markerUnit);
         context.restore();
       }
@@ -473,9 +587,9 @@ export function EditorCanvas({
           0,
           Math.PI * 2,
         );
-        context.fillStyle = "#ffd04f";
+        context.fillStyle = palette.handle;
         context.fill();
-        context.strokeStyle = "#0a4b9c";
+        context.strokeStyle = palette.handleStroke;
         context.lineWidth = 2 / transform.scale;
         context.stroke();
         context.restore();
@@ -502,7 +616,7 @@ export function EditorCanvas({
       window.removeEventListener("resize", resize);
       canvas.removeEventListener("wheel", wheel);
     };
-  }, []);
+  }, [palette, theme]);
 
   const pointerPosition = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -589,7 +703,14 @@ export function EditorCanvas({
     if (station) {
       onSelect({ type: "station", id: station.id });
       onBeginEdit();
-      dragRef.current = { type: "station", id: station.id };
+      dragRef.current = {
+        type: "station",
+        id: station.id,
+        offset: {
+          x: world.x - station.position.x,
+          y: world.y - station.position.y,
+        },
+      };
       return;
     }
     if (decoration) {
@@ -631,9 +752,10 @@ export function EditorCanvas({
       return;
     }
     const world = screenToWorld(screen.x, screen.y);
+    const hoverWorldSize = getWorldSize();
     hoverRef.current = {
-      x: Math.max(0, Math.min(WORLD_WIDTH, world.x)),
-      y: Math.max(0, Math.min(WORLD_HEIGHT, world.y)),
+      x: Math.max(0, Math.min(hoverWorldSize.width, world.x)),
+      y: Math.max(0, Math.min(hoverWorldSize.height, world.y)),
     };
     onPointerPosition?.(hoverRef.current);
     const drag = dragRef.current;
@@ -664,16 +786,32 @@ export function EditorCanvas({
       return;
     }
 
+    const worldSize = getWorldSize();
     const position = {
-      x: snap(Math.max(1, Math.min(WORLD_WIDTH - 1, world.x))),
-      y: snap(Math.max(1, Math.min(WORLD_HEIGHT - 1, world.y))),
+      x: snap(Math.max(1, Math.min(worldSize.width - 1, world.x))),
+      y: snap(Math.max(1, Math.min(worldSize.height - 1, world.y))),
     };
-    if (drag.type === "station") onMoveStation(drag.id, position);
+    if (drag.type === "station") {
+      onMoveStation(drag.id, {
+        x: snap(
+          Math.max(
+            1,
+            Math.min(worldSize.width - 1, position.x - drag.offset.x),
+          ),
+        ),
+        y: snap(
+          Math.max(
+            1,
+            Math.min(worldSize.height - 1, position.y - drag.offset.y),
+          ),
+        ),
+      });
+    }
     if (drag.type === "edge") onMoveEdgeControl(drag.id, position);
     if (drag.type === "decoration") {
       onMoveDecoration(drag.id, {
-        x: Math.max(0, Math.min(WORLD_WIDTH - 1, position.x - drag.offset.x)),
-        y: Math.max(0, Math.min(WORLD_HEIGHT - 1, position.y - drag.offset.y)),
+        x: Math.max(0, Math.min(worldSize.width - 1, position.x - drag.offset.x)),
+        y: Math.max(0, Math.min(worldSize.height - 1, position.y - drag.offset.y)),
       });
     }
     if (drag.type === "resize") {
@@ -692,9 +830,10 @@ export function EditorCanvas({
     const screen = pointerPosition(event);
     pointersRef.current.delete(event.pointerId);
     const world = screenToWorld(screen.x, screen.y);
+    const worldSize = getWorldSize();
     const position = {
-      x: snap(Math.max(1, Math.min(WORLD_WIDTH - 1, world.x))),
-      y: snap(Math.max(1, Math.min(WORLD_HEIGHT - 1, world.y))),
+      x: snap(Math.max(1, Math.min(worldSize.width - 1, world.x))),
+      y: snap(Math.max(1, Math.min(worldSize.height - 1, world.y))),
     };
     const drag = suppressGestureRef.current ? null : dragRef.current;
     if (drag?.type === "add" && !drag.moved) {

@@ -14,7 +14,7 @@
   "startingFunds": 7600,
   "bankruptcyLine": -650,
   "simulationStepMinutes": 0.1,
-  "complaintFailure": 42,
+  "complaintFailure": 86,
   "tutorial": {
     "eyebrow": "第 6 关 · 最终关",
     "title": "在连续三峰中守住校园运营",
@@ -23,7 +23,7 @@
     "steps": [
       "车队可在同一站点同时装车",
       "高频轮换多个需求中心",
-      "投诉达到阈值会立即结束关卡"
+      "投诉持续 20 分钟超限才会结束关卡"
     ]
   },
   "stations": [
@@ -540,86 +540,14 @@
       "peakCongestion": 1.34
     }
   ],
-  "decorations": [
-    {
-      "id": "deco-pond",
-      "type": "water",
-      "x": 967.2,
-      "y": 143.28,
-      "width": 290.4,
-      "height": 156.24,
-      "rotation": -0.18,
-      "rings": 4
-    },
-    {
-      "id": "deco-south-park",
-      "type": "park",
-      "x": 81.6,
-      "y": 465.84,
-      "width": 260.4,
-      "height": 174.24
-    },
-    {
-      "id": "deco-east-park",
-      "type": "park",
-      "x": 690,
-      "y": 411.84,
-      "width": 291.6,
-      "height": 203.76
-    },
-    {
-      "id": "deco-building-01",
-      "type": "building",
-      "x": 182.4,
-      "y": 128.16,
-      "width": 96,
-      "height": 51.84,
-      "rotation": -0.08
-    },
-    {
-      "id": "deco-building-02",
-      "type": "building",
-      "x": 420,
-      "y": 373.68,
-      "width": 117.6,
-      "height": 48.24,
-      "rotation": 0.05
-    },
-    {
-      "id": "deco-building-03",
-      "type": "building",
-      "x": 744,
-      "y": 92.16,
-      "width": 87.6,
-      "height": 46.08,
-      "rotation": -0.03
-    },
-    {
-      "id": "deco-building-04",
-      "type": "building",
-      "x": 896.4,
-      "y": 442.08,
-      "width": 98.4,
-      "height": 51.84,
-      "rotation": 0.08
-    },
-    {
-      "id": "deco-building-05",
-      "type": "building",
-      "x": 540,
-      "y": 583.92,
-      "width": 108,
-      "height": 46.08,
-      "rotation": -0.04
-    }
-  ],
+  "decorations": [{"id":"deco-pond","type":"water","x":967.2,"y":143.28,"width":290.4,"height":156.24,"rotation":-0.18,"rings":4},{"id":"deco-south-park","type":"park","x":81.6,"y":465.84,"width":260.4,"height":174.24},{"id":"deco-building-01","type":"building","x":182.4,"y":128.16,"width":96,"height":51.84,"rotation":-0.08}],
   "demandWindows": [
     {
       "id": "peak-1",
       "label": "晨间高压",
       "startMinute": 390,
       "endMinute": 525,
-      "baseRate": 7.4,
+                "baseRate": 4.1,
       "originWeights": {
         "tinghai": 0.42,
         "eastgate": 0.17,
@@ -640,7 +568,7 @@
       "label": "午间双流",
       "startMinute": 675,
       "endMinute": 825,
-      "baseRate": 8.3,
+                "baseRate": 4.6,
       "originWeights": {
         "teaching": 0.18,
         "academy": 0.18,
@@ -662,7 +590,7 @@
       "label": "闭校回潮",
       "startMinute": 1020,
       "endMinute": 1170,
-      "baseRate": 7.8,
+                "baseRate": 4.3,
       "originWeights": {
         "teaching": 0.2,
         "academy": 0.2,

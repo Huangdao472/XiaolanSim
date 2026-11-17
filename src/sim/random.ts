@@ -11,6 +11,12 @@ export function createRandom(seed: number) {
 
   return {
     next,
+    snapshot() {
+      return state >>> 0;
+    },
+    restore(value: number) {
+      state = value >>> 0;
+    },
     between(min: number, max: number) {
       return min + next() * (max - min);
     },

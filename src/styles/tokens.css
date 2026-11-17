@@ -19,6 +19,7 @@
   --surface: rgba(255, 255, 255, 0.9);
   --surface-solid: #ffffff;
   --screen-bg: #dfeeff;
+  --game-screen-bg: #dfeeff;
   --panel-strong: #ffffff;
   --panel-soft: #f2f7fe;
   --blue-deep: #0a3f85;
@@ -52,6 +53,7 @@
   --surface: rgba(10, 28, 51, 0.9);
   --surface-solid: #0d2747;
   --screen-bg: #061326;
+  --game-screen-bg: #061326;
   --panel-strong: #0d2442;
   --panel-soft: #102c4e;
   --blue-deep: #b8d8ff;
@@ -61,7 +63,7 @@
   --game-dock-text: #eff7ff;
   --game-dock-muted: #8fb4dc;
   --panel-border: rgba(112, 163, 217, 0.2);
-  --map-gradient: linear-gradient(135deg, #07162c, #0b2240 52%, #091b34);
+  --map-gradient: linear-gradient(135deg, #102944, #194166 52%, #123454);
   --yellow: #f5c956;
   --shadow-card: 0 12px 38px rgba(0, 7, 18, 0.34);
   --shadow-pop: 0 24px 70px rgba(0, 5, 14, 0.5);

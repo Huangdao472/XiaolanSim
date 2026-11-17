@@ -1,0 +1,235 @@
+.screen {
+  position: fixed;
+  inset: 0;
+  z-index: 600;
+  display: grid;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  place-items: center;
+  overflow: hidden;
+  padding:
+    max(18px, env(safe-area-inset-top))
+    max(18px, env(safe-area-inset-right))
+    max(18px, env(safe-area-inset-bottom))
+    max(18px, env(safe-area-inset-left));
+  background:
+    linear-gradient(color-mix(in srgb, #7ebcff 8%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, #7ebcff 8%, transparent) 1px, transparent 1px),
+    radial-gradient(circle at 78% 16%, rgba(94, 181, 255, 0.34), transparent 30%),
+    linear-gradient(145deg, #071f45, #0b4d9e 58%, #082c61);
+  background-size: 52px 52px, 52px 52px, auto, auto;
+  color: white;
+}
+
+.screenLeaving {
+  transform-origin: center;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  animation: screenExit 780ms cubic-bezier(0.22, 0.72, 0.24, 1) both;
+  pointer-events: none;
+}
+
+.routeMap {
+  position: absolute;
+  inset: 8% 10%;
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.routeMap::before,
+.routeMap::after {
+  content: "";
+  position: absolute;
+  height: 2px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, transparent, rgba(184, 229, 255, 0.8), transparent);
+  transform-origin: left center;
+}
+
+.routeMap::before {
+  left: 8%;
+  top: 63%;
+  width: 62%;
+  transform: rotate(-23deg);
+}
+
+.routeMap::after {
+  left: 48%;
+  top: 31%;
+  width: 46%;
+  transform: rotate(29deg);
+}
+
+.routeMap > i {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 4px solid rgba(224, 246, 255, 0.92);
+  border-radius: 50%;
+  background: #238cf4;
+  animation: nodePulse 1.8s ease-in-out infinite;
+}
+
+.routeMap > i:nth-child(1) { left: 9%; top: 66%; }
+.routeMap > i:nth-child(2) { left: 34%; top: 42%; animation-delay: 180ms; }
+.routeMap > i:nth-child(3) { left: 57%; top: 19%; animation-delay: 360ms; }
+.routeMap > i:nth-child(4) { right: 18%; top: 45%; animation-delay: 540ms; }
+.routeMap > i:nth-child(5) { right: 7%; bottom: 12%; animation-delay: 720ms; }
+
+.card {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  gap: 18px;
+  width: min(520px, 100%);
+  padding: clamp(22px, 4vw, 34px);
+  border: 1px solid rgba(198, 230, 255, 0.3);
+  border-radius: 4px;
+  background: rgba(6, 38, 86, 0.82);
+  box-shadow: 0 30px 90px rgba(1, 13, 37, 0.5);
+}
+
+.card > header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 13px;
+}
+
+.mark {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 4px;
+  background: #1679ee;
+  color: white;
+}
+
+.card header > div {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.card small {
+  color: #93cfff;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.card h1 {
+  margin: 0;
+  overflow: hidden;
+  font: 850 clamp(26px, 5vw, 38px)/1.05 var(--font-display);
+  letter-spacing: -0.04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statusRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  color: #c6e7ff;
+  font-size: 15px;
+}
+
+.statusRow strong {
+  color: white;
+  font: 850 18px/1 var(--font-display);
+}
+
+.track {
+  position: relative;
+  height: 26px;
+  overflow: visible;
+  border-radius: 2px;
+  background: transparent;
+}
+
+.track::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 7px;
+  border-radius: 2px;
+  background: rgba(185, 221, 255, 0.18);
+}
+
+.track > i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  display: block;
+  height: 7px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #2e9bff, #71dbff);
+  transition: width 80ms linear;
+}
+
+.blueBike {
+  --load-progress: 0%;
+  position: absolute;
+  bottom: 4px;
+  left: clamp(0px, calc(var(--load-progress) - 15px), calc(100% - 30px));
+  display: grid;
+  width: 30px;
+  height: 24px;
+  place-items: center;
+  color: #4fc1ff;
+  transition: left 90ms linear;
+  animation: bikeBob 320ms ease-in-out infinite;
+}
+
+.blueBike svg {
+  display: block;
+  stroke: currentColor;
+}
+
+.card > footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  color: rgba(208, 235, 255, 0.62);
+  font-size: 13px;
+}
+
+@keyframes nodePulse {
+  50% { transform: scale(1.22); opacity: 0.7; }
+}
+
+@keyframes bikeBob {
+  50% { transform: translateY(-2px); }
+}
+
+@keyframes screenExit {
+  0% { opacity: 1; transform: scale(1); }
+  16% { opacity: 1; transform: scale(1.03); }
+  100% { opacity: 0; transform: scale(0.56); }
+}
+
+@media (max-width: 560px) {
+  .routeMap {
+    inset: 7% -4%;
+  }
+
+  .card {
+    padding: 20px 17px;
+  }
+
+  .card > header {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .mark {
+    width: 42px;
+    height: 42px;
+  }
+}

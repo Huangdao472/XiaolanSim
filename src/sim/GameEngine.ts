@@ -3,8 +3,10 @@ import type {
   DispatchUnitState,
   DispatchResult,
   GameLog,
+  GameEngineSnapshot,
   GameSpeed,
   GameState,
+  IssueKind,
   LevelConfig,
   MaintenanceTaskKind,
   PathResult,
@@ -26,7 +28,7 @@ import {
 
 const MAX_TRIPS = 300;
 const MAX_LOGS = 60;
-const WAIT_CANCEL_MINUTES = 5;
+export const WAIT_CANCEL_MINUTES = 8;
 const REAL_SECONDS_TO_GAME_MINUTES = 0.65;
 export const MAX_TRANSFER_QUANTITY = 20;
 const TRUCK_ROUTE_BASE_FACTOR = 0.74;
@@ -37,6 +39,13 @@ const TRUCK_UNLOADING_BASE_MINUTES = 0.18;
 const TRUCK_UNLOADING_LOAD_MINUTES = 0.32;
 const MAINTENANCE_SERVICE_LIMIT = 8;
 const MAINTENANCE_WORK_MINUTES = 0.65;
+
+function gradeForScore(score: number): "S" | "A" | "B" | "C" {
+  if (score >= 90) return "S";
+  if (score >= 75) return "A";
+  if (score >= 60) return "B";
+  return "C";
+}
 
 function rounded(value: number, digits = 1) {
   const factor = 10 ** digits;
@@ -138,6 +147,7 @@ export class GameEngine {
       status: "playing",
       funds: level.startingFunds,
       complaint: 0,
+      complaintDangerMinutes: 0,
       compliance: 100,
       stations: clonedLevel.stations.map((station) => {
         const limit = stationBikeLimit(clonedLevel, station.id);
@@ -191,9 +201,11 @@ export class GameEngine {
         bikesRelocated: 0,
         sawPeak: false,
       },
+      issues: [],
       endReason: null,
       score: 0,
       stars: 0,
+      grade: null,
     };
     for (const station of clonedLevel.stations) this.demandAccumulators.set(station.id, 0);
     for (const station of clonedLevel.stations) this.enqueueStudents(station.id, station.initialWaiting);
@@ -202,6 +214,44 @@ export class GameEngine {
 
   getState() {
     return this.state;
+  }
+
+  toSnapshot(): GameEngineSnapshot {
+    return {
+      version: 1,
+      state: structuredClone(this.state),
+      randomState: this.random.snapshot(),
+      accumulatedRealMinutes: this.accumulatedRealMinutes,
+      demandAccumulators: [...this.demandAccumulators.entries()],
+      logSequence: this.logSequence,
+      voiceSequence: this.voiceSequence,
+      waitingSequence: this.waitingSequence,
+      nextVoiceMinute: this.nextVoiceMinute,
+      maintenanceCooldowns: [...this.maintenanceCooldowns.entries()],
+    };
+  }
+
+  restoreSnapshot(snapshot: GameEngineSnapshot) {
+    if (
+      snapshot.version !== 1 ||
+      snapshot.state.level.id !== this.state.level.id ||
+      !Array.isArray(snapshot.state.issues)
+    ) {
+      return false;
+    }
+    this.state = structuredClone(snapshot.state);
+    this.random.restore(snapshot.randomState);
+    this.accumulatedRealMinutes = snapshot.accumulatedRealMinutes;
+    this.demandAccumulators = new Map(snapshot.demandAccumulators);
+    this.logSequence = snapshot.logSequence;
+    this.voiceSequence = snapshot.voiceSequence;
+    this.waitingSequence = snapshot.waitingSequence;
+    this.nextVoiceMinute = snapshot.nextVoiceMinute;
+    this.maintenanceCooldowns = new Map(snapshot.maintenanceCooldowns);
+    this.debugJumping = false;
+    this.pathCacheMinute = -1;
+    this.pathCache.clear();
+    return true;
   }
 
   getRenderMinute() {
@@ -539,6 +589,7 @@ export class GameEngine {
     this.state.compliance = Math.max(0, Math.min(100, this.state.compliance));
     if (this.debugJumping) {
       this.state.complaint = Math.min(this.state.complaint, 88);
+      this.state.complaintDangerMinutes = 0;
       this.state.funds = Math.max(this.state.funds, this.state.level.bankruptcyLine + 100);
     }
     this.checkTerminalState();
@@ -671,26 +722,31 @@ export class GameEngine {
       const bikeLimit = stationBikeLimit(this.state.level, station.id);
       const pressureRatio = station.waitingStudents / Math.max(1, bikeLimit);
       const complaintChance = Math.max(
-        0.18,
-        Math.min(0.58, 0.18 + pressureRatio * 0.34 + (station.availableBikes === 0 ? 0.12 : 0)),
+        0.14,
+        Math.min(0.5, 0.14 + pressureRatio * 0.3 + (station.availableBikes === 0 ? 0.1 : 0)),
       );
       let complained = 0;
       for (let index = 0; index < abandoned; index += 1) {
         if (this.random.next() < complaintChance) complained += 1;
       }
-      const complaintAdded = complained * 1.2;
+      const complaintAdded = complained * 0.95;
       this.state.abandonedStudents += abandoned;
       this.state.complainedStudents += complained;
       this.state.complaintsFromAbandonment += complaintAdded;
       this.state.cancelledWaitMinutes += abandoned * WAIT_CANCEL_MINUTES;
-      this.state.complaint += complaintAdded;
-      this.state.compliance -= abandoned * 0.06;
+      this.recordIssue(
+        station.id,
+        "wait_cancel",
+        abandoned,
+        abandoned * WAIT_CANCEL_MINUTES,
+        complaintAdded,
+      );
       if (abandoned >= 3 || this.state.abandonedStudents % 10 < abandoned) {
         const config = this.getConfig(station.id);
         this.log(
           "warning",
           `${config?.shortName ?? station.id} 有学生取消等待`,
-          `${abandoned} 人等待超过 5 分钟，其中 ${complained} 人提交投诉；投诉只结算一次。`,
+          `${abandoned} 人等待超过 ${WAIT_CANCEL_MINUTES} 分钟，其中 ${complained} 人提交投诉；投诉只结算一次。`,
         );
       }
     }
@@ -923,7 +979,7 @@ export class GameEngine {
     );
     station.availableBikes += resolved;
     station.blockedReturning = Math.max(0, station.blockedReturning - resolved);
-    this.state.compliance = Math.min(100, this.state.compliance + resolved * 0.15);
+    this.state.compliance = Math.min(100, this.state.compliance + resolved * 0.18);
     return {
       serviced: resolved > 0,
       message: resolved > 0
@@ -967,17 +1023,84 @@ export class GameEngine {
   }
 
   private updateComplaints(deltaMinutes: number) {
+    let unresolvedBlocked = 0;
+    let pressure = 0;
     for (const station of this.state.stations) {
       if (station.blockedReturning > 0) {
-        this.state.complaint +=
-          (0.015 + station.blockedReturning * 0.0025) * deltaMinutes;
-        this.state.compliance -= station.blockedReturning * 0.0022 * deltaMinutes;
+        const blocked = station.blockedReturning;
+        const compliancePenalty =
+          (0.02 + Math.min(0.24, blocked * 0.008)) * deltaMinutes;
+        this.state.compliance -= compliancePenalty;
+        pressure += Math.min(1.4, 0.24 + blocked * 0.1);
+        this.recordIssue(
+          station.id,
+          "return_block",
+          Math.ceil(blocked),
+          blocked * deltaMinutes,
+          blocked * 0.055 * deltaMinutes,
+        );
+        unresolvedBlocked += blocked;
         station.blockedReturning = Math.max(
           0,
           station.blockedReturning - deltaMinutes * 0.18,
         );
       }
+      const shortage = Math.max(0, station.waitingStudents - station.availableBikes);
+      if (shortage > 0) {
+        const limit = stationBikeLimit(this.state.level, station.id);
+        const waitRisk =
+          Math.min(1.2, shortage / Math.max(6, limit * 0.16)) +
+          (station.availableBikes === 0 ? 0.16 : 0);
+        pressure += waitRisk;
+      }
     }
+    const targetComplaint = pressure <= 0 ? 0 : Math.min(88, 4 + pressure * 8.5);
+    const response = targetComplaint > this.state.complaint ? 0.24 : 0.34;
+    this.state.complaint +=
+      (targetComplaint - this.state.complaint) * Math.min(1, deltaMinutes * response);
+    const dangerLimit = this.state.level.complaintFailure;
+    if (this.state.complaint >= dangerLimit) {
+      this.state.complaintDangerMinutes += deltaMinutes;
+    } else {
+      this.state.complaintDangerMinutes = Math.max(
+        0,
+        this.state.complaintDangerMinutes - deltaMinutes * 1.5,
+      );
+    }
+    if (unresolvedBlocked === 0 && this.state.compliance < 100) {
+      this.state.compliance = Math.min(100, this.state.compliance + deltaMinutes * 0.003);
+    }
+  }
+
+  private recordIssue(
+    stationId: string,
+    kind: IssueKind,
+    affectedStudents: number,
+    affectedMinutes: number,
+    complaintAdded: number,
+  ) {
+    let issue = this.state.issues.find(
+      (item) => item.stationId === stationId && item.kind === kind,
+    );
+    if (!issue) {
+      issue = {
+        stationId,
+        kind,
+        affectedStudents: 0,
+        affectedMinutes: 0,
+        complaintAdded: 0,
+        firstMinute: this.state.gameMinute,
+        lastMinute: this.state.gameMinute,
+      };
+      this.state.issues.push(issue);
+    }
+    issue.affectedStudents =
+      kind === "return_block"
+        ? Math.max(issue.affectedStudents, affectedStudents)
+        : issue.affectedStudents + affectedStudents;
+    issue.affectedMinutes += affectedMinutes;
+    issue.complaintAdded += complaintAdded;
+    issue.lastMinute = this.state.gameMinute;
   }
 
   private updateStudentVoices() {
@@ -1036,7 +1159,10 @@ export class GameEngine {
   private checkTerminalState() {
     if (this.state.gameMinute >= this.state.level.endMinute) {
       this.finish("closing");
-    } else if (this.state.complaint >= this.state.level.complaintFailure) {
+    } else if (
+      this.state.complaintDangerMinutes >=
+      (this.state.level.complaintFailureMinutes ?? 12)
+    ) {
       this.finish("complaint");
     } else if (this.state.funds <= this.state.level.bankruptcyLine) {
       this.finish("bankruptcy");
@@ -1048,17 +1174,21 @@ export class GameEngine {
     this.state.status = "finished";
     this.state.paused = true;
     this.state.endReason = reason;
+    const fundRange = Math.max(1, this.state.level.startingFunds - this.state.level.bankruptcyLine);
+    const fundRatio = Math.max(
+      0,
+      Math.min(1, (this.state.funds - this.state.level.bankruptcyLine) / fundRange),
+    );
+    const complaintRatio = Math.max(
+      0,
+      Math.min(1, 1 - this.state.complaint / Math.max(1, this.state.level.complaintFailure)),
+    );
+    const complianceRatio = Math.max(0, Math.min(1, this.state.compliance / 100));
+    this.state.score = Math.round(
+      fundRatio * 40 + complaintRatio * 35 + complianceRatio * 25,
+    );
+    this.state.grade = reason === "closing" ? gradeForScore(this.state.score) : "C";
     if (reason === "closing") {
-      const fundRange = Math.max(1, this.state.level.startingFunds - this.state.level.bankruptcyLine);
-      const fundRatio = Math.max(
-        0,
-        Math.min(1, (this.state.funds - this.state.level.bankruptcyLine) / fundRange),
-      );
-      const complaintRatio = Math.max(
-        0,
-        Math.min(1, 1 - this.state.complaint / Math.max(1, this.state.level.complaintFailure)),
-      );
-      this.state.score = Math.round(fundRatio * 55 + complaintRatio * 45);
       this.state.stars =
         this.state.score >= 90 ? 5 :
           this.state.score >= 75 ? 4 :
@@ -1070,7 +1200,7 @@ export class GameEngine {
       reason === "closing"
         ? "今日运营结束"
         : reason === "complaint"
-          ? "投诉触发校方整改"
+          ? "投诉持续过高，触发校方整改"
           : "运营资金跌破破产线";
     this.log(
       reason === "closing" ? "success" : "danger",

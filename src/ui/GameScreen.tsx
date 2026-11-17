@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 import { audioManager } from "../audio/audioManager";
 import { MapCanvas } from "../components/MapCanvas";
 import { parseLevelConfig } from "../content/loadLevel";
+import { clearRunSnapshot, loadRunSnapshot, saveRunSnapshot } from "../content/runSave";
 import { formatGameTime } from "../lib/format";
 import type { MapRenderer, MapTheme } from "../render/MapRenderer";
 import { GameEngine, MAX_TRANSFER_QUANTITY, stationBikeLimit } from "../sim/GameEngine";
@@ -10,6 +11,7 @@ import type { GameSpeed, LevelConfig } from "../types/game";
 import { DebugDrawer } from "./DebugDrawer";
 import { Icon } from "./Icons";
 import { ReportModal } from "./ReportModal";
+import { SettingsModal } from "./SettingsModal";
 import { TutorialOverlay, type TutorialTourStep } from "./TutorialOverlay";
 import { stationGlyph, stationGlyphIcons, supplyColor } from "./stationVisuals";
 import styles from "./GameScreen.module.css";
@@ -19,6 +21,13 @@ interface GameScreenProps {
   levelNumber: number;
   theme: MapTheme;
   debugEnabled: boolean;
+  loading: boolean;
+  musicEnabled: boolean;
+  soundEnabled: boolean;
+  onThemeChange: (theme: MapTheme) => void;
+  onMusicChange: (enabled: boolean) => void;
+  onSoundChange: (enabled: boolean) => void;
+  onDebugChange: (enabled: boolean) => void;
   onExit: () => void;
   onRestart: () => void;
   onLoadLevel: (level: LevelConfig) => void;
@@ -39,6 +48,13 @@ export function GameScreen({
   levelNumber,
   theme,
   debugEnabled,
+  loading,
+  musicEnabled,
+  soundEnabled,
+  onThemeChange,
+  onMusicChange,
+  onSoundChange,
+  onDebugChange,
   onExit,
   onRestart,
   onLoadLevel,
@@ -47,11 +63,16 @@ export function GameScreen({
   onUnlockAll,
   hasNextLevel,
 }: GameScreenProps) {
-  const [engine] = useState(() => {
+  const [initialRun] = useState(() => {
     const nextEngine = new GameEngine(level);
-    if (levelNumber === 1) nextEngine.setPaused(true);
-    return nextEngine;
+    const saved = loadRunSnapshot(level);
+    const resumed = Boolean(saved && nextEngine.restoreSnapshot(saved.snapshot));
+    if (loading) nextEngine.setPaused(true);
+    else if (resumed) nextEngine.setPaused(false);
+    else if (levelNumber === 1) nextEngine.setPaused(true);
+    return { engine: nextEngine, resumed };
   });
+  const engine = initialRun.engine;
   const [, refresh] = useState(0);
   const [selectedStationId, setSelectedStationId] = useState<string | null>(null);
   const [selectedUnitId, setSelectedUnitId] = useState(() => engine.getState().units[0]?.id ?? "");
@@ -65,6 +86,7 @@ export function GameScreen({
   );
   const [dispatchMode, setDispatchMode] = useState<DispatchMode>("idle");
   const [dispatchSourceId, setDispatchSourceId] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [debugOpen, setDebugOpen] = useState(false);
   const [logsOpen, setLogsOpen] = useState(false);
   const [latestLogVisible, setLatestLogVisible] = useState(false);
@@ -83,10 +105,10 @@ export function GameScreen({
   const [showGrid, setShowGrid] = useState(false);
   const [showRoutes, setShowRoutes] = useState(false);
   const [viewedDorm, setViewedDorm] = useState(false);
-  const [showTutorial, setShowTutorial] = useState(levelNumber === 1);
+  const [showTutorial, setShowTutorial] = useState(levelNumber === 1 && !initialRun.resumed);
   const [tutorialStep, setTutorialStep] = useState(0);
   const [toast, setToast] = useState<{ text: string; tone: "info" | "error" | "success" } | null>(
-    null,
+    initialRun.resumed ? { text: "已恢复上次运营进度", tone: "success" } : null,
   );
   const lastVoiceIdRef = useRef<number | null>(null);
   const lastLogIdRef = useRef<number | null>(null);
@@ -101,6 +123,8 @@ export function GameScreen({
   const truckButtonRef = useRef<HTMLButtonElement | null>(null);
   const workerButtonRef = useRef<HTMLButtonElement | null>(null);
   const completedRef = useRef(false);
+  const saveEnabledRef = useRef(true);
+  const settingsPausedGameRef = useRef(false);
 
   const state = engine.getState();
   const selectedStation = state.stations.find((station) => station.id === selectedStationId);
@@ -137,6 +161,22 @@ export function GameScreen({
     : 0;
   const stationCardBelow = Boolean(stationPoint && stationPoint.y < 275);
 
+  const openSettings = () => {
+    settingsPausedGameRef.current = state.status === "playing" && !state.paused;
+    if (settingsPausedGameRef.current) engine.setPaused(true);
+    setSettingsOpen(true);
+    refresh((value) => value + 1);
+  };
+
+  const closeSettings = () => {
+    setSettingsOpen(false);
+    if (settingsPausedGameRef.current && state.status === "playing") {
+      engine.setPaused(false);
+    }
+    settingsPausedGameRef.current = false;
+    refresh((value) => value + 1);
+  };
+
   useEffect(() => {
     let frame = 0;
     let lastRefresh = 0;
@@ -152,11 +192,38 @@ export function GameScreen({
   }, []);
 
   useEffect(() => {
+    if (loading) {
+      engine.setPaused(true);
+    } else if (state.status === "playing" && !showTutorial) {
+      engine.setPaused(false);
+    }
+  }, [engine, loading, showTutorial, state.status]);
+
+  useEffect(() => {
+    const persist = () => {
+      if (!saveEnabledRef.current) return;
+      if (state.status === "playing") {
+        saveRunSnapshot(level, engine.toSnapshot());
+      } else {
+        clearRunSnapshot(level);
+      }
+    };
+    const timer = window.setInterval(persist, 1500);
+    window.addEventListener("pagehide", persist);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("pagehide", persist);
+      persist();
+    };
+  }, [engine, level, state.status]);
+
+  useEffect(() => {
     if (completedRef.current || state.status !== "finished") return;
     completedRef.current = true;
+    clearRunSnapshot(level);
     audioManager.playSfx(state.endReason === "closing" ? "complete" : "error");
     if (state.endReason === "closing") onLevelComplete(state.stars, state.score);
-  }, [onLevelComplete, state.endReason, state.score, state.stars, state.status]);
+  }, [level, onLevelComplete, state.endReason, state.score, state.stars, state.status]);
 
   useEffect(() => {
     if (!toast) return;
@@ -294,6 +361,7 @@ export function GameScreen({
       }
       if (event.key === "Escape") {
         if (exitConfirmOpen) setExitConfirmOpen(false);
+        else if (settingsOpen) closeSettings();
         else if (debugOpen) setDebugOpen(false);
         else if (logsOpen) setLogsOpen(false);
         else if (latestLogVisible) setLatestLogVisible(false);
@@ -312,6 +380,7 @@ export function GameScreen({
     debugEnabled,
     debugOpen,
     exitConfirmOpen,
+    settingsOpen,
     logsOpen,
     latestLogVisible,
     voiceOpen,
@@ -381,7 +450,7 @@ export function GameScreen({
       notify("该拖车正在执行任务", "error");
       return;
     }
-    setSelectedStationId(selectedUnit.stationId);
+    setSelectedStationId(null);
     setTruckPanelOpen(true);
     setWorkerPanelOpen(false);
     setDispatchMode("moveTarget");
@@ -395,7 +464,7 @@ export function GameScreen({
       notify("该拖车正在执行任务", "error");
       return;
     }
-    setSelectedStationId(selectedUnit.stationId);
+    setSelectedStationId(null);
     setTruckPanelOpen(true);
     setWorkerPanelOpen(false);
     setDispatchSourceId(selectedUnit.stationId);
@@ -409,7 +478,7 @@ export function GameScreen({
       notify("维修工人正在执行其他任务", "error");
       return;
     }
-    setSelectedStationId(selectedWorker.stationId);
+    setSelectedStationId(null);
     setWorkerPanelOpen(true);
     setTruckPanelOpen(false);
     setMaintenanceTarget(true);
@@ -432,8 +501,8 @@ export function GameScreen({
 
   const handleSelectStation = (stationId: string) => {
     audioManager.playSfx("station");
-    setSelectedStationId(stationId);
     if (dispatchMode === "idle" && !maintenanceTarget) {
+      setSelectedStationId(stationId);
       const unitsHere = state.units.filter((unit) => unit.stationId === stationId);
       const workersHere = state.workers.filter((worker) => worker.stationId === stationId);
       if (unitsHere.length > 0 && selectedUnit?.stationId !== stationId) {
@@ -524,6 +593,16 @@ export function GameScreen({
     refresh((value) => value + 1);
   };
 
+  const restartRun = () => {
+    saveEnabledRef.current = false;
+    onRestart();
+  };
+
+  const exitRun = () => {
+    if (state.status === "playing") saveRunSnapshot(level, engine.toSnapshot());
+    onExit();
+  };
+
   const task = selectedUnit?.task ?? null;
   const taskPhaseLabel = task
     ? task.kind === "empty"
@@ -595,20 +674,20 @@ export function GameScreen({
     {
       title: "关卡任务",
       description: "顶部任务按钮随时可以展开当前目标和完成进度。第一关在 08:30 结束并自动结算。",
-      detail: "结算分数由剩余资金 55% 和投诉表现 45% 组成，最高五星。",
+      detail: "结算分数由资金 40%、投诉 35% 和合规 25% 组成，最高五星。",
       placement: "bottom",
       target: () => objectiveButtonRef.current,
     },
     {
       title: "消息与反馈",
       description: "学生评价、等待反馈和还车受阻信息会从顶部通知栏出现，点击消息按钮可查看完整记录。",
-      detail: "学生等待满 5 分钟会取消等待，但投诉按概率产生，不会每个人都会投诉。",
+      detail: "学生等待满 8 分钟会取消等待；投诉值随当前拥堵动态升降。",
       placement: "bottom",
       target: () => voiceDockRef.current,
     },
     {
       title: "运营状态",
-      description: "底部显示当前时段、时间、资金、投诉和合规值。投诉达到本关上限会立即结束运营。",
+      description: "底部显示当前时段、时间、资金、投诉和合规值。投诉持续超限 20 分钟才会结束运营。",
       detail: "资金、库存和投诉数字会随客流与调运实时变化。",
       placement: "top",
       target: () => statusDockRef.current,
@@ -648,7 +727,9 @@ export function GameScreen({
   };
 
   return (
-    <div className={`${styles.screen} ${state.paused ? styles.isPaused : ""}`}>
+    <div
+      className={`${styles.screen} ${state.paused && !showTutorial ? styles.isPaused : ""}`}
+    >
       <main className={styles.mapStage} ref={mapStageRef}>
         <MapCanvas
           engine={engine}
@@ -806,6 +887,15 @@ export function GameScreen({
                 <Icon name="debug" size={18} />
               </button>
             )}
+            <button
+              type="button"
+              className={styles.controlButton}
+              onClick={openSettings}
+              aria-label="打开设置"
+              title="设置"
+            >
+              <Icon name="settings" size={18} />
+            </button>
           </div>
         </header>
 
@@ -878,7 +968,7 @@ export function GameScreen({
                 </div>
               ))}
             </div>
-            <p className={styles.intelHint}>等待超过 5 分钟的学生会取消等待；投诉按站点压力概率产生，并且只结算一次。</p>
+            <p className={styles.intelHint}>等待超过 8 分钟的学生会取消等待；投诉值随当前站点压力升降。</p>
             <div className={styles.tutorialLegend}>
               <span><i className={styles.supplyGreen} />车辆充足</span>
               <span><i className={styles.supplyYellow} />供应偏紧</span>
@@ -1240,6 +1330,19 @@ export function GameScreen({
         </section>
       )}
 
+      <SettingsModal
+        open={settingsOpen}
+        theme={theme}
+        musicEnabled={musicEnabled}
+        soundEnabled={soundEnabled}
+        debugEnabled={debugEnabled}
+        onThemeChange={onThemeChange}
+        onMusicChange={onMusicChange}
+        onSoundChange={onSoundChange}
+        onDebugChange={onDebugChange}
+        onClose={closeSettings}
+      />
+
       <DebugDrawer
         engine={engine}
         open={debugEnabled && debugOpen}
@@ -1250,8 +1353,8 @@ export function GameScreen({
         onShowRoutes={setShowRoutes}
         onClose={() => setDebugOpen(false)}
         onRefresh={() => refresh((value) => value + 1)}
-        onRestart={onRestart}
-        onExit={onExit}
+        onRestart={restartRun}
+        onExit={exitRun}
         onUnlockAll={onUnlockAll}
         onImportLevel={(raw) => {
           const customLevel = parseLevelConfig(raw);
@@ -1268,10 +1371,10 @@ export function GameScreen({
           <section className={styles.exitDialog} role="dialog" aria-modal="true" aria-label="退出确认">
             <span className={styles.exitIcon}><Icon name="alert" size={22} /></span>
             <h2>退出本局？</h2>
-            <p>当前进度不会保存</p>
+            <p>当前进度已自动保存，可稍后继续</p>
             <div>
               <button type="button" onClick={() => setExitConfirmOpen(false)}>继续游戏</button>
-              <button type="button" onClick={onExit}>退出</button>
+              <button type="button" onClick={exitRun}>退出</button>
             </div>
           </section>
         </div>
@@ -1292,7 +1395,7 @@ export function GameScreen({
           state={state}
           levelNumber={levelNumber}
           missionComplete={state.endReason === "closing"}
-          onRestart={onRestart}
+          onRestart={restartRun}
           onExit={onExit}
           onNext={onNextLevel}
           hasNext={hasNextLevel}

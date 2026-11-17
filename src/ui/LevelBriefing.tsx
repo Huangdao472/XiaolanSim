@@ -6,15 +6,19 @@ import styles from "./LevelBriefing.module.css";
 interface LevelBriefingProps {
   campaignLevel: CampaignLevel;
   bestStars: number;
+  savedGameMinute: number | null;
   onBack: () => void;
   onStart: () => void;
+  onStartFresh: () => void;
 }
 
 export function LevelBriefing({
   campaignLevel,
   bestStars,
+  savedGameMinute,
   onBack,
   onStart,
+  onStartFresh,
 }: LevelBriefingProps) {
   const { level, index, difficulty, mechanic } = campaignLevel;
   return (
@@ -78,7 +82,7 @@ export function LevelBriefing({
           <div className={styles.starRule}>
             <div>
               <strong>五星评分</strong>
-              <p>剩余资金占 55%，投诉表现占 45%。完成关卡后自动结算。</p>
+              <p>资金 40%、投诉 35%、合规 25%。完成关卡后自动结算评级。</p>
             </div>
             <div className={styles.stars}>
               {Array.from({ length: 5 }, (_, star) => (
@@ -87,9 +91,20 @@ export function LevelBriefing({
             </div>
           </div>
 
+          {savedGameMinute !== null && (
+            <div className={styles.saveNotice}>
+              <span><Icon name="save" size={17} /></span>
+              <div>
+                <strong>检测到未完成运营</strong>
+                <small>已保存至 {formatGameTime(savedGameMinute)}</small>
+              </div>
+              <button type="button" onClick={onStartFresh}>重新开始</button>
+            </div>
+          )}
+
           <button type="button" className={styles.start} data-sfx="task" onClick={onStart}>
             <Icon name="play" size={26} />
-            开始运营
+            {savedGameMinute !== null ? "继续运营" : "开始运营"}
           </button>
         </div>
       </article>

@@ -131,7 +131,7 @@
 
 .workspace {
   display: grid;
-  grid-template-columns: 82px minmax(0, 1fr) 292px;
+  grid-template-columns: 82px minmax(0, 1fr) 340px;
   gap: 8px;
   min-height: 0;
 }
@@ -174,8 +174,8 @@
 }
 
 .toolbar .toolActive {
-  background: #ddecff;
-  color: #0a4d9d;
+  background: var(--mint-pale);
+  color: var(--teal-deep);
 }
 
 .canvasPanel {
@@ -197,11 +197,11 @@
   gap: 7px;
   padding: 7px 9px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.86);
+  background: var(--surface);
   color: var(--ink-soft);
   font-size: 16px;
   font-weight: 700;
-  box-shadow: 0 4px 14px rgba(38, 82, 121, 0.08);
+  box-shadow: var(--shadow-card);
   backdrop-filter: blur(8px);
 }
 
@@ -241,6 +241,48 @@
   display: grid;
   gap: 10px;
   margin-top: 13px;
+}
+
+.advancedSection {
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--panel-soft) 72%, transparent);
+}
+
+.advancedSection > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 11px;
+  color: var(--ink-soft);
+  font-size: 16px;
+  font-weight: 780;
+  cursor: pointer;
+  list-style: none;
+}
+
+.advancedSection > summary::-webkit-details-marker {
+  display: none;
+}
+
+.advancedSection > summary::after {
+  content: "+";
+  color: var(--teal-deep);
+  font-size: 18px;
+}
+
+.advancedSection[open] > summary::after {
+  content: "−";
+}
+
+.advancedContent {
+  display: grid;
+  gap: 10px;
+  padding: 0 11px 11px;
+}
+
+.advancedSection > .flowEditor {
+  margin: 0 8px 8px;
 }
 
 .form label {
@@ -292,6 +334,63 @@
   background: var(--panel-soft);
 }
 
+.flowPresets {
+  display: grid;
+  gap: 7px;
+}
+
+.flowPresets > span {
+  color: var(--ink-muted);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.flowPresets > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.flowPresets button {
+  min-height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--panel-strong);
+  color: var(--ink-soft);
+  font-size: 16px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.flowPresets button:hover {
+  border-color: var(--teal);
+  color: var(--teal-deep);
+}
+
+.flowPresetHint {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.weightDetails {
+  border-top: 1px solid var(--line);
+}
+
+.weightDetails > summary {
+  padding: 8px 0;
+  color: var(--teal-deep);
+  font-size: 16px;
+  font-weight: 760;
+  cursor: pointer;
+}
+
+.weightContent {
+  display: grid;
+  gap: 10px;
+}
+
 .flowHeading {
   display: flex;
   align-items: flex-end;
@@ -322,13 +421,6 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 7px;
-}
-
-.flowMeta {
-  margin: 0;
-  color: var(--teal-deep);
-  font-size: 16px;
-  font-weight: 700;
 }
 
 .form input[type="range"] {
@@ -452,7 +544,7 @@
 
 @media (max-width: 1040px) {
   .workspace {
-    grid-template-columns: 70px minmax(0, 1fr) 252px;
+    grid-template-columns: 70px minmax(0, 1fr) 300px;
   }
 
   .headerActions button {
@@ -467,11 +559,10 @@
 
 @media (max-width: 1024px) {
   .screen {
-    grid-template-rows: auto auto 34px;
-    height: auto;
-    min-height: 100vh;
-    min-height: 100dvh;
-    overflow: visible;
+    grid-template-rows: auto minmax(0, 1fr) 34px;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
   }
 
   .header {
@@ -487,7 +578,8 @@
     grid-template-rows: 60px minmax(480px, 62vh) auto;
     grid-template-rows: 60px minmax(480px, 62dvh) auto;
     min-height: 0;
-    overflow: visible;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .toolbar {
@@ -520,6 +612,7 @@
   .form > .edgeTitle,
   .form > .decorationType,
   .form > .flowEditor,
+  .form > details,
   .form > .help,
   .form > .summary,
   .form > button {
@@ -535,10 +628,9 @@
 
 @media (max-width: 760px) {
   .screen {
-    grid-template-rows: auto auto 30px;
+    grid-template-rows: auto minmax(0, 1fr) 30px;
     width: 100%;
-    overflow-x: hidden;
-    overflow-y: auto;
+    overflow: hidden;
   }
 
   .header {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { audioManager, type SfxName } from "./audio/audioManager";
 import { campaignLevels } from "./content/campaign";
 import {
@@ -6,6 +6,7 @@ import {
   saveCampaignProgress,
   type CampaignProgress,
 } from "./content/campaignProgress";
+import { clearRunSnapshot, loadRunSnapshot } from "./content/runSave";
 import { changelogReleases, creditGroups, privacyPolicy } from "./content/siteContent";
 import { EditorScreen } from "./editor/EditorScreen";
 import type { MapTheme } from "./render/MapRenderer";
@@ -13,10 +14,18 @@ import type { LevelConfig } from "./types/game";
 import { GameScreen } from "./ui/GameScreen";
 import { InfoPage } from "./ui/InfoPage";
 import { LevelBriefing } from "./ui/LevelBriefing";
+import { LoadingScreen } from "./ui/LoadingScreen";
 import { StartMenu } from "./ui/StartMenu";
 import styles from "./App.module.css";
 
-type Screen = "menu" | "briefing" | "game" | "editor" | "privacy" | "credits" | "changelog";
+type Screen =
+  | "menu"
+  | "briefing"
+  | "game"
+  | "editor"
+  | "privacy"
+  | "credits"
+  | "changelog";
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>(() => {
@@ -34,6 +43,8 @@ export default function App() {
   const [activeLevelNumber, setActiveLevelNumber] = useState(1);
   const [customRun, setCustomRun] = useState(false);
   const [runKey, setRunKey] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [gameReady, setGameReady] = useState(false);
   const [theme, setTheme] = useState<MapTheme>(() => {
     const saved = localStorage.getItem("xiaolan-theme");
     return saved === "dark" ? "dark" : "light";
@@ -98,11 +109,25 @@ export default function App() {
 
   const startActiveGame = () => {
     setRunKey((value) => value + 1);
+    setGameReady(false);
+    setLoading(true);
     setScreen("game");
   };
 
   const restartGame = () => {
+    clearRunSnapshot(activeLevel);
     setRunKey((value) => value + 1);
+    setGameReady(false);
+    setLoading(true);
+    setScreen("game");
+  };
+
+  const startFreshGame = () => {
+    clearRunSnapshot(activeLevel);
+    setRunKey((value) => value + 1);
+    setGameReady(false);
+    setLoading(true);
+    setScreen("game");
   };
 
   const loadCustomLevel = (customLevel: LevelConfig) => {
@@ -110,8 +135,13 @@ export default function App() {
     setActiveLevelNumber(0);
     setCustomRun(true);
     setRunKey((value) => value + 1);
+    setGameReady(false);
+    setLoading(true);
     setScreen("game");
   };
+
+  const revealGameDuringExit = useCallback(() => setGameReady(true), []);
+  const finishLoading = useCallback(() => setLoading(false), []);
 
   const recordCompletion = (stars: number, _score: number) => {
     if (customRun || activeLevelNumber < 1) return;
@@ -172,12 +202,15 @@ export default function App() {
   } else if (screen === "briefing") {
     const campaign =
       campaignLevels.find((item) => item.index === activeLevelNumber) ?? campaignLevels[0]!;
+    const savedRun = loadRunSnapshot(activeLevel);
     content = (
       <LevelBriefing
         campaignLevel={campaign}
         bestStars={progress.stars[campaign.index] ?? 0}
+        savedGameMinute={savedRun?.snapshot.state.gameMinute ?? null}
         onBack={() => setScreen("menu")}
         onStart={startActiveGame}
+        onStartFresh={startFreshGame}
       />
     );
   } else if (screen === "privacy") {
@@ -201,23 +234,51 @@ export default function App() {
       />
     );
   } else if (screen === "editor") {
-    content = <EditorScreen onExit={() => setScreen("menu")} onPlaytest={loadCustomLevel} />;
+    content = (
+      <EditorScreen
+        theme={theme}
+        onExit={() => setScreen("menu")}
+        onPlaytest={loadCustomLevel}
+      />
+    );
   } else {
     content = (
-      <GameScreen
-        key={`${activeLevel.id}-${runKey}`}
-        level={activeLevel}
-        levelNumber={activeLevelNumber}
-        theme={theme}
-        debugEnabled={debugEnabled}
-        onExit={() => setScreen("menu")}
-        onRestart={restartGame}
-        onLoadLevel={loadCustomLevel}
-        onLevelComplete={recordCompletion}
-        onNextLevel={nextLevel}
-        onUnlockAll={unlockAllLevels}
-        hasNextLevel={!customRun && activeLevelNumber < campaignLevels.length}
-      />
+      <>
+        <div
+          className={`${styles.gameLayer} ${gameReady || !loading ? styles.gameLayerVisible : ""}`}
+          aria-hidden={loading && !gameReady}
+        >
+          <GameScreen
+            key={`${activeLevel.id}-${runKey}`}
+            level={activeLevel}
+            levelNumber={activeLevelNumber}
+            theme={theme}
+            debugEnabled={debugEnabled}
+            loading={loading && !gameReady}
+            musicEnabled={musicEnabled}
+            soundEnabled={soundEnabled}
+            onThemeChange={setTheme}
+            onMusicChange={setMusicEnabled}
+            onSoundChange={setSoundEnabled}
+            onDebugChange={setDebugEnabled}
+            onExit={() => setScreen("menu")}
+            onRestart={restartGame}
+            onLoadLevel={loadCustomLevel}
+            onLevelComplete={recordCompletion}
+            onNextLevel={nextLevel}
+            onUnlockAll={unlockAllLevels}
+            hasNextLevel={!customRun && activeLevelNumber < campaignLevels.length}
+          />
+        </div>
+        {loading && (
+          <LoadingScreen
+            levelName={activeLevel.name}
+            levelNumber={activeLevelNumber}
+            onExitStart={revealGameDuringExit}
+            onComplete={finishLoading}
+          />
+        )}
+      </>
     );
   }
 

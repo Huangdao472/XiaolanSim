@@ -37,6 +37,37 @@ interface MapPalette {
   truckLight: string;
 }
 
+function contentViewBounds(state: GameState) {
+  const minX = Math.min(
+    ...state.level.stations.map((station) => station.position.x),
+    ...state.level.edges.flatMap((edge) => edge.points.map((point) => point.x)),
+    ...(state.level.decorations ?? []).map((decoration) => decoration.x),
+  );
+  const maxX = Math.max(
+    ...state.level.stations.map((station) => station.position.x),
+    ...state.level.edges.flatMap((edge) => edge.points.map((point) => point.x)),
+    ...(state.level.decorations ?? []).map((decoration) => decoration.x + decoration.width),
+  );
+  const minY = Math.min(
+    ...state.level.stations.map((station) => station.position.y),
+    ...state.level.edges.flatMap((edge) => edge.points.map((point) => point.y)),
+    ...(state.level.decorations ?? []).map((decoration) => decoration.y),
+  );
+  const maxY = Math.max(
+    ...state.level.stations.map((station) => station.position.y),
+    ...state.level.edges.flatMap((edge) => edge.points.map((point) => point.y)),
+    ...(state.level.decorations ?? []).map((decoration) => decoration.y + decoration.height),
+  );
+  const paddingX = Math.max(220, (maxX - minX) * 0.12);
+  const paddingY = Math.max(180, (maxY - minY) * 0.12);
+  return {
+    x: minX - paddingX,
+    y: minY - paddingY,
+    width: Math.max(1, maxX - minX + paddingX * 2),
+    height: Math.max(1, maxY - minY + paddingY * 2),
+  };
+}
+
 const palettes: Record<MapTheme, MapPalette> = {
   light: {
     backdropStart: "#dff0ff",
@@ -66,11 +97,11 @@ const palettes: Record<MapTheme, MapPalette> = {
     truckLight: "#dcecff",
   },
   dark: {
-    backdropStart: "#07162c",
-    backdropMid: "#0b2240",
-    backdropEnd: "#091b34",
-    glow: "rgba(46, 124, 236, 0.16)",
-    grid: "rgba(124, 174, 232, 0.09)",
+    backdropStart: "#102944",
+    backdropMid: "#194166",
+    backdropEnd: "#123454",
+    glow: "rgba(70, 140, 220, 0.16)",
+    grid: "rgba(150, 190, 230, 0.11)",
     water: "#0e3457",
     waterLine: "rgba(155, 207, 255, 0.2)",
     park: "#0d2d33",
@@ -146,6 +177,12 @@ export class MapRenderer {
   private cssWidth = 1;
   private cssHeight = 1;
   private dpr = 1;
+  private worldWidth = WORLD_WIDTH;
+  private worldHeight = WORLD_HEIGHT;
+  private viewOriginX = 0;
+  private viewOriginY = 0;
+  private viewWidth = WORLD_WIDTH;
+  private viewHeight = WORLD_HEIGHT;
   private view: ViewState = { zoom: 1, panX: 0, panY: 0 };
   private targetZoom = 1;
   private targetPanX = 0;
@@ -188,12 +225,16 @@ export class MapRenderer {
   zoomAt(screenX: number, screenY: number, factor: number) {
     const anchor = this.screenToWorld(screenX, screenY);
     this.targetZoom = Math.max(0.55, Math.min(2.5, this.targetZoom * factor));
-    const fitScale = Math.min(this.cssWidth / WORLD_WIDTH, this.cssHeight / WORLD_HEIGHT) * 0.9;
+    const fitScale = Math.min(this.cssWidth / this.viewWidth, this.cssHeight / this.viewHeight) * 0.9;
     const scale = fitScale * this.targetZoom;
     this.targetPanX =
-      screenX - anchor.x * scale - (this.cssWidth - WORLD_WIDTH * scale) / 2;
+      screenX -
+      (anchor.x - this.viewOriginX) * scale -
+      (this.cssWidth - this.viewWidth * scale) / 2;
     this.targetPanY =
-      screenY - anchor.y * scale - (this.cssHeight - WORLD_HEIGHT * scale) / 2;
+      screenY -
+      (anchor.y - this.viewOriginY) * scale -
+      (this.cssHeight - this.viewHeight * scale) / 2;
   }
 
   getZoom() {
@@ -241,6 +282,8 @@ export class MapRenderer {
     theme: MapTheme,
   ) {
     this.updateAnimation();
+    this.configureWorld(state);
+    this.configureViewBounds(state);
     const context = this.context;
     const palette = palettes[theme];
     context.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -252,7 +295,7 @@ export class MapRenderer {
     context.translate(transform.offsetX, transform.offsetY);
     context.scale(transform.scale, transform.scale);
     if (options.showGrid) this.drawGrid(context, palette);
-    context.drawImage(this.baseCanvas, 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    context.drawImage(this.baseCanvas, 0, 0, this.worldWidth, this.worldHeight);
     this.drawRouteOverlay(context, state, options, palette);
     context.restore();
 
@@ -271,11 +314,11 @@ export class MapRenderer {
     palette: MapPalette,
     theme: MapTheme,
   ) {
-    const key = `${state.level.id}|${theme}`;
+    const key = `${state.level.id}|${theme}|${this.worldWidth}x${this.worldHeight}`;
     if (key === this.baseLayerKey && state.level === this.baseLevel) return;
     const context = this.baseContext;
     context.setTransform(this.baseResolution, 0, 0, this.baseResolution, 0, 0);
-    context.clearRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    context.clearRect(0, 0, this.worldWidth, this.worldHeight);
     this.drawCampusTexture(context, state, palette);
     this.drawEdges(context, state, options, palette);
     this.baseLayerKey = key;
@@ -303,13 +346,33 @@ export class MapRenderer {
   }
 
   private getTransform(): Transform {
-    const fitScale = Math.min(this.cssWidth / WORLD_WIDTH, this.cssHeight / WORLD_HEIGHT) * 0.9;
+    const fitScale = Math.min(this.cssWidth / this.viewWidth, this.cssHeight / this.viewHeight) * 0.9;
     const scale = fitScale * this.view.zoom;
     return {
       scale,
-      offsetX: (this.cssWidth - WORLD_WIDTH * scale) / 2 + this.view.panX,
-      offsetY: (this.cssHeight - WORLD_HEIGHT * scale) / 2 + this.view.panY,
+      offsetX:
+        (this.cssWidth - this.viewWidth * scale) / 2 +
+        this.view.panX -
+        this.viewOriginX * scale,
+      offsetY:
+        (this.cssHeight - this.viewHeight * scale) / 2 +
+        this.view.panY -
+        this.viewOriginY * scale,
     };
+  }
+
+  private configureWorld(state: GameState) {
+    const width = Math.max(1, state.level.coordinateSystem.width);
+    const height = Math.max(1, state.level.coordinateSystem.height);
+    if (width === this.worldWidth && height === this.worldHeight) return;
+    this.worldWidth = width;
+    this.worldHeight = height;
+    this.baseResolution = width * height > 4_000_000 ? 1 : 2;
+    this.baseCanvas.width = Math.round(width * this.baseResolution);
+    this.baseCanvas.height = Math.round(height * this.baseResolution);
+    this.baseLayerKey = "";
+    this.baseLevel = null;
+    this.resetView();
   }
 
   private stationScreenPoint(point: Point) {
@@ -318,6 +381,23 @@ export class MapRenderer {
       x: transform.offsetX + point.x * transform.scale,
       y: transform.offsetY + point.y * transform.scale,
     };
+  }
+
+  private configureViewBounds(state: GameState) {
+    const bounds = contentViewBounds(state);
+    if (
+      bounds.x === this.viewOriginX &&
+      bounds.y === this.viewOriginY &&
+      bounds.width === this.viewWidth &&
+      bounds.height === this.viewHeight
+    ) {
+      return;
+    }
+    this.viewOriginX = bounds.x;
+    this.viewOriginY = bounds.y;
+    this.viewWidth = bounds.width;
+    this.viewHeight = bounds.height;
+    this.resetView();
   }
 
   private isCompactStation(station: StationState, state: GameState) {
@@ -409,16 +489,16 @@ export class MapRenderer {
     context.save();
     context.strokeStyle = palette.grid;
     context.lineWidth = 1;
-    for (let x = 0; x <= WORLD_WIDTH; x += 50) {
+    for (let x = 0; x <= this.worldWidth; x += 50) {
       context.beginPath();
       context.moveTo(x, 0);
-      context.lineTo(x, WORLD_HEIGHT);
+      context.lineTo(x, this.worldHeight);
       context.stroke();
     }
-    for (let y = 0; y <= WORLD_HEIGHT; y += 50) {
+    for (let y = 0; y <= this.worldHeight; y += 50) {
       context.beginPath();
       context.moveTo(0, y);
-      context.lineTo(WORLD_WIDTH, y);
+      context.lineTo(this.worldWidth, y);
       context.stroke();
     }
     context.restore();

@@ -10,6 +10,7 @@ const bundle = await build({
       export * from './src/sim/pathfinding';
       export * from './src/sim/GameEngine';
       export * from './src/content/campaign';
+      export * from './src/content/runSave';
       export * from './src/editor/mapEdits';
       export * from './src/render/MapRenderer';
     `,
@@ -21,7 +22,7 @@ const bundle = await build({
   write: false,
 });
 const { tutorialLevel, parseLevelConfig, findShortestPath, pointAlongPath, GameEngine, campaignLevels,
-  moveStationWithRoads, MapRenderer } = await import(
+  moveStationWithRoads, MapRenderer, saveRunSnapshot, loadRunSnapshot, clearRunSnapshot } = await import(
   `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`,
 );
 
@@ -199,6 +200,22 @@ test("moving a station through editor operations keeps incoming/outgoing road en
   assert.deepEqual(parseLevelConfig(JSON.parse(JSON.stringify(moved))), moved);
 });
 
+test("expanded canvas dimensions survive editing, validation and simulation", () => {
+  const level = structuredClone(tutorialLevel);
+  level.coordinateSystem = { ...level.coordinateSystem, width: 2400, height: 1440 };
+  const moved = moveStationWithRoads(level, "teaching", { x: 1800, y: 860 });
+  const parsed = parseLevelConfig(moved);
+  assert.equal(parsed.coordinateSystem.width, 2400);
+  assert.equal(parsed.coordinateSystem.height, 1440);
+  assert.deepEqual(
+    parsed.stations.find((station) => station.id === "teaching")?.position,
+    { x: 1800, y: 860 },
+  );
+  const engine = new GameEngine(parsed, 93);
+  assert.deepEqual(engine.getState().level.coordinateSystem, parsed.coordinateSystem);
+  checkPath(engine.getState().level, "tinghai", "teaching");
+});
+
 test("import rejects duplicate/missing edge IDs, invalid geometry and impassable costs", () => {
   const cases = [
     [(level) => { level.edges[1].id = level.edges[0].id; }, /边 id 重复/],
@@ -313,22 +330,46 @@ test("waiting cancellations produce complaints probabilistically and only once",
   level.stations[0].initialWaiting = 25;
   level.demandWindows[0].baseRate = 0;
   const engine = new GameEngine(level, 71);
-  engine.advanceGameMinutes(4.9);
+  engine.advanceGameMinutes(7.9);
   assert.equal(engine.getState().abandonedStudents, 0);
-  assert.equal(engine.getState().complaint, 0);
+  assert.ok(engine.getState().complaint > 0);
   engine.advanceGameMinutes(0.1);
   const state = engine.getState();
   const complaintAfterCancellation = state.complaint;
   assert.equal(state.abandonedStudents, 25);
   assert.ok(state.complainedStudents > 0);
   assert.ok(state.complainedStudents < 25);
-  assert.equal(state.complaintsFromAbandonment, state.complainedStudents * 1.2);
-  assert.equal(state.cancelledWaitMinutes, 125);
-  assert.ok(complaintAfterCancellation < 25 * 1.75);
+  assert.ok(Math.abs(state.complaintsFromAbandonment - state.complainedStudents * 0.95) < 1e-9);
+  assert.equal(state.cancelledWaitMinutes, 200);
+  assert.ok(complaintAfterCancellation < 25);
   assert.equal(state.stations.every((station) => station.waitingStudents === 0), true);
   engine.advanceGameMinutes(8);
-  assert.equal(state.complaint, complaintAfterCancellation);
+  assert.ok(state.complaint < complaintAfterCancellation);
   assert.equal(state.abandonedStudents, 25);
+});
+
+test("complaint pressure fails only after remaining above the limit for the configured duration", () => {
+  const level = customChain();
+  level.complaintFailure = 20;
+  level.complaintFailureMinutes = 3;
+  level.demandWindows.forEach((window) => { window.baseRate = 0; });
+  const engine = new GameEngine(level, 74);
+  const state = engine.getState();
+  for (const station of state.stations) {
+    station.availableBikes = 0;
+    station.waitingStudents = 20;
+    station.waitingQueue = [];
+  }
+  state.complaint = 50;
+  engine.advanceGameMinutes(2.8);
+  assert.equal(state.status, "playing");
+  assert.ok(
+    state.complaint >= level.complaintFailure,
+    `expected complaint ${state.complaint} to reach ${level.complaintFailure}`,
+  );
+  engine.advanceGameMinutes(0.3);
+  assert.equal(state.status, "finished");
+  assert.equal(state.endReason, "complaint");
 });
 
 test("first level uses reduced demand and a more forgiving complaint threshold", () => {
@@ -562,6 +603,19 @@ test("six campaign maps validate and multi-teaching simulation keeps path cache 
   assert.equal(state.level.stations.filter((station) => station.kind === "teaching" || station.kind === "academy").length >= 3, true);
 });
 
+test("preset maps use editable background art and later levels use the relaxed peak budget", () => {
+  for (const campaign of campaignLevels) {
+    assert.deepEqual(
+      (campaign.level.decorations ?? []).map((decoration) => decoration.type).sort(),
+      ["building", "park", "water"],
+    );
+  }
+  assert.equal(campaignLevels[3].level.complaintFailure, 78);
+  assert.equal(campaignLevels[4].level.complaintFailure, 82);
+  assert.equal(campaignLevels[5].level.complaintFailure, 86);
+  assert.equal(Math.max(...campaignLevels[5].level.demandWindows.map((window) => window.baseRate)), 4.6);
+});
+
 test("campaign completion ends at the configured time and awards up to five stars", () => {
   const level = structuredClone(tutorialLevel);
   level.demandWindows = level.demandWindows.map((window) => ({ ...window, baseRate: 0 }));
@@ -573,6 +627,55 @@ test("campaign completion ends at the configured time and awards up to five star
   assert.equal(state.endReason, "closing");
   assert.equal(state.score, 100);
   assert.equal(state.stars, 5);
+  assert.equal(state.grade, "S");
+});
+
+test("compliance contributes to the score and letter grade", () => {
+  const level = structuredClone(tutorialLevel);
+  level.demandWindows = level.demandWindows.map((window) => ({ ...window, baseRate: 0 }));
+  const engine = new GameEngine(parseLevelConfig(level), 6);
+  engine.getState().compliance = 50;
+  engine.advanceGameMinutes(level.endMinute - level.startMinute);
+  const state = engine.getState();
+  assert.equal(state.score, 88);
+  assert.equal(state.grade, "A");
+});
+
+test("engine snapshots restore deterministic simulation state", () => {
+  const engine = new GameEngine(tutorialLevel, 91);
+  engine.advanceGameMinutes(18);
+  const snapshot = engine.toSnapshot();
+  const restored = new GameEngine(tutorialLevel, 1);
+  assert.equal(restored.restoreSnapshot(snapshot), true);
+  assert.deepEqual(restored.getState(), engine.getState());
+  engine.advanceGameMinutes(5);
+  restored.advanceGameMinutes(5);
+  assert.deepEqual(restored.getState(), engine.getState());
+});
+
+test("run saves are versioned, matched to the level, and removable", () => {
+  const storage = new Map();
+  const previousStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (key) => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, String(value)),
+    removeItem: (key) => storage.delete(key),
+  };
+  try {
+    const engine = new GameEngine(tutorialLevel, 92);
+    engine.advanceGameMinutes(12);
+    assert.equal(saveRunSnapshot(tutorialLevel, engine.toSnapshot()), true);
+    const saved = loadRunSnapshot(tutorialLevel);
+    assert.ok(saved);
+    assert.equal(saved.snapshot.state.level.id, tutorialLevel.id);
+    const changedLevel = structuredClone(tutorialLevel);
+    changedLevel.startingFunds += 1;
+    assert.equal(loadRunSnapshot(changedLevel), null);
+    clearRunSnapshot(tutorialLevel);
+    assert.equal(loadRunSnapshot(tutorialLevel), null);
+  } finally {
+    globalThis.localStorage = previousStorage;
+  }
 });
 
 test("workers reserve one station slot and complete recharge and return-flow repairs", () => {

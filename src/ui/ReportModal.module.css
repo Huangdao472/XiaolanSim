@@ -15,7 +15,7 @@
   grid-template-columns: 310px minmax(0, 1fr);
   width: min(800px, 100%);
   max-height: calc(100dvh - 36px);
-  overflow: auto;
+  overflow: hidden;
   border: 1px solid var(--panel-border);
   border-radius: 22px;
   background: var(--panel-strong);
@@ -78,7 +78,6 @@
 
 .starEarned {
   color: #ffe16c;
-  filter: drop-shadow(0 5px 10px rgba(255, 212, 74, 0.3));
 }
 
 .starEmpty {
@@ -88,6 +87,25 @@
 .score {
   font: 900 76px/0.85 var(--font-display);
   letter-spacing: -0.08em;
+}
+
+.gradeBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 99px;
+  background: rgba(4, 29, 69, 0.28);
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.gradeBadge b {
+  color: #ffe16c;
+  font: 900 20px/1 var(--font-display);
 }
 
 .resultPanel h2 {
@@ -148,6 +166,60 @@
 
 .scoreBreakdown strong {
   font-size: 20px;
+}
+
+.issueList {
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--panel-soft);
+}
+
+.issueList header,
+.issueList p {
+  display: grid;
+  grid-template-columns: minmax(64px, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.issueList header {
+  grid-template-columns: 1fr auto;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.issueList header strong {
+  font-size: 15px;
+}
+
+.issueList header small,
+.issueList p small {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+.issueList p {
+  margin: 0;
+}
+
+.issueList p > span {
+  color: var(--teal-deep);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.issueList p > strong {
+  font-size: 14px;
+}
+
+.issueList .noIssues {
+  display: block;
+  margin: 2px 0;
+  color: var(--ink-muted);
+  font-size: 14px;
 }
 
 .summaryRow {
@@ -246,6 +318,7 @@
 
   .modal {
     grid-template-columns: 1fr;
+    max-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   }
 
   .scoreBreakdown {
@@ -258,5 +331,19 @@
 
   .actions button {
     flex: 1;
+  }
+
+  .issueList p {
+    grid-template-columns: 1fr auto;
+  }
+
+  .issueList p > strong {
+    grid-column: 1;
+  }
+
+  .issueList p > small {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    text-align: right;
   }
 }
