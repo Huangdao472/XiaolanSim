@@ -1,4 +1,4 @@
-import { formatCurrency, formatGameTime } from "../lib/format";
+import { formatCurrency } from "../lib/format";
 import type { GameState } from "../types/game";
 import { Icon } from "./Icons";
 import styles from "./ReportModal.module.css";
@@ -40,11 +40,8 @@ export function ReportModal({
               <span key={index} className={index < state.stars ? styles.starEarned : styles.starEmpty}>★</span>
             ))}
           </div>
-          <strong className={styles.score}>{state.score}</strong>
-          <small>本关得分</small>
-          <span className={styles.gradeBadge}>
-            <b>{state.grade ?? "C"}</b>
-            评级
+          <span className={styles.scoreBadge}>
+            <b>{state.score.toLocaleString("zh-CN")}</b>
           </span>
           <h2>{passed ? "任务完成" : "本次运营中止"}</h2>
           <p>
@@ -58,34 +55,25 @@ export function ReportModal({
                 ? "投诉持续超过限制。请优先清理缺车积压和还车阻塞站点。"
                 : "资金跌破安全线。请减少无效出勤并提高每次调运效率。"}
           </p>
-          <div className={styles.meta}>
-            <span>{formatGameTime(state.gameMinute)}</span>
-            <i />
-            <span>投诉 {Math.round(state.complaint)}% · 合规 {Math.round(state.compliance)}</span>
-          </div>
         </section>
 
         <section className={styles.reportContent}>
           <div className={styles.scoreBreakdown}>
-            <div>
-              <span>剩余资金</span>
+            <div title="剩余资金">
+              <Icon name="coin" size={18} />
               <strong>{formatCurrency(state.funds)}</strong>
-              <small>权重 40%</small>
             </div>
-            <div>
-              <span>投诉压力</span>
+            <div title="投诉压力">
+              <Icon name="alert" size={18} />
               <strong>{Math.round(state.complaint)}%</strong>
-              <small>权重 35%</small>
             </div>
-            <div>
-              <span>校方合规</span>
+            <div title="校方合规">
+              <Icon name="shield" size={18} />
               <strong>{Math.round(state.compliance)}</strong>
-              <small>权重 25%</small>
             </div>
-            <div>
-              <span>完成骑行</span>
+            <div title="完成骑行">
+              <Icon name="bike" size={18} />
               <strong>{state.ridesCompleted}</strong>
-              <small>调运 {state.tutorial.bikesRelocated} 辆</small>
             </div>
           </div>
 
@@ -98,8 +86,10 @@ export function ReportModal({
               const station = state.level.stations.find((item) => item.id === issue.stationId);
               return (
                 <p key={`${issue.stationId}-${issue.kind}`}>
-                  <span>{station?.shortName ?? issue.stationId}</span>
-                  <strong>{issue.kind === "wait_cancel" ? "缺车积压" : "还车阻塞"}</strong>
+                  <span className={styles.issueText}>
+                    <b>{station?.shortName ?? issue.stationId}</b>
+                    <i>{issue.kind === "wait_cancel" ? "缺车积压" : "还车阻塞"}</i>
+                  </span>
                   <small>
                     {issue.kind === "wait_cancel"
                       ? `取消等待 ${issue.affectedStudents} 人`
@@ -110,22 +100,6 @@ export function ReportModal({
             }) : (
               <p className={styles.noIssues}>未记录到集中投诉问题</p>
             )}
-          </div>
-
-          <div className={styles.summaryRow}>
-            <span className={passed ? styles.doneIcon : styles.failedIcon}>
-              <Icon name={passed ? "check" : "alert"} size={21} />
-            </span>
-            <div>
-              <strong>{passed ? (hasNext ? "下一关已解锁" : "六关全部完成") : "调整策略后重试"}</strong>
-              <p>
-                {passed
-                  ? hasNext
-                    ? "进入下一关前可以查看新的运营目标。"
-                    : "最终运营报告已生成，可以重试刷新星级。"
-                  : "本关的最佳成绩不会受到影响。"}
-              </p>
-            </div>
           </div>
 
           <div className={styles.actions}>

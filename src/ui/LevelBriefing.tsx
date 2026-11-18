@@ -72,12 +72,14 @@ export function LevelBriefing({
             </div>
           </div>
 
-          <section className={styles.tips}>
-            <h2>运营要点</h2>
-            {level.tutorial.steps.map((tip, tipIndex) => (
-              <p key={tip}><span>{tipIndex + 1}</span>{tip}</p>
-            ))}
-          </section>
+          <details className={styles.tips}>
+            <summary>运营要点</summary>
+            <div className={styles.tipList}>
+              {level.tutorial.steps.map((tip, tipIndex) => (
+                <p key={tip}><span>{tipIndex + 1}</span>{tip}</p>
+              ))}
+            </div>
+          </details>
 
           <div className={styles.starRule}>
             <div>

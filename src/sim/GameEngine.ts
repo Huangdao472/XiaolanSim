@@ -39,11 +39,12 @@ const TRUCK_UNLOADING_BASE_MINUTES = 0.18;
 const TRUCK_UNLOADING_LOAD_MINUTES = 0.32;
 const MAINTENANCE_SERVICE_LIMIT = 8;
 const MAINTENANCE_WORK_MINUTES = 0.65;
+const SCORE_SCALE = 1000;
 
 function gradeForScore(score: number): "S" | "A" | "B" | "C" {
-  if (score >= 90) return "S";
-  if (score >= 75) return "A";
-  if (score >= 60) return "B";
+  if (score >= 90 * SCORE_SCALE) return "S";
+  if (score >= 75 * SCORE_SCALE) return "A";
+  if (score >= 60 * SCORE_SCALE) return "B";
   return "C";
 }
 
@@ -1185,16 +1186,16 @@ export class GameEngine {
     );
     const complianceRatio = Math.max(0, Math.min(1, this.state.compliance / 100));
     this.state.score = Math.round(
-      fundRatio * 40 + complaintRatio * 35 + complianceRatio * 25,
+      (fundRatio * 40 + complaintRatio * 35 + complianceRatio * 25) * SCORE_SCALE,
     );
     this.state.grade = reason === "closing" ? gradeForScore(this.state.score) : "C";
     if (reason === "closing") {
       this.state.stars =
-        this.state.score >= 90 ? 5 :
-          this.state.score >= 75 ? 4 :
-            this.state.score >= 60 ? 3 :
-              this.state.score >= 45 ? 2 :
-                this.state.score >= 30 ? 1 : 0;
+        this.state.score >= 90 * SCORE_SCALE ? 5 :
+          this.state.score >= 75 * SCORE_SCALE ? 4 :
+            this.state.score >= 60 * SCORE_SCALE ? 3 :
+              this.state.score >= 45 * SCORE_SCALE ? 2 :
+                this.state.score >= 30 * SCORE_SCALE ? 1 : 0;
     }
     const title =
       reason === "closing"

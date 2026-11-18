@@ -625,7 +625,7 @@ test("campaign completion ends at the configured time and awards up to five star
   const state = engine.getState();
   assert.equal(state.gameMinute, 510);
   assert.equal(state.endReason, "closing");
-  assert.equal(state.score, 100);
+  assert.equal(state.score, 100000);
   assert.equal(state.stars, 5);
   assert.equal(state.grade, "S");
 });
@@ -637,7 +637,7 @@ test("compliance contributes to the score and letter grade", () => {
   engine.getState().compliance = 50;
   engine.advanceGameMinutes(level.endMinute - level.startMinute);
   const state = engine.getState();
-  assert.equal(state.score, 88);
+  assert.equal(state.score, 87590);
   assert.equal(state.grade, "A");
 });
 

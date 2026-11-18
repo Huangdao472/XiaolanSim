@@ -30,5 +30,7 @@ export function campaignLevelAt(index: number) {
 }
 
 export function starScoreThresholds(stars: number) {
-  return [0, 30, 45, 60, 75, 90][Math.max(0, Math.min(5, stars))] ?? 0;
+  return [0, 30000, 45000, 60000, 75000, 90000][
+    Math.max(0, Math.min(5, stars))
+  ] ?? 0;
 }

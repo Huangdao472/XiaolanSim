@@ -275,8 +275,38 @@
 }
 
 .tips {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel-soft);
+}
+
+.tips > summary {
+  padding: 10px 12px;
+  color: var(--ink-soft);
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+  list-style: none;
+}
+
+.tips > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tips > summary::after {
+  content: "+";
+  float: right;
+  color: var(--teal-deep);
+}
+
+.tips[open] > summary::after {
+  content: "−";
+}
+
+.tipList {
   display: grid;
   gap: 8px;
+  padding: 0 12px 12px;
 }
 
 .tips h2 {
@@ -471,5 +501,137 @@
 
   .saveNotice button {
     grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 780px) {
+  .backdrop {
+    padding:
+      max(54px, calc(env(safe-area-inset-top) + 46px))
+      max(8px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left));
+  }
+
+  .card {
+    max-height: calc(100dvh - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y: auto;
+  }
+
+  .visual {
+    min-height: 116px;
+    padding: 13px;
+  }
+
+  .routeGraphic {
+    display: none;
+  }
+
+  .levelBadge {
+    padding: 6px 9px;
+    font-size: 13px;
+  }
+
+  .metaRow {
+    gap: 5px;
+  }
+
+  .metaRow span {
+    padding: 5px 7px;
+    font-size: 13px;
+  }
+
+  .metaRow span:nth-child(n + 4) {
+    display: none;
+  }
+
+  .content {
+    gap: 10px;
+    padding: 14px;
+  }
+
+  .content header {
+    gap: 3px;
+  }
+
+  .content header small {
+    font-size: 13px;
+  }
+
+  .content h1 {
+    font-size: 30px;
+  }
+
+  .content header p {
+    display: none;
+  }
+
+  .goalCard {
+    gap: 9px;
+    padding: 10px;
+  }
+
+  .goalCard > span {
+    width: 34px;
+    height: 34px;
+  }
+
+  .goalCard small,
+  .goalCard strong {
+    font-size: 14px;
+  }
+
+  .facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .facts > div {
+    gap: 2px;
+    padding: 8px;
+  }
+
+  .facts small,
+  .facts strong {
+    font-size: 12px;
+  }
+
+  .tips > summary {
+    padding: 9px 10px;
+    font-size: 14px;
+  }
+
+  .tipList {
+    padding: 0 10px 10px;
+  }
+
+  .tips p,
+  .starRule p {
+    font-size: 13px;
+  }
+
+  .starRule {
+    gap: 7px;
+    padding-top: 7px;
+  }
+
+  .starRule strong {
+    font-size: 14px;
+  }
+
+  .stars i {
+    font-size: 18px;
+  }
+
+  .saveNotice {
+    padding: 8px;
+  }
+
+  .start {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    min-height: 48px;
+    font-size: 18px;
   }
 }

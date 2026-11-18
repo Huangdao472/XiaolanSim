@@ -152,7 +152,10 @@ export function GameScreen({
       ? mapRendererRef.current.getStationScreenPosition(selectedStationId, state)
       : null;
   const mapViewport = mapRendererRef.current?.getViewportSize();
-  const stationCardWidth = Math.min(300, Math.max(240, (mapViewport?.width ?? 320) - 22));
+  const mapWidth = mapViewport?.width ?? 320;
+  const stationCardWidth = mapWidth < 520
+    ? Math.min(248, Math.max(216, mapWidth - 16))
+    : Math.min(300, Math.max(240, mapWidth - 22));
   const stationCardLeft = stationPoint
     ? Math.min(
         Math.max(stationPoint.x, stationCardWidth / 2 + 8),
@@ -294,7 +297,9 @@ export function GameScreen({
     const button = truckButtonRef.current;
     if (!button) return;
     const rect = button.getBoundingClientRect();
-    const panelWidth = Math.min(370, window.innerWidth - 16);
+    const panelWidth = window.innerWidth <= 760
+      ? Math.min(300, window.innerWidth - 64)
+      : Math.min(370, window.innerWidth - 16);
     setTruckPanelAnchor({
       left: Math.max(8, Math.min(rect.right - panelWidth, window.innerWidth - panelWidth - 8)),
       bottom: Math.max(8, window.innerHeight - rect.top + 8),
@@ -305,7 +310,9 @@ export function GameScreen({
     const button = workerButtonRef.current;
     if (!button) return;
     const rect = button.getBoundingClientRect();
-    const panelWidth = Math.min(400, window.innerWidth - 16);
+    const panelWidth = window.innerWidth <= 760
+      ? Math.min(310, window.innerWidth - 64)
+      : Math.min(400, window.innerWidth - 16);
     setWorkerPanelAnchor({
       left: Math.max(8, Math.min(rect.right - panelWidth, window.innerWidth - panelWidth - 8)),
       bottom: Math.max(8, window.innerHeight - rect.top + 8),
@@ -1202,7 +1209,6 @@ export function GameScreen({
               />
               <div className={styles.quantityScale}>
                 <span>0 · 空车</span>
-                <span>数量越多，装卸与行驶越慢</span>
                 <span>{MAX_TRANSFER_QUANTITY} · 满载</span>
               </div>
             </div>
@@ -1270,7 +1276,7 @@ export function GameScreen({
             <div>
               <strong>{selectedWorker?.name ?? "维修组"}</strong>
               <small>
-                {workerTask ? "站点维护任务中" : workerStation?.shortName ?? "待命"} · 驻站占 1 个车位
+                {workerTask ? "维护任务中" : workerStation?.shortName ?? "待命"}
               </small>
             </div>
           </header>
@@ -1322,9 +1328,6 @@ export function GameScreen({
                   选择维修站点
                 </button>
               </div>
-              <p className={styles.workerSlotNote}>
-                工人驻站时占用 1 个站点车位。补电不受影响；还车处理必须有空闲车位，满站时需先由拖车移走车辆。
-              </p>
             </>
           )}
         </section>

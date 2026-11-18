@@ -55,26 +55,26 @@
 .eyebrow,
 .resultPanel > small {
   color: #c3e8f1;
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 750;
 }
 
 .stars {
   display: flex;
   gap: 4px;
-  margin: 22px 0 14px;
+  margin: 16px 0 10px;
 }
 
 .stars span {
-  font-size: 35px;
+  font-size: 46px;
   line-height: 1;
-  animation: starIn 460ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  animation: starFall 620ms cubic-bezier(0.22, 1.25, 0.35, 1) both;
 }
 
-.stars span:nth-child(2) { animation-delay: 70ms; }
-.stars span:nth-child(3) { animation-delay: 140ms; }
-.stars span:nth-child(4) { animation-delay: 210ms; }
-.stars span:nth-child(5) { animation-delay: 280ms; }
+.stars span:nth-child(2) { animation-delay: 90ms; }
+.stars span:nth-child(3) { animation-delay: 180ms; }
+.stars span:nth-child(4) { animation-delay: 270ms; }
+.stars span:nth-child(5) { animation-delay: 360ms; }
 
 .starEarned {
   color: #ffe16c;
@@ -84,39 +84,53 @@
   color: rgba(255,255,255,.24);
 }
 
-.score {
-  font: 900 76px/0.85 var(--font-display);
-  letter-spacing: -0.08em;
+.scoreBadge {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  padding: 2px 7px;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.scoreBadge b {
+  font: 800 22px/1 var(--font-display);
+}
+
+.ratingRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
 
 .gradeBadge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 12px;
-  padding: 6px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 99px;
-  background: rgba(4, 29, 69, 0.28);
-  color: rgba(255, 255, 255, 0.72);
-  font-size: 13px;
-  font-weight: 750;
+  gap: 7px;
+  min-height: 42px;
+  padding: 7px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 4px;
+  background: rgba(4, 29, 69, 0.4);
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 14px;
+  font-weight: 800;
 }
 
 .gradeBadge b {
   color: #ffe16c;
-  font: 900 20px/1 var(--font-display);
+  font: 900 25px/1 var(--font-display);
 }
 
 .resultPanel h2 {
-  margin: 18px 0 8px;
-  font-size: 25px;
+  margin: 12px 0 6px;
+  font-size: 28px;
 }
 
 .resultPanel p {
   margin: 0;
   color: rgba(255,255,255,.76);
-  font-size: 16px;
+  font-size: 17px;
   line-height: 1.55;
 }
 
@@ -145,27 +159,44 @@
 
 .scoreBreakdown {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 9px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  overflow: hidden;
+  padding: 4px;
+  border-top: 2px solid #69bdff;
+  border-radius: 2px;
+  background: var(--game-dock);
+  color: var(--game-dock-text);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 8px 20px rgba(4, 36, 80, 0.16);
 }
 
 .scoreBreakdown > div {
-  display: grid;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   gap: 5px;
-  padding: 13px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel-soft);
+  min-width: 0;
+  min-height: 48px;
+  padding: 7px 8px;
+  border: 1px solid rgba(163, 204, 247, 0.14);
+  background: rgba(255, 255, 255, 0.035);
 }
 
-.scoreBreakdown span,
-.scoreBreakdown small {
-  color: var(--ink-muted);
-  font-size: 16px;
+.scoreBreakdown svg {
+  flex: 0 0 auto;
+  color: var(--game-dock-muted);
+  width: 20px;
+  height: 20px;
 }
 
 .scoreBreakdown strong {
-  font-size: 20px;
+  overflow: hidden;
+  color: var(--game-dock-text);
+  font: 850 26px/1 var(--font-display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .issueList {
@@ -180,7 +211,7 @@
 .issueList header,
 .issueList p {
   display: grid;
-  grid-template-columns: minmax(64px, auto) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
 }
@@ -192,27 +223,36 @@
 }
 
 .issueList header strong {
-  font-size: 15px;
+  font-size: 16px;
 }
 
 .issueList header small,
 .issueList p small {
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .issueList p {
   margin: 0;
 }
 
-.issueList p > span {
+.issueText {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+}
+
+.issueText b {
   color: var(--teal-deep);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 800;
 }
 
-.issueList p > strong {
-  font-size: 14px;
+.issueText i {
+  color: var(--ink-soft);
+  font-size: 15px;
+  font-style: normal;
 }
 
 .issueList .noIssues {
@@ -278,7 +318,7 @@
   min-height: 46px;
   padding: 0 16px;
   border-radius: 11px;
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 750;
   cursor: pointer;
 }
@@ -301,9 +341,10 @@
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-@keyframes starIn {
-  from { opacity: 0; transform: scale(0.45) rotate(-18deg); }
-  to { opacity: 1; transform: scale(1) rotate(0); }
+@keyframes starFall {
+  0% { opacity: 0; transform: translateY(-46px) scale(0.62) rotate(-16deg); }
+  72% { opacity: 1; transform: translateY(5px) scale(1.1) rotate(3deg); }
+  100% { opacity: 1; transform: translateY(0) scale(1) rotate(0); }
 }
 
 @keyframes fadeIn {
@@ -322,7 +363,7 @@
   }
 
   .scoreBreakdown {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .actions {
@@ -337,13 +378,160 @@
     grid-template-columns: 1fr auto;
   }
 
-  .issueList p > strong {
-    grid-column: 1;
-  }
-
   .issueList p > small {
     grid-column: 2;
-    grid-row: 1 / span 2;
     text-align: right;
+  }
+}
+
+@media (max-width: 680px) {
+  .backdrop {
+    padding:
+      max(6px, env(safe-area-inset-top))
+      max(6px, env(safe-area-inset-right))
+      max(6px, env(safe-area-inset-bottom))
+      max(6px, env(safe-area-inset-left));
+  }
+
+  .modal {
+    width: 100%;
+    max-height: calc(100dvh - 12px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y: auto;
+    border-radius: 4px;
+  }
+
+  .resultPanel {
+    padding: 14px 12px;
+  }
+
+  .resultPanel::after {
+    width: 220px;
+    height: 220px;
+  }
+
+  .eyebrow,
+  .resultPanel > small {
+    font-size: 15px;
+  }
+
+  .stars {
+    margin: 8px 0 6px;
+  }
+
+  .stars span {
+    font-size: 38px;
+  }
+
+  .scoreBadge {
+    padding: 1px 5px;
+  }
+
+  .scoreBadge b {
+    font-size: 18px;
+  }
+
+  .gradeBadge {
+    min-height: 34px;
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+
+  .gradeBadge b {
+    font-size: 20px;
+  }
+
+  .resultPanel h2 {
+    margin: 8px 0 4px;
+    font-size: 24px;
+  }
+
+  .resultPanel p {
+    font-size: 15px;
+    line-height: 1.4;
+  }
+
+  .meta {
+    margin-top: 7px;
+    font-size: 12px;
+  }
+
+  .reportContent {
+    align-content: start;
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .scoreBreakdown {
+    gap: 3px;
+    padding: 3px;
+  }
+
+  .scoreBreakdown > div {
+    gap: 4px;
+    min-height: 42px;
+    padding: 5px;
+  }
+
+  .scoreBreakdown svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .scoreBreakdown strong {
+    font-size: 23px;
+  }
+
+  .issueList {
+    gap: 4px;
+    padding: 8px;
+    border-radius: 2px;
+  }
+
+  .issueList header {
+    padding-bottom: 4px;
+  }
+
+  .issueList header strong,
+  .issueText b,
+  .issueText i {
+    font-size: 16px;
+  }
+
+  .issueList header small,
+  .issueList p small {
+    font-size: 14px;
+  }
+
+  .summaryRow {
+    gap: 8px;
+    padding: 8px;
+    border-radius: 2px;
+  }
+
+  .doneIcon,
+  .failedIcon {
+    width: 32px;
+    height: 32px;
+    border-radius: 2px;
+  }
+
+  .summaryRow strong {
+    font-size: 15px;
+  }
+
+  .summaryRow p {
+    font-size: 13px;
+    line-height: 1.35;
+  }
+
+  .actions {
+    gap: 5px;
+  }
+
+  .actions button {
+    min-height: 38px;
+    padding: 0 9px;
+    border-radius: 2px;
+    font-size: 15px;
   }
 }

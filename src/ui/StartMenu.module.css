@@ -854,3 +854,119 @@
     min-height: 0;
   }
 }
+
+@media (max-width: 720px) {
+  .screen {
+    display: flex;
+    flex-direction: column;
+    padding:
+      max(10px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left));
+  }
+
+  .main {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: stretch;
+    flex-direction: column;
+    gap: 9px;
+    height: auto;
+    min-height: 0;
+    padding: 0 0 8px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .menuColumn {
+    flex: 0 0 auto;
+    gap: 8px;
+    overflow: visible;
+  }
+
+  .titleBlock {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr);
+    align-items: center;
+    gap: 9px;
+  }
+
+  .titleLogo {
+    grid-row: 1 / span 2;
+    width: 38px;
+    height: 38px;
+    margin: 0;
+  }
+
+  .titleBlock h1 {
+    margin: 0;
+    font-size: 34px;
+  }
+
+  .modeList {
+    gap: 5px;
+  }
+
+  .modeButton {
+    min-height: 48px;
+    grid-template-columns: 34px minmax(0, 1fr) 18px;
+    padding: 5px 10px 5px 7px;
+  }
+
+  .modeIcon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .modeText strong {
+    font-size: 20px;
+  }
+
+  .stage {
+    flex: 0 0 auto;
+    height: min(37dvh, 280px);
+    min-height: 240px;
+  }
+
+  .stageTop {
+    padding: 10px 12px 0;
+  }
+
+  .stageBottom {
+    min-height: 56px;
+    margin: 0 7px 7px;
+    padding: 7px;
+  }
+
+  .levelChoice {
+    min-height: 44px;
+    font-size: 20px;
+  }
+
+  .levelChoice small {
+    font-size: 12px;
+  }
+
+  .playButton {
+    min-height: 46px;
+    font-size: 22px;
+  }
+
+  .siteFooter {
+    position: relative;
+    left: auto;
+    bottom: auto;
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: none;
+    padding: 2px 1px 0;
+    gap: 3px 8px;
+    font-size: 12px;
+  }
+
+  .siteFooter a,
+  .siteFooter button {
+    font-size: 12px;
+  }
+}

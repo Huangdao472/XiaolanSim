@@ -118,20 +118,22 @@ class AudioManager {
     const transition = this.musicTransition;
     const previous = this.activeTrack();
     this.scene = scene;
+    const next = this.activeTrack();
+    next.currentTime = 0;
+    next.volume = 0;
     if (!this.musicEnabled || !this.unlocked) return;
 
     for (const track of Object.values(this.tracks)) {
-      if (track !== this.activeTrack()) this.fadeTrack(track, 0);
+      if (track !== next) this.fadeTrack(track, 0);
     }
-    this.activeTrack().volume = 0;
-    void this.activeTrack().play().then(() => {
+    void next.play().then(() => {
       if (transition === this.musicTransition) {
-        this.fadeTrack(this.activeTrack(), BGM_VOLUME[scene]);
+        this.fadeTrack(next, BGM_VOLUME[scene]);
       }
     }).catch(() => {
       // The next pointer or keyboard gesture will retry playback.
     });
-    if (previous !== this.activeTrack()) this.fadeTrack(previous, 0);
+    if (previous !== next) this.fadeTrack(previous, 0);
   }
 
   playSfx(name: SfxName) {

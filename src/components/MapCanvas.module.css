@@ -150,7 +150,8 @@
 
   .mapControls {
     bottom: 70px;
-    right: 8px;
+    right: auto;
+    left: 8px;
   }
 
   .legend {
