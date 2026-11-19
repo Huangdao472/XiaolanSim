@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "coordinateSystem": {
-    "width": 1200,
-    "height": 720,
+    "width": 4000,
+    "height": 2400,
     "precision": 2
   },
   "id": "campaign-02",
@@ -34,8 +34,8 @@
       "kind": "dormitory",
       "glyph": "dormitory",
       "position": {
-        "x": 180,
-        "y": 230.4
+        "x": 1580,
+        "y": 1070.4
       },
       "capacity": 90,
       "initialAvailable": 56,
@@ -43,7 +43,8 @@
       "initialUnavailable": 0,
       "initialWaiting": 2,
       "initialTrucks": 0,
-      "initialWorkers": 0
+      "initialWorkers": 0,
+      "population": 90
     },
     {
       "id": "teaching",
@@ -52,8 +53,8 @@
       "kind": "teaching",
       "glyph": "teaching",
       "position": {
-        "x": 516,
-        "y": 158.4
+        "x": 1916,
+        "y": 998.4
       },
       "capacity": 56,
       "initialAvailable": 18,
@@ -61,7 +62,8 @@
       "initialUnavailable": 0,
       "initialWaiting": 1,
       "initialTrucks": 1,
-      "initialWorkers": 1
+      "initialWorkers": 1,
+      "population": 56
     },
     {
       "id": "library",
@@ -70,8 +72,8 @@
       "kind": "study",
       "glyph": "study",
       "position": {
-        "x": 864,
-        "y": 223.2
+        "x": 2263.24,
+        "y": 1047.27
       },
       "capacity": 48,
       "initialAvailable": 25,
@@ -79,7 +81,8 @@
       "initialUnavailable": 1,
       "initialWaiting": 0,
       "initialTrucks": 0,
-      "initialWorkers": 0
+      "initialWorkers": 0,
+      "population": 48
     },
     {
       "id": "canteen",
@@ -88,8 +91,8 @@
       "kind": "life",
       "glyph": "food",
       "position": {
-        "x": 420,
-        "y": 511.2
+        "x": 1820,
+        "y": 1351.2
       },
       "capacity": 34,
       "initialAvailable": 18,
@@ -97,7 +100,8 @@
       "initialUnavailable": 0,
       "initialWaiting": 1,
       "initialTrucks": 0,
-      "initialWorkers": 0
+      "initialWorkers": 0,
+      "population": 34
     },
     {
       "id": "eastgate",
@@ -106,8 +110,8 @@
       "kind": "life",
       "glyph": "gate",
       "position": {
-        "x": 984,
-        "y": 489.6
+        "x": 2384,
+        "y": 1329.6
       },
       "capacity": 24,
       "initialAvailable": 10,
@@ -115,7 +119,8 @@
       "initialUnavailable": 0,
       "initialWaiting": 0,
       "initialTrucks": 0,
-      "initialWorkers": 0
+      "initialWorkers": 0,
+      "population": 24
     },
     {
       "id": "academy",
@@ -124,8 +129,8 @@
       "kind": "academy",
       "glyph": "academy",
       "position": {
-        "x": 708,
-        "y": 334.8
+        "x": 2182.44,
+        "y": 1166.84
       },
       "capacity": 54,
       "initialAvailable": 16,
@@ -133,7 +138,8 @@
       "initialUnavailable": 0,
       "initialWaiting": 1,
       "initialTrucks": 1,
-      "initialWorkers": 0
+      "initialWorkers": 0,
+      "population": 54
     }
   ],
   "edges": [
@@ -143,16 +149,16 @@
       "to": "teaching",
       "points": [
         {
-          "x": 180,
-          "y": 230.4
+          "x": 1580,
+          "y": 1070.4
         },
         {
-          "x": 324,
-          "y": 129.6
+          "x": 1724,
+          "y": 969.6
         },
         {
-          "x": 516,
-          "y": 158.4
+          "x": 1916,
+          "y": 998.4
         }
       ],
       "minutes": 2.6,
@@ -165,16 +171,16 @@
       "to": "library",
       "points": [
         {
-          "x": 516,
-          "y": 158.4
+          "x": 1916,
+          "y": 998.4
         },
         {
-          "x": 696,
-          "y": 100.8
+          "x": 2096,
+          "y": 940.8
         },
         {
-          "x": 864,
-          "y": 223.2
+          "x": 2263.24,
+          "y": 1047.27
         }
       ],
       "minutes": 2.1,
@@ -187,16 +193,16 @@
       "to": "eastgate",
       "points": [
         {
-          "x": 864,
-          "y": 223.2
+          "x": 2263.24,
+          "y": 1047.27
         },
         {
-          "x": 1032,
-          "y": 324
+          "x": 2432,
+          "y": 1164
         },
         {
-          "x": 984,
-          "y": 489.6
+          "x": 2384,
+          "y": 1329.6
         }
       ],
       "minutes": 2.4,
@@ -209,16 +215,16 @@
       "to": "canteen",
       "points": [
         {
-          "x": 984,
-          "y": 489.6
+          "x": 2384,
+          "y": 1329.6
         },
         {
-          "x": 732,
-          "y": 590.4
+          "x": 2132,
+          "y": 1430.4
         },
         {
-          "x": 420,
-          "y": 511.2
+          "x": 1820,
+          "y": 1351.2
         }
       ],
       "minutes": 2.8,
@@ -231,16 +237,16 @@
       "to": "tinghai",
       "points": [
         {
-          "x": 420,
-          "y": 511.2
+          "x": 1820,
+          "y": 1351.2
         },
         {
-          "x": 144,
-          "y": 446.4
+          "x": 1583.23,
+          "y": 1295.33
         },
         {
-          "x": 180,
-          "y": 230.4
+          "x": 1580,
+          "y": 1070.4
         }
       ],
       "minutes": 2.2,
@@ -253,16 +259,16 @@
       "to": "canteen",
       "points": [
         {
-          "x": 516,
-          "y": 158.4
+          "x": 1916,
+          "y": 998.4
         },
         {
-          "x": 612,
-          "y": 367.2
+          "x": 1912.63,
+          "y": 1200.53
         },
         {
-          "x": 420,
-          "y": 511.2
+          "x": 1820,
+          "y": 1351.2
         }
       ],
       "minutes": 3.4,
@@ -275,16 +281,16 @@
       "to": "academy",
       "points": [
         {
-          "x": 516,
-          "y": 158.4
+          "x": 1916,
+          "y": 998.4
         },
         {
-          "x": 624,
-          "y": 244.8
+          "x": 2052.26,
+          "y": 1091.26
         },
         {
-          "x": 708,
-          "y": 334.8
+          "x": 2182.44,
+          "y": 1166.84
         }
       ],
       "minutes": 1.8,
@@ -297,16 +303,16 @@
       "to": "library",
       "points": [
         {
-          "x": 708,
-          "y": 334.8
+          "x": 2182.44,
+          "y": 1166.84
         },
         {
-          "x": 792,
-          "y": 277.2
+          "x": 2267.01,
+          "y": 1105.67
         },
         {
-          "x": 864,
-          "y": 223.2
+          "x": 2263.24,
+          "y": 1047.27
         }
       ],
       "minutes": 1.6,
@@ -319,16 +325,16 @@
       "to": "canteen",
       "points": [
         {
-          "x": 708,
-          "y": 334.8
+          "x": 2182.44,
+          "y": 1166.84
         },
         {
-          "x": 564,
-          "y": 432
+          "x": 2021.9,
+          "y": 1321.19
         },
         {
-          "x": 420,
-          "y": 511.2
+          "x": 1820,
+          "y": 1351.2
         }
       ],
       "minutes": 2.1,
@@ -336,7 +342,126 @@
       "peakCongestion": 1.16
     }
   ],
-  "decorations": [{"id":"deco-pond","type":"water","x":967.2,"y":143.28,"width":290.4,"height":156.24,"rotation":-0.18,"rings":4},{"id":"deco-south-park","type":"park","x":81.6,"y":465.84,"width":260.4,"height":174.24},{"id":"deco-building-01","type":"building","x":182.4,"y":128.16,"width":96,"height":51.84,"rotation":-0.08}],
+  "decorations": [
+    {
+      "id": "deco-pond",
+      "type": "water",
+      "x": 2107.8601593049925,
+      "y": 1198.2551821505951,
+      "width": 262.87,
+      "height": 166.3,
+      "rotation": -0.18,
+      "rings": 4
+    },
+    {
+      "id": "deco-south-park",
+      "type": "park",
+      "x": 1583.7106562539198,
+      "y": 1324.3625723090354,
+      "width": 570.9,
+      "height": 101.33,
+      "rotation": 0.22689280275926285
+    },
+    {
+      "id": "deco-building-1",
+      "type": "building",
+      "x": 2482,
+      "y": 1036.3,
+      "width": 16.5,
+      "height": 512.73,
+      "rotation": 0.2792526803190927
+    },
+    {
+      "id": "deco-building-2",
+      "type": "building",
+      "x": 1450.7,
+      "y": 1100.07,
+      "width": 108,
+      "height": 47,
+      "rotation": 0
+    },
+    {
+      "id": "deco-building-3",
+      "type": "building",
+      "x": 1448.63,
+      "y": 1173,
+      "width": 108,
+      "height": 47,
+      "rotation": 0
+    },
+    {
+      "id": "deco-building-4",
+      "type": "building",
+      "x": 1447.9,
+      "y": 1244.5,
+      "width": 108,
+      "height": 47,
+      "rotation": 0
+    },
+    {
+      "id": "deco-building-5",
+      "type": "building",
+      "x": 1784.43,
+      "y": 839.3,
+      "width": 114.3,
+      "height": 106.93,
+      "rotation": 0.19198621771937624
+    },
+    {
+      "id": "deco-building-6",
+      "type": "building",
+      "x": 2293.4,
+      "y": 863.8,
+      "width": 163.37,
+      "height": 147.6,
+      "rotation": 0.6283185307179586
+    },
+    {
+      "id": "deco-building-7",
+      "type": "building",
+      "x": 1693.27,
+      "y": 1177.2,
+      "width": 154.73,
+      "height": 103.33,
+      "rotation": 0.2617993877991494
+    },
+    {
+      "id": "deco-building-8",
+      "type": "building",
+      "x": 1910.6,
+      "y": 857.5,
+      "width": 115,
+      "height": 114.63,
+      "rotation": -0.3665191429188092
+    },
+    {
+      "id": "deco-park-1",
+      "type": "park",
+      "x": 1691.17,
+      "y": 1021.9,
+      "width": 229.73,
+      "height": 134.77,
+      "rotation": 0.24434609527920614
+    },
+    {
+      "id": "deco-building-9",
+      "type": "building",
+      "x": 2073.3920658564234,
+      "y": 960.7502763023884,
+      "width": 167.47,
+      "height": 100.25,
+      "rotation": 0.5585053606381855
+    },
+    {
+      "id": "deco-building-10",
+      "type": "building",
+      "x": 1938.3022442559313,
+      "y": 1120.887165248913,
+      "width": 123.05,
+      "height": 93.31,
+      "rotation": 0
+    }
+  ],
   "demandWindows": [
     {
       "id": "warmup",
@@ -345,15 +470,20 @@
       "endMinute": 450,
       "baseRate": 1.1,
       "originWeights": {
-        "tinghai": 0.66,
-        "canteen": 0.2,
-        "library": 0.14
+        "tinghai": 0.165,
+        "teaching": 0.25,
+        "library": 0.035,
+        "canteen": 0.05,
+        "eastgate": 0.25,
+        "academy": 0.25
       },
       "destinationWeights": {
-        "teaching": 0.4,
-        "academy": 0.34,
-        "library": 0.16,
-        "canteen": 0.1
+        "tinghai": 0.3333,
+        "teaching": 0.1333,
+        "library": 0.0533,
+        "canteen": 0.0333,
+        "eastgate": 0.3333,
+        "academy": 0.1133
       }
     },
     {
@@ -363,16 +493,20 @@
       "endMinute": 540,
       "baseRate": 5.2,
       "originWeights": {
-        "tinghai": 0.62,
-        "canteen": 0.15,
-        "library": 0.15,
-        "eastgate": 0.08
+        "tinghai": 0.2067,
+        "teaching": 0.3333,
+        "library": 0.05,
+        "canteen": 0.05,
+        "eastgate": 0.0267,
+        "academy": 0.3333
       },
       "destinationWeights": {
-        "teaching": 0.42,
-        "academy": 0.36,
-        "library": 0.14,
-        "canteen": 0.08
+        "tinghai": 0.3333,
+        "teaching": 0.14,
+        "library": 0.0467,
+        "canteen": 0.0267,
+        "eastgate": 0.3333,
+        "academy": 0.12
       }
     },
     {
@@ -382,16 +516,20 @@
       "endMinute": 570,
       "baseRate": 1.6,
       "originWeights": {
-        "tinghai": 0.45,
-        "library": 0.25,
-        "canteen": 0.2,
-        "eastgate": 0.1
+        "tinghai": 0.15,
+        "teaching": 0.3333,
+        "library": 0.0833,
+        "canteen": 0.0667,
+        "eastgate": 0.0333,
+        "academy": 0.3333
       },
       "destinationWeights": {
-        "academy": 0.4,
-        "teaching": 0.34,
-        "library": 0.16,
-        "canteen": 0.1
+        "tinghai": 0.3333,
+        "teaching": 0.1133,
+        "library": 0.0533,
+        "canteen": 0.0333,
+        "eastgate": 0.3333,
+        "academy": 0.1333
       }
     }
   ],
@@ -403,5 +541,6 @@
     "workerCount": 1,
     "truckWage": 280,
     "truckName": "校园调度平板车"
-  }
+  },
+  "complaintFailureMinutes": 20
 }

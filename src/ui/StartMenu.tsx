@@ -1,38 +1,37 @@
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties } from "react";
 import type { CampaignLevel } from "../content/campaign";
+import mainMapJson from "../content/maps/main.json";
+import { parseLevelConfig } from "../content/loadLevel";
 import type { CampaignProgress } from "../content/campaignProgress";
 import { appVersion } from "../content/siteContent";
 import type { MapTheme } from "../render/MapRenderer";
-import { MapRenderer } from "../render/MapRenderer";
-import { GameEngine } from "../sim/GameEngine";
-import { findShortestPath } from "../sim/pathfinding";
-import type { LevelConfig } from "../types/game";
 import { Icon } from "./Icons";
 import { SettingsModal } from "./SettingsModal";
+import { WorkshopMapPreview } from "./WorkshopScreen";
 import styles from "./StartMenu.module.css";
 
 interface StartMenuProps {
   levels: CampaignLevel[];
   progress: CampaignProgress;
   selectedIndex: number;
+  introEnabled?: boolean;
+  initialLevelMenuOpen?: boolean;
   theme: MapTheme;
   musicEnabled: boolean;
   soundEnabled: boolean;
   debugEnabled: boolean;
-  onSelectLevel: (index: number) => void;
   onEnterLevel: (index: number) => void;
   onThemeChange: (theme: MapTheme) => void;
   onMusicChange: (enabled: boolean) => void;
   onSoundChange: (enabled: boolean) => void;
   onDebugChange: (enabled: boolean) => void;
-  onOpenEditor: () => void;
+  onOpenWorkshop: () => void;
   onOpenPrivacy: () => void;
   onOpenCredits: () => void;
   onOpenChangelog: () => void;
 }
 
-type MenuMode = "levels" | "infinite" | "creative";
+type MenuMode = "levels" | "infinite";
 
 const modes = [
   { id: "levels" as const, icon: "flag" as const, label: "关卡模式" },
@@ -40,101 +39,78 @@ const modes = [
   { id: "creative" as const, icon: "build" as const, label: "创意工坊" },
 ];
 
-function MenuMapPreview({ level, theme }: { level: LevelConfig; theme: MapTheme }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
+const mainMenuMap = parseLevelConfig(mainMapJson);
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container) return;
-    const engine = new GameEngine(level, 7);
-    engine.setPaused(true);
-    const renderer = new MapRenderer(canvas);
-    const from = level.stations[0];
-    const to = level.stations[Math.min(3, level.stations.length - 1)];
-    const route =
-      from && to ? findShortestPath(level, from.id, to.id, level.startMinute) : null;
-    const render = () => {
-      renderer.draw(
-        engine.getState(),
-        {
-          selectedStationId: null,
-          selectedUnitId: engine.getState().units[0]?.id ?? null,
-          hoveredStationId: null,
-          previewPath: route?.points ?? null,
-          dispatchSourceId: null,
-          showGrid: false,
-          showRoutes: false,
-          timeSeconds: performance.now() / 1000,
-        },
-        engine.getState().gameMinute,
-        theme,
-      );
-    };
-    const resize = () => {
-      const rect = container.getBoundingClientRect();
-      renderer.resize(rect.width, rect.height, Math.min(window.devicePixelRatio || 1, 2));
-      render();
-    };
-    resize();
-    const observer = new ResizeObserver(resize);
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, [level, theme]);
-
-  return (
-    <div className={styles.menuMapCanvasWrap} ref={containerRef}>
-      <canvas ref={canvasRef} className={styles.menuMapCanvas} aria-hidden="true" />
-    </div>
-  );
+function MenuMapPreview() {
+  return <WorkshopMapPreview level={mainMenuMap} className={styles.menuMapPreview} fitContent />;
 }
 
 export function StartMenu({
   levels,
   progress,
   selectedIndex,
+  introEnabled = true,
+  initialLevelMenuOpen = false,
   theme,
   musicEnabled,
   soundEnabled,
   debugEnabled,
-  onSelectLevel,
   onEnterLevel,
   onThemeChange,
   onMusicChange,
   onSoundChange,
   onDebugChange,
-  onOpenEditor,
+  onOpenWorkshop,
   onOpenPrivacy,
   onOpenCredits,
   onOpenChangelog,
 }: StartMenuProps) {
   const [selectedMode, setSelectedMode] = useState<MenuMode>("levels");
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [levelMenuOpen, setLevelMenuOpen] = useState(false);
-  const [menuSelection, setMenuSelection] = useState(selectedIndex);
+  const [levelMenuOpen, setLevelMenuOpen] = useState(initialLevelMenuOpen);
+  const levelSheetRef = useRef<HTMLElement>(null);
 
-  useEffect(() => setMenuSelection(selectedIndex), [selectedIndex]);
+  useEffect(() => {
+    if (!levelMenuOpen) return;
+    const previousFocus = document.activeElement;
+    const sheet = levelSheetRef.current;
+    sheet?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setLevelMenuOpen(false);
+      }
+      if (event.key !== "Tab" || !sheet) return;
+      const buttons = sheet.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+    };
+  }, [levelMenuOpen]);
 
   const selected = levels.find((item) => item.index === selectedIndex) ?? levels[0];
   if (!selected) return null;
 
   const unlocked = (index: number) => debugEnabled || index <= progress.unlocked;
   const openLevelMenu = () => setLevelMenuOpen(true);
-  const selectMenuLevel = (index: number) => {
-    setMenuSelection(index);
-  };
-  const menuLevel = levels.find((item) => item.index === menuSelection) ?? selected;
 
-  const modeTitle =
-    selectedMode === "creative"
-      ? { eyebrow: "创意工坊", title: "地图工坊" }
-      : selectedMode === "infinite"
-        ? { eyebrow: "持续运营", title: "无限模式" }
-        : { eyebrow: "关卡模式", title: "校园运营" };
+  const modeTitle = selectedMode === "infinite"
+    ? { eyebrow: "持续运营", title: "无限模式" }
+    : { eyebrow: "关卡模式", title: "校园运营" };
 
   return (
-    <div className={styles.screen}>
+    <div className={`${styles.screen} ${introEnabled ? styles.intro : ""}`}>
       <main className={styles.main}>
         <section className={styles.menuColumn}>
           <div className={styles.titleBlock}>
@@ -152,7 +128,7 @@ export function StartMenu({
                   key={mode.id}
                   data-sfx="select"
                   className={`${styles.modeButton} ${active ? styles.modeActive : ""}`}
-                  onClick={() => setSelectedMode(mode.id)}
+                  onClick={() => mode.id === "creative" ? onOpenWorkshop() : setSelectedMode(mode.id)}
                 >
                   <span className={styles.modeIcon}><Icon name={mode.icon} size={22} /></span>
                   <span className={styles.modeText}><strong>{mode.label}</strong></span>
@@ -181,7 +157,7 @@ export function StartMenu({
           </div>
 
           <div className={styles.map}>
-            <MenuMapPreview level={selected.level} theme={theme} />
+            <MenuMapPreview />
           </div>
 
           <div className={styles.stageBottom}>
@@ -202,26 +178,16 @@ export function StartMenu({
                   className={`${styles.levelChoice} ${styles.levelChoiceActive}`}
                   onClick={() => onEnterLevel(selected.index)}
                 >
-                  <span>当前关卡</span>
-                  <small>{String(selected.index).padStart(2, "0")} · {selected.level.name}</small>
+                  <span>开始调度</span>
+                  <small>{String(selected.index).padStart(2, "0")} · {selected.name}</small>
                 </button>
               </div>
-            ) : selectedMode === "creative" ? (
-              <button
-                type="button"
-                data-sfx="select"
-                className={styles.playButton}
-                onClick={onOpenEditor}
-              >
-                <Icon name="build" size={22} />
-                打开编辑器
-              </button>
             ) : (
-              <button type="button" className={styles.playButton} disabled>
-                <Icon name="infinity" size={22} />
-                暂未开放
-              </button>
-            )}
+                <button type="button" className={styles.playButton} disabled>
+                  <Icon name="infinity" size={22} />
+                  暂未开放
+                </button>
+              )}
           </div>
         </section>
       </main>
@@ -233,7 +199,7 @@ export function StartMenu({
             if (event.target === event.currentTarget) setLevelMenuOpen(false);
           }}
         >
-          <section className={styles.levelSheet} role="dialog" aria-modal="true" aria-label="关卡菜单">
+          <section ref={levelSheetRef} className={styles.levelSheet} role="dialog" aria-modal="true" aria-label="关卡菜单">
             <header>
               <button type="button" className={styles.backButton} onClick={() => setLevelMenuOpen(false)}>
                 <Icon name="arrow" size={20} />
@@ -255,15 +221,17 @@ export function StartMenu({
                     type="button"
                     key={item.index}
                     data-sfx="select"
-                    className={`${styles.levelCard} ${menuSelection === item.index ? styles.levelCardActive : ""}`}
-                    style={{ "--level-accent": item.accent } as CSSProperties}
+                    className={styles.levelCard}
                     disabled={!open}
-                    onClick={() => selectMenuLevel(item.index)}
+                    onClick={() => {
+                       setLevelMenuOpen(false);
+                       if (open) onEnterLevel(item.index);
+                     }}
                   >
                     <span className={styles.levelNumber}>
                       {open ? String(item.index).padStart(2, "0") : <Icon name="shield" size={18} />}
                     </span>
-                    <strong>{open ? item.level.name : "尚未解锁"}</strong>
+                    <strong>{open ? item.name : "尚未解锁"}</strong>
                     <small>{open ? `${item.mechanic} · ${item.difficulty}` : "完成前置关卡后开放"}</small>
                     <div className={styles.cardStars}>
                       {Array.from({ length: 5 }, (_, star) => (
@@ -274,26 +242,6 @@ export function StartMenu({
                 );
               })}
             </div>
-
-            <footer>
-              <div>
-                <span>已选择</span>
-                <strong>{menuLevel.level.name}</strong>
-              </div>
-              <button
-                type="button"
-                className={styles.enterButton}
-                data-sfx="task"
-                onClick={() => {
-                  onSelectLevel(menuSelection);
-                  setLevelMenuOpen(false);
-                  onEnterLevel(menuSelection);
-                }}
-              >
-                <Icon name="play" size={22} />
-                开始游戏
-              </button>
-            </footer>
           </section>
         </div>
       )}

@@ -4,7 +4,7 @@
   height: 100%;
   min-height: 420px;
   overflow: hidden;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: var(--map-gradient);
   isolation: isolate;
 }
@@ -40,13 +40,13 @@
   gap: 8px;
   padding: 8px 11px;
   border: 1px solid var(--panel-border);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--ink-soft);
   font-size: 16px;
   font-weight: 650;
   letter-spacing: 0.02em;
-  box-shadow: 0 5px 18px rgba(33, 77, 67, 0.08);
+  box-shadow: 0 2px 6px rgba(33, 77, 67, 0.08);
   backdrop-filter: blur(12px);
   pointer-events: none;
 }
@@ -68,9 +68,9 @@
   gap: 5px;
   padding: 5px;
   border: 1px solid var(--panel-border);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
-  box-shadow: 0 6px 24px rgba(35, 80, 70, 0.11);
+  box-shadow: 0 2px 6px rgba(35, 80, 70, 0.1);
   backdrop-filter: blur(12px);
 }
 
@@ -100,12 +100,12 @@
   flex-wrap: wrap;
   gap: 12px;
   padding: 8px 12px;
-  border-radius: 11px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--ink-soft);
   font-size: 16px;
   font-weight: 650;
-  box-shadow: 0 5px 18px rgba(33, 77, 67, 0.07);
+  box-shadow: 0 2px 6px rgba(33, 77, 67, 0.07);
   backdrop-filter: blur(12px);
   pointer-events: none;
 }
@@ -138,7 +138,7 @@
 @media (max-width: 760px) {
   .container {
     min-height: 360px;
-    border-radius: 2px;
+    border-radius: var(--radius-sm);
   }
 
   .mapHint {

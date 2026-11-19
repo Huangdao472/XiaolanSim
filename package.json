@@ -1,10 +1,10 @@
 {
   "name": "xiaolan-dispatcher",
   "private": true,
-  "version": "0.1.6",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
-    "test": "node --test scripts/routes.test.mjs scripts/audio.test.mjs",
+    "test": "node scripts/run-tests.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",

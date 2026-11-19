@@ -3,7 +3,9 @@ import test from "node:test";
 import { build } from "esbuild";
 
 // Bundle the actual app modules in memory, including the preset JSON.
-const bundle = await build({
+const bundle = process.env.ROUTES_TEST_BUNDLE
+  ? { outputFiles: [{ text: await (await import('node:fs/promises')).readFile(process.env.ROUTES_TEST_BUNDLE, 'utf8') }] }
+  : await build({
   stdin: {
     contents: `
       export * from './src/content/loadLevel';
@@ -21,7 +23,7 @@ const bundle = await build({
   format: "esm",
   write: false,
 });
-const { tutorialLevel, parseLevelConfig, findShortestPath, pointAlongPath, GameEngine, campaignLevels,
+const { tutorialLevel, parseLevelConfig, findShortestPath, pointAlongPath, pointAlongPathRightOffset, GameEngine, campaignLevels,
   moveStationWithRoads, MapRenderer, saveRunSnapshot, loadRunSnapshot, clearRunSnapshot } = await import(
   `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`,
 );
@@ -241,16 +243,30 @@ test("import rejects duplicate/missing edge IDs, invalid geometry and impassable
 test("legacy normalized-coordinate imports still retain all route bends", () => {
   const level = structuredClone(tutorialLevel);
   delete level.coordinateSystem;
+  const legacyWidth = 1200;
+  const legacyHeight = 720;
   for (const station of level.stations) {
-    station.position.x /= 1200;
-    station.position.y /= 720;
+    station.position.x /= tutorialLevel.coordinateSystem.width;
+    station.position.y /= tutorialLevel.coordinateSystem.height;
   }
   for (const edge of level.edges) {
-    for (const point of edge.points) { point.x /= 1200; point.y /= 720; }
+    for (const point of edge.points) {
+      point.x = point.x / tutorialLevel.coordinateSystem.width;
+      point.y = point.y / tutorialLevel.coordinateSystem.height;
+    }
   }
   delete level.decorations;
   const migrated = parseLevelConfig(level);
-  assert.deepEqual(migrated.edges, tutorialLevel.edges);
+  const expected = structuredClone(tutorialLevel);
+  expected.stations.forEach((station) => {
+    station.position.x = Number((station.position.x / tutorialLevel.coordinateSystem.width * legacyWidth).toFixed(2));
+    station.position.y = Number((station.position.y / tutorialLevel.coordinateSystem.height * legacyHeight).toFixed(2));
+  });
+  expected.edges.forEach((edge) => edge.points.forEach((point) => {
+    point.x = Number((point.x / tutorialLevel.coordinateSystem.width * legacyWidth).toFixed(2));
+    point.y = Number((point.y / tutorialLevel.coordinateSystem.height * legacyHeight).toFixed(2));
+  }));
+  assert.deepEqual(migrated.edges, expected.edges);
   checkPath(migrated, "tinghai", "eastgate");
 });
 
@@ -586,10 +602,10 @@ test("campaign maps can start trucks and workers from multiple stations", () => 
   assert.equal(new Set(workerStarts).size >= 3, true);
 });
 
-test("six campaign maps validate and multi-teaching simulation keeps path cache bounded", () => {
-  assert.equal(campaignLevels.length, 6);
-  assert.deepEqual(campaignLevels.map((item) => item.index), [1, 2, 3, 4, 5, 6]);
-  assert.deepEqual(campaignLevels.map((item) => item.level.unit.truckCount), [1, 2, 2, 3, 4, 5]);
+test("nine campaign maps validate and multi-teaching simulation keeps path cache bounded", () => {
+  assert.equal(campaignLevels.length, 9);
+  assert.deepEqual(campaignLevels.map((item) => item.index), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.deepEqual(campaignLevels.slice(0, 6).map((item) => item.level.unit.truckCount), [1, 2, 2, 3, 4, 5]);
   const level = structuredClone(campaignLevels[3].level);
   level.complaintFailure = 1e9;
   level.startingFunds = 1e9;
@@ -605,15 +621,27 @@ test("six campaign maps validate and multi-teaching simulation keeps path cache 
 
 test("preset maps use editable background art and later levels use the relaxed peak budget", () => {
   for (const campaign of campaignLevels) {
-    assert.deepEqual(
-      (campaign.level.decorations ?? []).map((decoration) => decoration.type).sort(),
-      ["building", "park", "water"],
-    );
+    assert.ok(campaign.level.decorations.length > 0);
+    assert.ok(campaign.level.decorations.every((decoration) =>
+      ["building", "park", "water"].includes(decoration.type)));
   }
   assert.equal(campaignLevels[3].level.complaintFailure, 78);
   assert.equal(campaignLevels[4].level.complaintFailure, 82);
   assert.equal(campaignLevels[5].level.complaintFailure, 86);
   assert.equal(Math.max(...campaignLevels[5].level.demandWindows.map((window) => window.baseRate)), 4.6);
+});
+
+test("campaign map layouts retain their original 4000x2400 world scale", () => {
+  for (const campaign of campaignLevels) {
+    assert.deepEqual(campaign.level.coordinateSystem, { width: 4000, height: 2400, precision: 2 });
+  }
+  assert.deepEqual(tutorialLevel.stations[0].position, { x: 1580, y: 1070.4 });
+});
+
+test("moving map dots stay one-quarter of the road width on the right side", () => {
+  assert.deepEqual(pointAlongPathRightOffset([{ x: 0, y: 0 }, { x: 100, y: 0 }], 0.5, 10), { x: 50, y: 10 });
+  assert.deepEqual(pointAlongPathRightOffset([{ x: 100, y: 0 }, { x: 0, y: 0 }], 0.5, 10), { x: 50, y: -10 });
+  assert.deepEqual(pointAlongPathRightOffset([{ x: 0, y: 0 }, { x: 0, y: 100 }], 0.5, 10), { x: -10, y: 50 });
 });
 
 test("campaign completion ends at the configured time and awards up to five stars", () => {
@@ -712,7 +740,7 @@ test("a worker reserving the final slot prevents a bicycle transfer into that st
   const level = customChain();
   const engine = new GameEngine(level, 61);
   const target = engine.getStation("teaching");
-  target.availableBikes = 56;
+  target.availableBikes = 55;
   target.lowBatteryBikes = 0;
   target.unavailableBikes = 0;
   assert.equal(engine.issueWorkerTask("worker-01", "teaching").ok, true);

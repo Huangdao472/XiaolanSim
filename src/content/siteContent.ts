@@ -24,7 +24,7 @@ export interface ChangelogRelease {
   changes: string[];
 }
 
-export const appVersion = "0.1.6";
+export const appVersion = "0.2.0";
 
 export const privacyPolicy = {
   updatedAt: "2026-11-15",
@@ -86,6 +86,22 @@ export const creditGroups: CreditGroup[] = [
 ];
 
 export const changelogReleases: ChangelogRelease[] = [
+  {
+    version: "0.2.0",
+    date: "2026-11-18",
+    title: "界面焕新与创意工坊精选",
+    summary:
+      "统一菜单和地图示意风格，精简选关流程，加入工坊精选地图与第 7–9 关，并完善手机体验和运营稳定性。",
+    changes: [
+      "界面：统一纯色面板与小圆角，游戏控制保留圆形；精简重复信息，取消菜单多余白色描边。",
+      "选关：桌面使用每行三关的卡片布局，点击已解锁关卡直接查看介绍；介绍页保留开始与继续运营，修复卡片星级溢出。",
+      "手机：调整主菜单四周安全间距、预览区域和底部状态栏，优化介绍、选关与浮层的窄屏布局和滚动。",
+      "地图：主菜单与工坊共用简洁示意图，统一道路、站点、水域、绿地和建筑配色。",
+      "工坊：新增 6 份西海岸校区精选示例，支持浏览、预览、一键试玩、JSON 下载与本地收藏；收藏和下载统计仅保存在本机。",
+      "关卡：新增第 7–9 关，调整客流、资源与目标，校验难度递进及数值平衡。",
+      "修复：完善运营模拟、路线与调度、自动存档恢复及地图编辑器，补充相关回归校验。",
+    ],
+  },
   {
     version: "0.1.6",
     date: "2026-11-18",

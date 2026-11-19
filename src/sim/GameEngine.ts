@@ -16,6 +16,7 @@ import type {
   TripVisual,
   WorkerUnitState,
 } from "../types/game";
+import { isGameEngineSnapshot } from "./snapshot";
 import { studentVoiceLines } from "../content/studentVoices";
 import { findShortestPath, pathTravelMinutes } from "./pathfinding";
 import { createRandom, type SeededRandom } from "./random";
@@ -233,22 +234,27 @@ export class GameEngine {
   }
 
   restoreSnapshot(snapshot: GameEngineSnapshot) {
-    if (
-      snapshot.version !== 1 ||
-      snapshot.state.level.id !== this.state.level.id ||
-      !Array.isArray(snapshot.state.issues)
-    ) {
+    // Prepare every fallible operation before committing any engine state.
+    if (!isGameEngineSnapshot(snapshot, this.state.level)) return false;
+    let candidate: GameEngineSnapshot;
+    try {
+      candidate = structuredClone(snapshot);
+    } catch {
       return false;
     }
-    this.state = structuredClone(snapshot.state);
-    this.random.restore(snapshot.randomState);
-    this.accumulatedRealMinutes = snapshot.accumulatedRealMinutes;
-    this.demandAccumulators = new Map(snapshot.demandAccumulators);
-    this.logSequence = snapshot.logSequence;
-    this.voiceSequence = snapshot.voiceSequence;
-    this.waitingSequence = snapshot.waitingSequence;
-    this.nextVoiceMinute = snapshot.nextVoiceMinute;
-    this.maintenanceCooldowns = new Map(snapshot.maintenanceCooldowns);
+    const random = createRandom(0);
+    random.restore(candidate.randomState);
+    const demandAccumulators = new Map(candidate.demandAccumulators);
+    const maintenanceCooldowns = new Map(candidate.maintenanceCooldowns);
+    this.state = candidate.state;
+    this.random = random;
+    this.accumulatedRealMinutes = candidate.accumulatedRealMinutes;
+    this.demandAccumulators = demandAccumulators;
+    this.logSequence = candidate.logSequence;
+    this.voiceSequence = candidate.voiceSequence;
+    this.waitingSequence = candidate.waitingSequence;
+    this.nextVoiceMinute = candidate.nextVoiceMinute;
+    this.maintenanceCooldowns = maintenanceCooldowns;
     this.debugJumping = false;
     this.pathCacheMinute = -1;
     this.pathCache.clear();
@@ -489,10 +495,7 @@ export class GameEngine {
     if (!source || !target || !targetConfig) return { ok: false, message: "站点不存在" };
     const targetLimit = stationBikeLimit(this.state.level, targetId);
     if (stationOccupancy(target) >= targetLimit) {
-      if (target.availableBikes > 0) target.availableBikes -= 1;
-      else if (target.unavailableBikes > 0) target.unavailableBikes -= 1;
-      else if (target.lowBatteryBikes > 0) target.lowBatteryBikes -= 1;
-      else return { ok: false, message: "目标站点没有车位或可腾挪车辆" };
+      return { ok: false, message: "目标站点车位已满，请先调走车辆" };
     }
     const path = this.getPath(worker.stationId, targetId);
     if (!path) return { ok: false, message: "两个站点之间没有可达路线" };
@@ -755,7 +758,8 @@ export class GameEngine {
 
   private dispatchWaitingStudents() {
     for (const station of this.state.stations) {
-      while (station.availableBikes > 0 && station.waitingQueue.length > 0) {
+      while (station.availableBikes > 0 && station.waitingQueue.length > 0 &&
+        this.state.trips.length < MAX_TRIPS) {
         const student = station.waitingQueue[0];
         if (!student) break;
         const destinationId = student.destinationId;
@@ -765,22 +769,17 @@ export class GameEngine {
         station.waitingQueue.shift();
         station.availableBikes -= 1;
         station.waitingStudents -= 1;
-        if (this.state.trips.length < MAX_TRIPS) {
-          const routeMinutes = Math.max(0.7, path.minutes * this.random.between(0.92, 1.08));
-          const trip: TripVisual = {
-            id: `trip-${this.state.gameMinute.toFixed(1)}-${station.id}-${this.state.trips.length}-${this.logSequence}`,
-            fromId: station.id,
-            toId: destinationId,
-            route: path.points,
-            startedAt: this.state.gameMinute,
-            arrivesAt: this.state.gameMinute + routeMinutes,
-            batteryAtStart: this.random.between(0.27, 0.98),
-          };
-          this.state.trips.push(trip);
-        } else {
-          station.waitingQueue.unshift(student);
-          break;
-        }
+        const routeMinutes = Math.max(0.7, path.minutes * this.random.between(0.92, 1.08));
+        const trip: TripVisual = {
+          id: `trip-${this.state.gameMinute.toFixed(1)}-${station.id}-${this.state.trips.length}-${this.logSequence}`,
+          fromId: station.id,
+          toId: destinationId,
+          route: path.points,
+          startedAt: this.state.gameMinute,
+          arrivesAt: this.state.gameMinute + routeMinutes,
+          batteryAtStart: this.random.between(0.27, 0.98),
+        };
+        this.state.trips.push(trip);
       }
       station.waitPressureMinutes = station.waitingQueue.reduce(
         (longest, student) => Math.max(longest, student.minutesWaiting),
@@ -869,16 +868,22 @@ export class GameEngine {
     const unloaded = Math.min(freeSlots, task.loadedCount);
     target.availableBikes += unloaded;
     unit.stationId = task.targetId;
-    unit.task = null;
-    unit.status = "idle";
+    task.loadedCount -= unloaded;
+    // Keep undelivered bikes on the truck; retry when station space opens.
+    if (task.loadedCount > 0) {
+      task.phaseMinutesRemaining = 0.5;
+    } else {
+      unit.task = null;
+      unit.status = "idle";
+    }
     this.state.tutorial.bikesRelocated += unloaded;
     if (this.state.gameMinute <= 480 && this.state.tutorial.bikesRelocated >= 6) {
       this.state.tutorial.dispatchedBeforePeak = true;
     }
-    this.log(
+    if (unloaded > 0) this.log(
       "success",
-      "调运完成",
-      `${targetConfig.name} 新增 ${unloaded} 辆可用车，货车已在此站待命。`,
+      task.loadedCount > 0 ? "部分卸车" : "调运完成",
+      `${targetConfig.name} 新增 ${unloaded} 辆可用车，${task.loadedCount > 0 ? `车上剩余 ${task.loadedCount} 辆等待空位。` : "货车已在此站待命。"}`,
     );
   }
 
@@ -1010,10 +1015,16 @@ export class GameEngine {
             `${target.blockedReturning} 名学生无法还车，投诉正在上升。`,
           );
         }
-      } else if (trip.batteryAtStart < 0.2) {
-        target.lowBatteryBikes += 1;
       } else {
-        target.availableBikes += 1;
+        // Station inventory is aggregate: sample departure charge, then consume
+        // 2.5 percentage points per game minute of the actual ride.
+        const batteryAtArrival = Math.max(0,
+          trip.batteryAtStart - (trip.arrivesAt - trip.startedAt) * 0.025);
+        if (batteryAtArrival < 0.2) {
+          target.lowBatteryBikes += 1;
+        } else {
+          target.availableBikes += 1;
+        }
         this.state.ridesCompleted += 1;
         const fare = 1.5;
         this.state.revenue += fare;

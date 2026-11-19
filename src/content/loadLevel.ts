@@ -1,5 +1,4 @@
 import type { LevelConfig } from "../types/game";
-import tutorialJson from "./maps/tutorial.json";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -72,17 +71,30 @@ export function parseLevelConfig(input: unknown): LevelConfig {
   assert(isRecord(config.coordinateSystem), "缺少 coordinateSystem 配置");
   assert(
     typeof config.coordinateSystem.width === "number" &&
-      config.coordinateSystem.width > 0 &&
+      Number.isFinite(config.coordinateSystem.width) && config.coordinateSystem.width > 0 &&
       typeof config.coordinateSystem.height === "number" &&
-      config.coordinateSystem.height > 0,
+      Number.isFinite(config.coordinateSystem.height) && config.coordinateSystem.height > 0,
     "coordinateSystem 的宽高必须大于 0",
   );
+  assert(Number.isInteger(config.coordinateSystem.precision) && (config.coordinateSystem.precision as number) >= 0 && (config.coordinateSystem.precision as number) <= 10, "坐标精度必须为 0 到 10 的整数");
   const coordinateWidth = config.coordinateSystem.width;
   const coordinateHeight = config.coordinateSystem.height;
   assert(Array.isArray(config.stations) && config.stations.length >= 2, "至少需要 2 个站点");
   assert(Array.isArray(config.edges) && config.edges.length >= 1, "至少需要 1 条边");
   assert(Array.isArray(config.demandWindows), "demandWindows 必须是数组");
   assert(isRecord(config.unit), "缺少 unit 配置");
+  for (const key of ["subtitle", "description"]) assert(typeof config[key] === "string", `${key} 必须是文本`);
+  for (const key of ["startMinute", "endMinute", "startingFunds", "bankruptcyLine", "simulationStepMinutes", "complaintFailure"]) {
+    assert(typeof config[key] === "number" && Number.isFinite(config[key]), `${key} 必须是有限数值`);
+  }
+  assert((config.endMinute as number) > (config.startMinute as number), "关卡结束时间必须晚于开始时间");
+  assert((config.simulationStepMinutes as number) > 0, "模拟步长必须大于 0");
+  assert((config.complaintFailure as number) > 0, "投诉阈值必须大于 0");
+  assert((config.startingFunds as number) > (config.bankruptcyLine as number), "起始资金必须高于破产线");
+  assert(isRecord(config.tutorial), "缺少 tutorial 配置");
+  for (const key of ["eyebrow", "title", "description", "goal"]) assert(typeof config.tutorial[key] === "string", `tutorial.${key} 必须是文本`);
+  assert(Array.isArray(config.tutorial.steps) && config.tutorial.steps.every(step => typeof step === "string"), "tutorial.steps 必须是文本数组");
+  assert(typeof config.unit.truckName === "string" && config.unit.truckName.length > 0, "缺少货车名称");
 
   const stationIds = new Set<string>();
   const validKinds = new Set(["dormitory", "teaching", "academy", "study", "life"]);
@@ -101,7 +113,10 @@ export function parseLevelConfig(input: unknown): LevelConfig {
     assert(typeof station.id === "string" && station.id.length > 0, "站点缺少 id");
     assert(!stationIds.has(station.id), `站点 id 重复：${station.id}`);
     stationIds.add(station.id);
-    if (station.kind !== undefined) {
+    for (const key of ["name", "shortName"]) assert(typeof station[key] === "string" && (station[key] as string).length > 0, `站点 ${station.id} 缺少 ${key}`);
+    assert(Number.isSafeInteger(station.capacity) && (station.capacity as number) > 0, `站点 ${station.id} 容量必须为正整数`);
+    for (const key of ["initialAvailable", "initialLowBattery", "initialUnavailable", "initialWaiting"]) assert(Number.isSafeInteger(station[key]) && (station[key] as number) >= 0, `站点 ${station.id} 的 ${key} 必须为非负整数`);
+    {
       assert(
         typeof station.kind === "string" && validKinds.has(station.kind),
         `站点 ${station.id} 的区域类型无效`,
@@ -153,6 +168,7 @@ export function parseLevelConfig(input: unknown): LevelConfig {
   const edgeIds = new Set<string>();
   for (const edge of config.edges) {
     assert(isRecord(edge), "边必须是对象");
+    assert(typeof edge.arterial === "boolean", "道路 arterial 必须为布尔值");
     assert(typeof edge.id === "string" && edge.id.length > 0, "边缺少 id");
     assert(!edgeIds.has(edge.id), `边 id 重复：${edge.id}`);
     edgeIds.add(edge.id);
@@ -189,11 +205,11 @@ export function parseLevelConfig(input: unknown): LevelConfig {
         `地图装饰 ${decoration.id} 类型无效`,
       );
       assert(
-        typeof decoration.x === "number" &&
-          typeof decoration.y === "number" &&
-          typeof decoration.width === "number" &&
+        typeof decoration.x === "number" && Number.isFinite(decoration.x) &&
+          typeof decoration.y === "number" && Number.isFinite(decoration.y) &&
+          typeof decoration.width === "number" && Number.isFinite(decoration.width) &&
           decoration.width > 0 &&
-          typeof decoration.height === "number" &&
+          typeof decoration.height === "number" && Number.isFinite(decoration.height) &&
           decoration.height > 0,
         `地图装饰 ${decoration.id} 的尺寸或坐标无效`,
       );
@@ -208,9 +224,12 @@ export function parseLevelConfig(input: unknown): LevelConfig {
     "投诉失败持续时间必须为不小于 3 分钟的有限数值",
   );
 
+  const windowIds = new Set<string>();
   for (const window of config.demandWindows) {
     assert(isRecord(window), "客流窗口必须是对象");
     assert(typeof window.id === "string" && window.id.length > 0, "客流窗口缺少 id");
+    assert(!windowIds.has(window.id), `客流窗口 id 重复：${window.id}`);
+    windowIds.add(window.id);
     assert(typeof window.label === "string" && window.label.length > 0, `客流窗口 ${window.id} 缺少名称`);
     assert(
       typeof window.startMinute === "number" &&
@@ -352,4 +371,3 @@ export function parseLevelConfig(input: unknown): LevelConfig {
   return config as unknown as LevelConfig;
 }
 
-export const tutorialLevel = parseLevelConfig(tutorialJson);

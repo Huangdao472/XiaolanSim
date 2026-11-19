@@ -1,4 +1,5 @@
 node_modules
+.checks/
 dist
 dist - 副本/
 dist.zip
@@ -10,4 +11,6 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
-~$*.docx
+~$*.doc
+0.1.x/
+0.2.x/

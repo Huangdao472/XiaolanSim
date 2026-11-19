@@ -673,21 +673,21 @@ export function GameScreen({
   const tutorialSteps: TutorialTourStep[] = [
     {
       title: "校园地图",
-      description: "地图展示站点、车辆库存和站间道路。点击站点查看详情，拖动可以平移，滚轮或双指可以缩放。",
+      description: "点击站点查看库存；拖动平移，滚轮或双指缩放。",
       detail: "站点外圈表示车辆供应压力，红色表示需要尽快补充或疏导。",
       placement: "center",
       target: () => mapStageRef.current?.querySelector("canvas") ?? null,
     },
     {
       title: "关卡任务",
-      description: "顶部任务按钮随时可以展开当前目标和完成进度。第一关在 08:30 结束并自动结算。",
+      description: "点击顶部任务查看目标。第一关 08:30 结算。",
       detail: "结算分数由资金 40%、投诉 35% 和合规 25% 组成，最高五星。",
       placement: "bottom",
       target: () => objectiveButtonRef.current,
     },
     {
       title: "消息与反馈",
-      description: "学生评价、等待反馈和还车受阻信息会从顶部通知栏出现，点击消息按钮可查看完整记录。",
+      description: "点击顶部消息，查看学生反馈与还车告警。",
       detail: "学生等待满 8 分钟会取消等待；投诉值随当前拥堵动态升降。",
       placement: "bottom",
       target: () => voiceDockRef.current,
@@ -701,14 +701,14 @@ export function GameScreen({
     },
     {
       title: "拖车调度",
-      description: "点击拖车按钮管理车队。拖车可以空车移动、装载车辆，并在驻站时自动处理补电和还车故障。",
+      description: "选择拖车，执行调运或空车移动；驻站可自动维修。",
       detail: "托运滑杆可选择 0–20 辆；装得越多，装卸和行驶耗时越长。",
       placement: "top",
       target: () => truckButtonRef.current,
     },
     {
       title: "维修工人",
-      description: "工人按钮与拖车并列。点击后选择一个维修站点，工人会自动判断优先补电还是处理还车。",
+      description: "选择工人和目标站点，自动补电或疏通还车。",
       detail: "工人驻站占 1 个车位；站点满位时无法处理还车，必须先由拖车移走车辆。",
       placement: "top",
       target: () => workerButtonRef.current,

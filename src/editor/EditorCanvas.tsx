@@ -5,6 +5,7 @@ import type { MapTheme } from "../render/MapRenderer";
 import type { DecorationConfig, LevelConfig, Point, StationConfig } from "../types/game";
 import type { EditorSelection, EditorTool } from "./editorTypes";
 import styles from "./EditorCanvas.module.css";
+import { decorationOrigin, decorationResizeHandle, hitDecorationShape, resizeDecorationFromHandle } from "./mapEdits";
 
 const MIN_ZOOM = 0.55;
 const MAX_ZOOM = 2.8;
@@ -83,8 +84,8 @@ interface EditorCanvasProps {
   onAddDecoration: (type: DecorationConfig["type"], position: Point) => void;
   onMoveStation: (stationId: string, position: Point) => void;
   onMoveDecoration: (decorationId: string, position: Point) => void;
-  onResizeDecoration: (decorationId: string, width: number, height: number) => void;
-  onMoveEdgeControl: (edgeId: string, position: Point) => void;
+  onResizeDecoration: (decorationId: string, width: number, height: number, position: Point) => void;
+  onMoveEdgeControl: (edgeId: string, position: Point, index: number) => void;
   onBeginEdit: () => void;
   onEndEdit: () => void;
   onPointerPosition?: (position: Point | null) => void;
@@ -94,7 +95,7 @@ type DragState =
   | { type: "station"; id: string; offset: Point }
   | { type: "decoration"; id: string; offset: Point }
   | { type: "resize"; id: string }
-  | { type: "edge"; id: string }
+  | { type: "edge"; id: string; index: number }
   | { type: "pan"; startX: number; startY: number; moved: boolean }
   | { type: "add"; x: number; y: number; moved: boolean }
   | null;
@@ -295,11 +296,7 @@ export function EditorCanvas({
       [...(levelRef.current.decorations ?? [])]
         .reverse()
         .find(
-          (decoration) =>
-            position.x >= decoration.x &&
-            position.x <= decoration.x + decoration.width &&
-            position.y >= decoration.y &&
-            position.y <= decoration.y + decoration.height,
+          (decoration) => hitDecorationShape(decoration, position),
         ) ?? null
     );
   };
@@ -317,10 +314,12 @@ export function EditorCanvas({
     );
   };
 
-  const selectedEdgeHandle = () => {
+  const selectedEdgeHandles = () => {
     const current = selectionRef.current;
-    if (current?.type !== "edge") return null;
-    return levelRef.current.edges.find((edge) => edge.id === current.id)?.points[1] ?? null;
+    if (current?.type !== "edge") return [];
+    const points = levelRef.current.edges.find((edge) => edge.id === current.id)?.points ?? [];
+    if (points.length === 2) return [{ index: 1, x: (points[0]!.x + points[1]!.x) / 2, y: (points[0]!.y + points[1]!.y) / 2 }];
+    return points.slice(1, -1).map((point, index) => ({ ...point, index: index + 1 }));
   };
 
   const selectedDecoration = () => {
@@ -480,11 +479,14 @@ export function EditorCanvas({
           selectionRef.current?.type === "decoration" &&
           selectionRef.current.id === decoration.id
         ) {
-          const x = decoration.x;
-          const y = decoration.y;
+          const x = decoration.type === "water" ? -decoration.width / 2 : 0;
+          const y = decoration.type === "water" ? -decoration.height / 2 : 0;
           const width = decoration.width;
           const height = decoration.height;
           context.save();
+          const origin = decorationOrigin(decoration);
+          context.translate(origin.x, origin.y);
+          context.rotate(decoration.rotation ?? 0);
           context.strokeStyle = palette.selected;
           context.lineWidth = 2 / transform.scale;
           context.setLineDash([6 / transform.scale, 4 / transform.scale]);
@@ -576,8 +578,7 @@ export function EditorCanvas({
         context.restore();
       }
 
-      const edgeHandle = selectedEdgeHandle();
-      if (edgeHandle) {
+      for (const edgeHandle of selectedEdgeHandles()) {
         context.save();
         context.beginPath();
         context.arc(
@@ -623,11 +624,25 @@ export function EditorCanvas({
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   };
 
+  const finishDragEdit = () => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    if (drag && ["station", "decoration", "resize", "edge"].includes(drag.type)) onEndEdit();
+  };
+
+  const cancelGesture = () => {
+    finishDragEdit();
+    pointersRef.current.clear();
+    pinchRef.current = null;
+    suppressGestureRef.current = false;
+  };
+
   const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const screen = pointerPosition(event);
     pointersRef.current.set(event.pointerId, screen);
     event.currentTarget.setPointerCapture(event.pointerId);
-    if (pointersRef.current.size === 2) {
+    if (pointersRef.current.size >= 2) {
+      finishDragEdit();
       const [first, second] = [...pointersRef.current.values()];
       if (first && second) {
         pinchRef.current = {
@@ -667,28 +682,21 @@ export function EditorCanvas({
     }
 
     const transform = getTransform();
-    const edgeHandle = selectedEdgeHandle();
-    if (
-      edgeHandle &&
-      Math.hypot(
-        world.x - edgeHandle.x,
-        world.y - edgeHandle.y,
-      ) *
-        transform.scale <=
-        14
-    ) {
+    const edgeHandle = selectedEdgeHandles().find((handle) =>
+      Math.hypot(world.x - handle.x, world.y - handle.y) * transform.scale <= 14,
+    );
+    if (edgeHandle) {
       const current = selectionRef.current;
       if (current?.type === "edge") {
         onBeginEdit();
-        dragRef.current = { type: "edge", id: current.id };
+        dragRef.current = { type: "edge", id: current.id, index: edgeHandle.index };
         return;
       }
     }
 
     const selectedDecorationConfig = selectedDecoration();
     if (selectedDecorationConfig) {
-      const handleX = selectedDecorationConfig.x + selectedDecorationConfig.width;
-      const handleY = selectedDecorationConfig.y + selectedDecorationConfig.height;
+      const { x: handleX, y: handleY } = decorationResizeHandle(selectedDecorationConfig);
       if (
         Math.hypot(world.x - handleX, world.y - handleY) *
           transform.scale <=
@@ -807,7 +815,7 @@ export function EditorCanvas({
         ),
       });
     }
-    if (drag.type === "edge") onMoveEdgeControl(drag.id, position);
+    if (drag.type === "edge") onMoveEdgeControl(drag.id, position, drag.index);
     if (drag.type === "decoration") {
       onMoveDecoration(drag.id, {
         x: Math.max(0, Math.min(worldSize.width - 1, position.x - drag.offset.x)),
@@ -817,11 +825,8 @@ export function EditorCanvas({
     if (drag.type === "resize") {
       const decoration = levelRef.current.decorations?.find((item) => item.id === drag.id);
       if (decoration) {
-        onResizeDecoration(
-          drag.id,
-          Math.max(1, snap(position.x - decoration.x)),
-          Math.max(1, snap(position.y - decoration.y)),
-        );
+        const resized = resizeDecorationFromHandle(decoration, position);
+        onResizeDecoration(drag.id, resized.width, resized.height, { x: resized.x, y: resized.y });
       }
     }
   };
@@ -876,11 +881,9 @@ export function EditorCanvas({
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerCancel={() => {
-          pointersRef.current.clear();
-          pinchRef.current = null;
-          suppressGestureRef.current = false;
-          dragRef.current = null;
+        onPointerCancel={cancelGesture}
+        onLostPointerCapture={(event) => {
+          if (pointersRef.current.has(event.pointerId)) cancelGesture();
         }}
         onContextMenu={(event) => event.preventDefault()}
         aria-label="可视化地图编辑画布"

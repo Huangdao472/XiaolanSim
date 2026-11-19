@@ -17,9 +17,9 @@
   max-height: calc(100dvh - 36px);
   overflow: hidden;
   border: 1px solid var(--panel-border);
-  border-radius: 22px;
+  border-radius: var(--radius-sm);
   background: var(--panel-strong);
-  box-shadow: 0 34px 100px rgba(4, 27, 58, 0.32);
+  box-shadow: var(--shadow-pop);
   animation: resultUnfold 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -31,9 +31,7 @@
   justify-content: center;
   padding: 32px 24px;
   overflow: hidden;
-  background:
-    radial-gradient(circle at 50% 25%, rgba(255, 220, 105, 0.32), transparent 31%),
-    linear-gradient(155deg, #17487d, #0b6e86);
+  background: var(--game-dock);
   color: white;
   text-align: center;
 }
@@ -110,7 +108,7 @@
   min-height: 42px;
   padding: 7px 12px;
   border: 1px solid rgba(255, 255, 255, 0.28);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: rgba(4, 29, 69, 0.4);
   color: rgba(255, 255, 255, 0.82);
   font-size: 14px;
@@ -164,12 +162,12 @@
   overflow: hidden;
   padding: 4px;
   border-top: 2px solid #69bdff;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: var(--game-dock);
   color: var(--game-dock-text);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 8px 20px rgba(4, 36, 80, 0.16);
+    0 3px 8px rgba(4, 36, 80, 0.12);
 }
 
 .scoreBreakdown > div {
@@ -204,7 +202,7 @@
   gap: 7px;
   padding: 12px;
   border: 1px solid var(--line);
-  border-radius: 13px;
+  border-radius: var(--radius-sm);
   background: var(--panel-soft);
 }
 
@@ -267,7 +265,7 @@
   align-items: center;
   gap: 12px;
   padding: 14px;
-  border-radius: 13px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--teal) 9%, var(--panel-soft));
 }
 
@@ -278,7 +276,7 @@
   height: 42px;
   flex: 0 0 auto;
   place-items: center;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   background: #dff7ec;
   color: #087b59;
 }
@@ -317,7 +315,7 @@
   gap: 7px;
   min-height: 46px;
   padding: 0 16px;
-  border-radius: 11px;
+  border-radius: var(--radius-sm);
   font-size: 17px;
   font-weight: 750;
   cursor: pointer;
@@ -333,7 +331,7 @@
   border: 0;
   background: var(--teal);
   color: white;
-  box-shadow: 0 10px 24px rgba(20, 100, 215, 0.22);
+  box-shadow: var(--shadow-card);
 }
 
 @keyframes resultUnfold {
@@ -397,7 +395,7 @@
     width: 100%;
     max-height: calc(100dvh - 12px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     overflow-y: auto;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
   }
 
   .resultPanel {
@@ -484,7 +482,7 @@
   .issueList {
     gap: 4px;
     padding: 8px;
-    border-radius: 2px;
+    border-radius: var(--radius-sm);
   }
 
   .issueList header {
@@ -505,14 +503,14 @@
   .summaryRow {
     gap: 8px;
     padding: 8px;
-    border-radius: 2px;
+    border-radius: var(--radius-sm);
   }
 
   .doneIcon,
   .failedIcon {
     width: 32px;
     height: 32px;
-    border-radius: 2px;
+    border-radius: var(--radius-sm);
   }
 
   .summaryRow strong {
@@ -531,7 +529,7 @@
   .actions button {
     min-height: 38px;
     padding: 0 9px;
-    border-radius: 2px;
+    border-radius: var(--radius-sm);
     font-size: 15px;
   }
 }

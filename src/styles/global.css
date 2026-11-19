@@ -73,7 +73,7 @@ input:focus-visible,
 
 ::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
-  border-radius: 99px;
+  border-radius: 2px;
   background: rgba(48, 102, 89, 0.22);
   background-clip: padding-box;
 }

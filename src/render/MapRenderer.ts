@@ -1,8 +1,8 @@
-import { pointAlongPath } from "../sim/pathfinding";
+import { pointAlongPath, pointAlongPathRightOffset } from "../sim/pathfinding";
 import { stationBikeLimit, stationOccupancy } from "../sim/GameEngine";
 import { stationGlyph, supplyColor } from "../lib/stationVisuals";
 import { stationGlyphPaths } from "../lib/stationGlyphs";
-import type { EdgeConfig, GameState, Point, StationGlyph, StationState } from "../types/game";
+import type { EdgeConfig, GameState, LevelConfig, Point, StationGlyph, StationState } from "../types/game";
 
 const WORLD_WIDTH = 1200;
 const WORLD_HEIGHT = 720;
@@ -66,6 +66,29 @@ function contentViewBounds(state: GameState) {
     width: Math.max(1, maxX - minX + paddingX * 2),
     height: Math.max(1, maxY - minY + paddingY * 2),
   };
+}
+
+function nearestRoadLaneOffset(level: LevelConfig, point: Point) {
+  let closestDistance = Number.POSITIVE_INFINITY;
+  let laneWidth = 15;
+  for (const edge of level.edges) {
+    for (let index = 1; index < edge.points.length; index += 1) {
+      const start = edge.points[index - 1];
+      const end = edge.points[index];
+      if (!start || !end) continue;
+      const dx = end.x - start.x;
+      const dy = end.y - start.y;
+      const lengthSquared = dx * dx + dy * dy;
+      const progress = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1,
+        ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared));
+      const distance = Math.hypot(point.x - (start.x + dx * progress), point.y - (start.y + dy * progress));
+      if (distance < closestDistance) {
+        closestDistance = distance;
+        laneWidth = edge.arterial ? 19 : 15;
+      }
+    }
+  }
+  return laneWidth / 4;
 }
 
 const palettes: Record<MapTheme, MapPalette> = {
@@ -295,7 +318,17 @@ export class MapRenderer {
     context.translate(transform.offsetX, transform.offsetY);
     context.scale(transform.scale, transform.scale);
     if (options.showGrid) this.drawGrid(context, palette);
-    context.drawImage(this.baseCanvas, 0, 0, this.worldWidth, this.worldHeight);
+    context.drawImage(
+      this.baseCanvas,
+      0,
+      0,
+      this.baseCanvas.width,
+      this.baseCanvas.height,
+      0,
+      0,
+      this.worldWidth,
+      this.worldHeight,
+    );
     this.drawRouteOverlay(context, state, options, palette);
     context.restore();
 
@@ -441,7 +474,7 @@ export class MapRenderer {
       const height = decoration.height;
       if (decoration.type === "water") {
         context.save();
-        context.translate(x, y);
+        context.translate(x + width / 2, y + height / 2);
         context.rotate(decoration.rotation ?? 0);
         context.fillStyle = palette.water;
         context.beginPath();
@@ -465,9 +498,13 @@ export class MapRenderer {
         }
         context.restore();
       } else if (decoration.type === "park") {
+        context.save();
+        context.translate(x, y);
+        context.rotate(decoration.rotation ?? 0);
         context.fillStyle = parkIndex % 2 === 0 ? palette.park : palette.parkAlt;
-        roundedRect(context, x, y, width, height, 16);
+        roundedRect(context, 0, 0, width, height, 16);
         context.fill();
+        context.restore();
         parkIndex += 1;
       } else {
         context.save();
@@ -531,13 +568,14 @@ export class MapRenderer {
     options: MapDrawOptions,
     palette: MapPalette,
   ) {
+    const coordinateScale = 1;
     context.save();
     context.lineCap = "round";
     context.lineJoin = "round";
     for (const edge of state.level.edges) {
       const points = this.worldEdgePoints(edge);
-      const outerWidth = edge.arterial ? 19 : 15;
-      const innerWidth = edge.arterial ? 13 : 10;
+      const outerWidth = (edge.arterial ? 19 : 15) * coordinateScale;
+      const innerWidth = (edge.arterial ? 13 : 10) * coordinateScale;
 
       this.tracePoints(context, points);
       context.strokeStyle = palette.roadEdge;
@@ -551,8 +589,8 @@ export class MapRenderer {
 
       this.tracePoints(context, points);
       context.strokeStyle = palette.roadDash;
-      context.lineWidth = edge.arterial ? 1.7 : 1.3;
-      context.setLineDash(edge.arterial ? [12, 10] : [7, 9]);
+      context.lineWidth = (edge.arterial ? 1.7 : 1.3) * coordinateScale;
+      context.setLineDash(edge.arterial ? [12 * coordinateScale, 10 * coordinateScale] : [7 * coordinateScale, 9 * coordinateScale]);
       context.stroke();
       context.setLineDash([]);
 
@@ -592,6 +630,7 @@ export class MapRenderer {
     options: MapDrawOptions,
     palette: MapPalette,
   ) {
+    const coordinateScale = 1;
     const routes = options.previewPath
       ? [{ route: options.previewPath, selected: true }]
       : state.units
@@ -608,15 +647,15 @@ export class MapRenderer {
       context.strokeStyle = item.selected
         ? "rgba(47, 132, 255, 0.24)"
         : "rgba(48, 155, 190, 0.12)";
-      context.lineWidth = item.selected ? 18 : 12;
+      context.lineWidth = (item.selected ? 18 : 12) * coordinateScale;
       context.lineCap = "round";
       context.lineJoin = "round";
       context.stroke();
       this.tracePoints(context, points);
       context.strokeStyle = item.selected ? palette.trip : "rgba(48, 155, 190, 0.48)";
-      context.lineWidth = item.selected ? 7 : 4;
-      context.setLineDash(item.selected ? [14, 10] : [8, 12]);
-      context.lineDashOffset = -(options.timeSeconds * 22) % 24;
+      context.lineWidth = (item.selected ? 7 : 4) * coordinateScale;
+      context.setLineDash(item.selected ? [14 * coordinateScale, 10 * coordinateScale] : [8 * coordinateScale, 12 * coordinateScale]);
+      context.lineDashOffset = -(options.timeSeconds * 22 * coordinateScale) % (24 * coordinateScale);
       context.stroke();
       context.restore();
     }
@@ -631,13 +670,15 @@ export class MapRenderer {
     for (const trip of state.trips) {
       const duration = Math.max(0.1, trip.arrivesAt - trip.startedAt);
       const progress = (renderMinute - trip.startedAt) / duration;
-      const point = this.stationScreenPoint(pointAlongPath(trip.route, progress));
+      const routePoint = pointAlongPath(trip.route, progress);
+      const laneOffset = nearestRoadLaneOffset(state.level, routePoint);
+      const point = this.stationScreenPoint(pointAlongPathRightOffset(trip.route, progress, laneOffset));
       context.beginPath();
-      context.arc(point.x, point.y, 8, 0, Math.PI * 2);
+      context.arc(point.x, point.y, 12, 0, Math.PI * 2);
       context.fillStyle = palette.tripGlow;
       context.fill();
       context.beginPath();
-      context.arc(point.x, point.y, 3.4, 0, Math.PI * 2);
+      context.arc(point.x, point.y, 5.2, 0, Math.PI * 2);
       context.fillStyle = palette.trip;
       context.fill();
     }

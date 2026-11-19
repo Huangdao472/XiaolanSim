@@ -4,6 +4,7 @@
   height: 100%;
   min-height: 420px;
   overflow: hidden;
+  border-radius: var(--radius-sm);
   background: var(--map-gradient);
 }
 
@@ -24,7 +25,7 @@
   align-items: center;
   gap: 4px;
   padding: 5px;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   box-shadow: var(--shadow-card);
   backdrop-filter: blur(10px);
@@ -36,7 +37,7 @@
   height: 34px;
   place-items: center;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-sm);
   background: var(--panel-soft);
   color: var(--ink);
   font: 800 17px/1 var(--font-display);

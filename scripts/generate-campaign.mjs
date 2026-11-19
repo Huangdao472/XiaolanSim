@@ -1,11 +1,13 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
-const root = process.cwd();
-const basePath = resolve(root, "src/content/maps/tutorial.json");
-const base = JSON.parse(await readFile(basePath, "utf8"));
+export function generateCampaign(base) {
 
 const clone = (value) => structuredClone(value);
+const scaleX = (base.coordinateSystem?.width ?? 1200) / 1200;
+const scaleY = (base.coordinateSystem?.height ?? 720) / 720;
+const scaleCoordinate = (value, scale) => Number((value * scale).toFixed(2));
 
 function station(id, name, shortName, kind, glyph, x, y, capacity, available, waiting = 0) {
   return {
@@ -14,7 +16,7 @@ function station(id, name, shortName, kind, glyph, x, y, capacity, available, wa
     shortName,
     kind,
     glyph,
-    position: { x, y },
+    position: { x: scaleCoordinate(x, scaleX), y: scaleCoordinate(y, scaleY) },
     capacity,
     initialAvailable: available,
     initialLowBattery: Math.max(1, Math.floor(available * 0.08)),
@@ -28,7 +30,7 @@ function edge(id, from, to, minutes, bendX, bendY, arterial = false, congestion 
     id,
     from: from.id,
     to: to.id,
-    points: [from.position, { x: bendX, y: bendY }, to.position],
+    points: [from.position, { x: scaleCoordinate(bendX, scaleX), y: scaleCoordinate(bendY, scaleY) }, to.position],
     minutes,
     arterial,
     peakCongestion: congestion,
@@ -140,7 +142,7 @@ configure(level2, 2, {
   goalTitle: "让两栋教学建筑共同承接早间人流",
   brief: "学院楼与教学楼会共同分担课堂客流。观察目的地需求，不要只盯着宿舍区起点。",
   goal: "在 09:30 前维持各教学建筑供应，并完成两次有效调运。",
-  tips: ["点击“地图情报”查看目的地流向", "学院楼会与教学楼共同分流", "关注等待超过 5 分钟的学生"],
+  tips: ["点击“地图情报”查看目的地流向", "学院楼会与教学楼共同分流", "关注等待超过 8 分钟的学生"],
   startStation: "teaching",
   trucks: 2,
   truckCapacity: 20,
@@ -193,12 +195,12 @@ configure(level4, 4, {
   endMinute: 810,
   funds: 6200,
   bankruptcy: -800,
-  failure: 54,
+  failure: 78,
   eyebrow: "完整运营",
   goalTitle: "从这一刻起，独立运营整个校园",
   brief: "本关不再提供逐步引导。你需要同时观察教学、生活与公共服务区域的供需变化。",
   goal: "到 13:30 时保持投诉低于 30%，并将至少 10 辆车送达高需求站点。",
-  tips: ["地图情报会汇总区域客流", "服务站点同样会分流需求", "拖车任务可并行，但要控制出勤成本"],
+  tips: ["地图情报会汇总区域客流","服务站点同样会分流需求","拖车任务可并行，但要控制出勤成本"],
   startStation: "teaching",
   trucks: 3,
   truckCapacity: 20,
@@ -206,8 +208,8 @@ configure(level4, 4, {
   workers: 2,
   wage: 360,
   windows: [
-    window("lunch-a", "放课潮汐", 660, 750, 6.1, { teaching: 0.28, academy: 0.22, engineering: 0.22, library: 0.18, tinghai: 0.1 }, { canteen: 0.42, parcel: 0.18, tinghai: 0.16, clinic: 0.12, eastgate: 0.12 }),
-    window("lunch-b", "餐后回流", 750, 810, 3.5, { canteen: 0.42, parcel: 0.17, eastgate: 0.16, clinic: 0.1, tinghai: 0.15 }, { teaching: 0.3, academy: 0.27, engineering: 0.2, library: 0.23 }),
+    window("lunch-a", "放课潮汐", 660, 750, 4.6, { teaching: 0.28, academy: 0.22, engineering: 0.22, library: 0.18, tinghai: 0.1 }, { canteen: 0.42, parcel: 0.18, tinghai: 0.16, clinic: 0.12, eastgate: 0.12 }),
+    window("lunch-b", "餐后回流", 750, 810, 2.6, { canteen: 0.42, parcel: 0.17, eastgate: 0.16, clinic: 0.1, tinghai: 0.15 }, { teaching: 0.3, academy: 0.27, engineering: 0.2, library: 0.23 }),
   ],
 });
 
@@ -222,12 +224,12 @@ configure(level5, 5, {
   endMinute: 1110,
   funds: 7400,
   bankruptcy: -700,
-  failure: 48,
+  failure: 82,
   eyebrow: "高难度",
   goalTitle: "维持全天八站供需平衡",
   brief: "三个学院类站点与生活区交替成为流量中心。保留投诉缓冲，避免把车辆全部锁在一条线上。",
   goal: "到 18:30 时保持投诉低于 35%，并完成至少 15 次调运。",
-  tips: ["根据时段切换目的地权重", "学院楼和教学楼会动态分流", "等待队列超过 5 分钟会直接产生投诉"],
+  tips: ["根据时段切换目的地权重","学院楼和教学楼会动态分流","优先处理持续缺车和还车阻塞"],
   startStation: "library",
   trucks: 4,
   truckCapacity: 20,
@@ -235,9 +237,9 @@ configure(level5, 5, {
   workers: 2,
   wage: 380,
   windows: [
-    window("morning", "晨间入校", 420, 525, 5.7, { tinghai: 0.48, eastgate: 0.18, canteen: 0.14, library: 0.12, clinic: 0.08 }, { teaching: 0.28, academy: 0.24, engineering: 0.2, arts: 0.16, library: 0.12 }),
-    window("midday", "午间迁移", 690, 810, 6.5, { teaching: 0.2, academy: 0.19, engineering: 0.18, arts: 0.15, library: 0.16, tinghai: 0.12 }, { canteen: 0.35, parcel: 0.18, tinghai: 0.16, clinic: 0.16, eastgate: 0.15 }),
-    window("return", "傍晚返程", 1020, 1110, 5.9, { teaching: 0.2, academy: 0.2, engineering: 0.18, arts: 0.16, library: 0.16, canteen: 0.1 }, { tinghai: 0.4, eastgate: 0.2, canteen: 0.16, parcel: 0.14, clinic: 0.1 }),
+    window("morning", "晨间入校", 420, 525, 3.7, { tinghai: 0.48, eastgate: 0.18, canteen: 0.14, library: 0.12, clinic: 0.08 }, { teaching: 0.28, academy: 0.24, engineering: 0.2, arts: 0.16, library: 0.12 }),
+    window("midday", "午间迁移", 690, 810, 4.2, { teaching: 0.2, academy: 0.19, engineering: 0.18, arts: 0.15, library: 0.16, tinghai: 0.12 }, { canteen: 0.35, parcel: 0.18, tinghai: 0.16, clinic: 0.16, eastgate: 0.15 }),
+    window("return", "傍晚返程", 1020, 1110, 3.8, { teaching: 0.2, academy: 0.2, engineering: 0.18, arts: 0.16, library: 0.16, canteen: 0.1 }, { tinghai: 0.4, eastgate: 0.2, canteen: 0.16, parcel: 0.14, clinic: 0.1 }),
   ],
 });
 
@@ -250,12 +252,12 @@ configure(level6, 6, {
   endMinute: 1170,
   funds: 7600,
   bankruptcy: -650,
-  failure: 42,
+  failure: 86,
   eyebrow: "最终关",
   goalTitle: "在连续三峰中守住校园运营",
   brief: "等待容忍度更低、拥堵倍率更高。利用并行车队提前转移，而不是等投诉出现后再补救。",
   goal: "到 19:30 时保持投诉低于 32%，并取得至少 75 分。",
-  tips: ["车队可在同一站点同时装车", "高频轮换多个需求中心", "投诉达到阈值会立即结束关卡"],
+  tips: ["车队可在同一站点同时装车","高频轮换多个需求中心","投诉持续 20 分钟超限才会结束关卡"],
   startStation: "teaching",
   trucks: 5,
   truckCapacity: 20,
@@ -263,9 +265,9 @@ configure(level6, 6, {
   workers: 3,
   wage: 420,
   windows: [
-    window("peak-1", "晨间高压", 390, 525, 7.4, { tinghai: 0.42, eastgate: 0.17, canteen: 0.15, library: 0.14, clinic: 0.12 }, { teaching: 0.26, academy: 0.24, engineering: 0.21, arts: 0.17, library: 0.12 }),
-    window("peak-2", "午间双流", 675, 825, 8.3, { teaching: 0.18, academy: 0.18, engineering: 0.17, arts: 0.15, library: 0.14, tinghai: 0.18 }, { canteen: 0.32, parcel: 0.2, clinic: 0.16, tinghai: 0.17, eastgate: 0.15 }),
-    window("peak-3", "闭校回潮", 1020, 1170, 7.8, { teaching: 0.2, academy: 0.2, engineering: 0.18, arts: 0.17, library: 0.15, canteen: 0.1 }, { tinghai: 0.36, eastgate: 0.22, canteen: 0.16, parcel: 0.15, clinic: 0.11 }),
+    window("peak-1", "晨间高压", 390, 525, 4.1, { tinghai: 0.42, eastgate: 0.17, canteen: 0.15, library: 0.14, clinic: 0.12 }, { teaching: 0.26, academy: 0.24, engineering: 0.21, arts: 0.17, library: 0.12 }),
+    window("peak-2", "午间双流", 675, 825, 4.6, { teaching: 0.18, academy: 0.18, engineering: 0.17, arts: 0.15, library: 0.14, tinghai: 0.18 }, { canteen: 0.32, parcel: 0.2, clinic: 0.16, tinghai: 0.17, eastgate: 0.15 }),
+    window("peak-3", "闭校回潮", 1020, 1170, 4.3, { teaching: 0.2, academy: 0.2, engineering: 0.18, arts: 0.17, library: 0.15, canteen: 0.1 }, { tinghai: 0.36, eastgate: 0.22, canteen: 0.16, parcel: 0.15, clinic: 0.11 }),
   ],
 });
 
@@ -288,9 +290,14 @@ for (const [index, level] of [level2, level3, level4, level5, level6].entries())
     ...item,
     peakCongestion: Number((item.peakCongestion + index * 0.025).toFixed(3)),
   }));
-  await writeFile(
-    resolve(root, `src/content/maps/level-${index + 2}.json`),
-    `${JSON.stringify(level, null, 2)}\n`,
-    "utf8",
-  );
+}
+return [level2, level3, level4, level5, level6];
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const root = process.cwd();
+  const base = JSON.parse(await readFile(resolve(root, "src/content/maps/tutorial.json"), "utf8"));
+  for (const [index, level] of generateCampaign(base).entries()) {
+    await writeFile(resolve(root, `src/content/maps/level-${index + 2}.json`), `${JSON.stringify(level, null, 2)}\n`, "utf8");
+  }
 }

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { audioManager, type SfxName } from "./audio/audioManager";
-import { campaignLevels } from "./content/campaign";
+import { campaignLevelAt, campaignLevels, loadCampaignLevel, mainMenuMap } from "./content/campaign";
 import {
   loadCampaignProgress,
   saveCampaignProgress,
@@ -16,6 +16,7 @@ import { InfoPage } from "./ui/InfoPage";
 import { LevelBriefing } from "./ui/LevelBriefing";
 import { LoadingScreen } from "./ui/LoadingScreen";
 import { StartMenu } from "./ui/StartMenu";
+import { WorkshopScreen } from "./ui/WorkshopScreen";
 import styles from "./App.module.css";
 
 type Screen =
@@ -23,6 +24,7 @@ type Screen =
   | "briefing"
   | "game"
   | "editor"
+  | "workshop"
   | "privacy"
   | "credits"
   | "changelog";
@@ -31,20 +33,27 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>(() => {
     const requested = new URLSearchParams(window.location.search).get("screen");
     return requested === "editor" ||
+      requested === "workshop" ||
       requested === "privacy" ||
       requested === "credits" ||
       requested === "changelog"
       ? requested
       : "menu";
   });
+  const [menuIntroEnabled, setMenuIntroEnabled] = useState(true);
   const [progress, setProgress] = useState<CampaignProgress>(loadCampaignProgress);
   const [selectedLevelIndex, setSelectedLevelIndex] = useState(1);
-  const [activeLevel, setActiveLevel] = useState<LevelConfig>(campaignLevels[0]!.level);
+  const [returnToLevelMenu, setReturnToLevelMenu] = useState(false);
+  const [activeLevel, setActiveLevel] = useState<LevelConfig>(mainMenuMap);
   const [activeLevelNumber, setActiveLevelNumber] = useState(1);
   const [customRun, setCustomRun] = useState(false);
+  const [customReturn, setCustomReturn] = useState<"workshop" | "editor">("workshop");
   const [runKey, setRunKey] = useState(0);
   const [loading, setLoading] = useState(false);
   const [gameReady, setGameReady] = useState(false);
+  const [campaignLoading, setCampaignLoading] = useState(false);
+  const [campaignLoadError, setCampaignLoadError] = useState("");
+  const campaignLoadRequest = useRef(0);
   const [theme, setTheme] = useState<MapTheme>(() => {
     const saved = localStorage.getItem("xiaolan-theme");
     return saved === "dark" ? "dark" : "light";
@@ -66,6 +75,8 @@ export default function App() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
+    if (screen !== "menu") setMenuIntroEnabled(false);
+    if (screen === "menu") setReturnToLevelMenu(false);
   }, [screen]);
 
   useEffect(() => {
@@ -94,17 +105,25 @@ export default function App() {
     }
   }, [debugEnabled]);
 
-  const selectLevel = (index: number) => {
-    if (debugEnabled || index <= progress.unlocked) setSelectedLevelIndex(index);
-  };
-
-  const prepareCampaignLevel = (index: number) => {
-    const campaign = campaignLevels.find((item) => item.index === index) ?? campaignLevels[0]!;
+  const prepareCampaignLevel = async (index: number) => {
+    setReturnToLevelMenu(false);
+    const campaign = campaignLevelAt(index) ?? campaignLevels[0]!;
+    const request = ++campaignLoadRequest.current;
     setSelectedLevelIndex(index);
-    setActiveLevel(campaign.level);
-    setActiveLevelNumber(campaign.index);
-    setCustomRun(false);
-    setScreen("briefing");
+    setCampaignLoading(true);
+    setCampaignLoadError("");
+    try {
+      const loadedCampaign = await loadCampaignLevel(campaign.index);
+      if (request !== campaignLoadRequest.current) return;
+      setActiveLevel(loadedCampaign.level);
+      setActiveLevelNumber(loadedCampaign.index);
+      setCustomRun(false);
+      setScreen("briefing");
+    } catch {
+      if (request === campaignLoadRequest.current) setCampaignLoadError("关卡地图载入失败：" + campaign.name + "，请检查网络后重试。");
+    } finally {
+      if (request === campaignLoadRequest.current) setCampaignLoading(false);
+    }
   };
 
   const startActiveGame = () => {
@@ -130,7 +149,8 @@ export default function App() {
     setScreen("game");
   };
 
-  const loadCustomLevel = (customLevel: LevelConfig) => {
+  const loadCustomLevel = (customLevel: LevelConfig, returnTo: "workshop" | "editor" = customReturn) => {
+    setCustomReturn(returnTo);
     setActiveLevel(customLevel);
     setActiveLevelNumber(0);
     setCustomRun(true);
@@ -163,7 +183,7 @@ export default function App() {
 
   const nextLevel = () => {
     if (customRun) {
-      setScreen("menu");
+      setScreen(customReturn);
       return;
     }
     prepareCampaignLevel(Math.min(campaignLevels.length, activeLevelNumber + 1));
@@ -183,32 +203,32 @@ export default function App() {
         levels={campaignLevels}
         progress={progress}
         selectedIndex={selectedLevelIndex}
+        introEnabled={menuIntroEnabled}
+        initialLevelMenuOpen={returnToLevelMenu}
         theme={theme}
         musicEnabled={musicEnabled}
         soundEnabled={soundEnabled}
         debugEnabled={debugEnabled}
-        onSelectLevel={selectLevel}
         onThemeChange={setTheme}
         onMusicChange={setMusicEnabled}
         onSoundChange={setSoundEnabled}
         onDebugChange={setDebugEnabled}
         onEnterLevel={prepareCampaignLevel}
-        onOpenEditor={() => setScreen("editor")}
+        onOpenWorkshop={() => setScreen("workshop")}
         onOpenPrivacy={() => setScreen("privacy")}
         onOpenCredits={() => setScreen("credits")}
         onOpenChangelog={() => setScreen("changelog")}
       />
     );
   } else if (screen === "briefing") {
-    const campaign =
-      campaignLevels.find((item) => item.index === activeLevelNumber) ?? campaignLevels[0]!;
+    const campaign = { ...(campaignLevelAt(activeLevelNumber) ?? campaignLevels[0]!), level: activeLevel };
     const savedRun = loadRunSnapshot(activeLevel);
     content = (
       <LevelBriefing
         campaignLevel={campaign}
         bestStars={progress.stars[campaign.index] ?? 0}
         savedGameMinute={savedRun?.snapshot.state.gameMinute ?? null}
-        onBack={() => setScreen("menu")}
+        onBack={() => { setReturnToLevelMenu(true); setScreen("menu"); }}
         onStart={startActiveGame}
         onStartFresh={startFreshGame}
       />
@@ -233,12 +253,18 @@ export default function App() {
         onBack={() => setScreen("menu")}
       />
     );
+  } else if (screen === "workshop") {
+    content = <WorkshopScreen
+      onBack={() => setScreen("menu")}
+      onOpenEditor={() => setScreen("editor")}
+      onPlaytest={(level) => loadCustomLevel(level, "workshop")}
+    />;
   } else if (screen === "editor") {
     content = (
       <EditorScreen
         theme={theme}
-        onExit={() => setScreen("menu")}
-        onPlaytest={loadCustomLevel}
+        onExit={() => setScreen("workshop")}
+        onPlaytest={(level) => loadCustomLevel(level, "editor")}
       />
     );
   } else {
@@ -261,7 +287,7 @@ export default function App() {
             onMusicChange={setMusicEnabled}
             onSoundChange={setSoundEnabled}
             onDebugChange={setDebugEnabled}
-            onExit={() => setScreen("menu")}
+            onExit={() => setScreen(customRun ? customReturn : "menu")}
             onRestart={restartGame}
             onLoadLevel={loadCustomLevel}
             onLevelComplete={recordCompletion}
@@ -297,6 +323,8 @@ export default function App() {
       }}
     >
       {content}
+      {campaignLoading && <div className={styles.loadingNotice} role="status">正在载入关卡地图…</div>}
+      {campaignLoadError && <div className={styles.loadingError} role="alert">{campaignLoadError}</div>}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { parseLevelConfig, tutorialLevel } from "../content/loadLevel";
+import { parseLevelConfig } from "../content/loadLevel";
+import { mainMenuMap } from "../content/campaign";
 import type {
   DemandFlowConfig,
   DemandWindow,
@@ -14,7 +15,7 @@ import type {
 import { Icon } from "../ui/Icons";
 import type { MapTheme } from "../render/MapRenderer";
 import { EditorCanvas } from "./EditorCanvas";
-import { moveStationWithRoads } from "./mapEdits";
+import { moveEdgeControlPoint, moveStationWithRoads } from "./mapEdits";
 import { editorToolLabels, type EditorSelection, type EditorTool } from "./editorTypes";
 import {
   defaultFlowConfig,
@@ -26,6 +27,7 @@ import styles from "./EditorScreen.module.css";
 const DRAFT_KEY = "xiaolan-level-draft-v1";
 
 interface EditorScreenProps {
+  initialLevel?: LevelConfig;
   theme: MapTheme;
   onExit: () => void;
   onPlaytest: (level: LevelConfig) => void;
@@ -111,8 +113,8 @@ function normalizeDemand(level: LevelConfig) {
   };
 }
 
-function createNewLevel(): LevelConfig {
-  const source = cloneLevel(tutorialLevel);
+function createNewLevel(template: LevelConfig): LevelConfig {
+  const source = cloneLevel(template);
   const removedId = "eastgate";
   const stayIds = new Set(source.stations.filter((station) => station.id !== removedId).map((station) => station.id));
   const next: LevelConfig = {
@@ -151,37 +153,17 @@ function createNewLevel(): LevelConfig {
 }
 
 function prepareEditorCanvas(level: LevelConfig) {
-  const width = Math.max(4000, level.coordinateSystem.width);
-  const height = Math.max(2400, level.coordinateSystem.height);
-  const offsetX = Math.round((width - level.coordinateSystem.width) / 2);
-  const offsetY = Math.round((height - level.coordinateSystem.height) / 2);
-  const shift = (point: Point) => ({ x: point.x + offsetX, y: point.y + offsetY });
-  return {
-    ...level,
-    coordinateSystem: { ...level.coordinateSystem, width, height },
-    stations: level.stations.map((station) => ({
-      ...station,
-      position: shift(station.position),
-    })),
-    edges: level.edges.map((edge) => ({
-      ...edge,
-      points: edge.points.map(shift),
-    })),
-    decorations: (level.decorations ?? []).map((decoration) => ({
-      ...decoration,
-      ...shift({ x: decoration.x, y: decoration.y }),
-    })),
-  };
+  return level;
 }
 
-function loadDraft() {
+function loadDraft(template: LevelConfig) {
   try {
     const saved = localStorage.getItem(DRAFT_KEY);
     return prepareEditorCanvas(
-      saved ? parseLevelConfig(JSON.parse(saved)) : createNewLevel(),
+      saved ? parseLevelConfig(JSON.parse(saved)) : createNewLevel(template),
     );
   } catch {
-    return prepareEditorCanvas(createNewLevel());
+    return prepareEditorCanvas(createNewLevel(template));
   }
 }
 
@@ -254,8 +236,10 @@ function syncVehicleTotals(level: LevelConfig): LevelConfig {
   };
 }
 
-export function EditorScreen({ theme, onExit, onPlaytest }: EditorScreenProps) {
-  const [level, setLevel] = useState<LevelConfig>(loadDraft);
+export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: EditorScreenProps) {
+  const [level, setLevel] = useState<LevelConfig>(() => initialLevel ? loadDraft(initialLevel) : mainMenuMap);
+  const [editorReady, setEditorReady] = useState(Boolean(initialLevel));
+  const templateLevelRef = useRef(initialLevel ?? mainMenuMap);
   const [tool, setTool] = useState<EditorTool>("select");
   const [selection, setSelection] = useState<EditorSelection>(null);
   const [roadStartId, setRoadStartId] = useState<string | null>(null);
@@ -270,6 +254,15 @@ export function EditorScreen({ theme, onExit, onPlaytest }: EditorScreenProps) {
   const futureRef = useRef<LevelConfig[]>([]);
   const dragSnapshotRef = useRef<LevelConfig | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const latestLevelRef = useRef(level);
+  latestLevelRef.current = level;
+
+  // Continuous pointer updates may still be batched when cancellation ends the edit.
+  const setDragLevel = (update: (current: LevelConfig) => LevelConfig) => {
+    const next = update(latestLevelRef.current);
+    latestLevelRef.current = next;
+    setLevel(next);
+  };
 
   const pushHistory = (snapshot = level) => {
     pastRef.current.push(cloneLevel(snapshot));
@@ -291,7 +284,22 @@ export function EditorScreen({ theme, onExit, onPlaytest }: EditorScreenProps) {
   };
 
   useEffect(() => {
-    if (!dirty) return;
+    if (initialLevel) return;
+    let cancelled = false;
+    import("../content/maps/tutorial.json").then(({ default: tutorialJson }) => {
+      if (cancelled) return;
+      const template = parseLevelConfig(tutorialJson);
+      templateLevelRef.current = template;
+      const draft = loadDraft(template);
+      latestLevelRef.current = draft;
+      setLevel(draft);
+      setEditorReady(true);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!editorReady || !dirty) return;
     const timer = window.setTimeout(() => {
       try {
         localStorage.setItem(DRAFT_KEY, JSON.stringify(level));
@@ -321,7 +329,7 @@ export function EditorScreen({ theme, onExit, onPlaytest }: EditorScreenProps) {
   };
 
   const moveStation = (id: string, position: Point) => {
-    setLevel((current) => moveStationWithRoads(current, id, position));
+    setDragLevel((current) => moveStationWithRoads(current, id, position));
     setDirty(true);
     setSaveLabel("未保存");
   };
@@ -458,7 +466,7 @@ export function EditorScreen({ theme, onExit, onPlaytest }: EditorScreenProps) {
   };
 
   const moveDecoration = (id: string, position: Point) => {
-    setLevel((current) => ({
+    setDragLevel((current) => ({
       ...current,
       decorations: (current.decorations ?? []).map((decoration) =>
         decoration.id === id ? { ...decoration, ...position } : decoration,
@@ -467,35 +475,28 @@ export function EditorScreen({ theme, onExit, onPlaytest }: EditorScreenProps) {
     setDirty(true);
   };
 
-  const resizeDecoration = (id: string, width: number, height: number) => {
-    setLevel((current) => ({
+  const resizeDecoration = (id: string, width: number, height: number, position: Point) => {
+    setDragLevel((current) => ({
       ...current,
       decorations: (current.decorations ?? []).map((decoration) =>
-        decoration.id === id ? { ...decoration, width, height } : decoration,
+        decoration.id === id ? { ...decoration, ...position, width, height } : decoration,
       ),
     }));
     setDirty(true);
   };
 
-  const moveEdgeControl = (id: string, position: Point) => {
-    setLevel((current) => ({
-      ...current,
-      edges: current.edges.map((edge) =>
-        edge.id === id
-          ? { ...edge, points: [edge.points[0]!, position, edge.points[edge.points.length - 1]!] }
-          : edge,
-      ),
-    }));
+  const moveEdgeControl = (id: string, position: Point, index: number) => {
+    setDragLevel((current) => moveEdgeControlPoint(current, id, position, index));
     setDirty(true);
   };
 
   const beginEdit = () => {
-    dragSnapshotRef.current = cloneLevel(level);
+    dragSnapshotRef.current = cloneLevel(latestLevelRef.current);
   };
 
   const endEdit = () => {
     if (!dragSnapshotRef.current) return;
-    if (JSON.stringify(dragSnapshotRef.current) !== JSON.stringify(level)) {
+    if (JSON.stringify(dragSnapshotRef.current) !== JSON.stringify(latestLevelRef.current)) {
       pushHistory(dragSnapshotRef.current);
     }
     dragSnapshotRef.current = null;
@@ -723,6 +724,10 @@ export function EditorScreen({ theme, onExit, onPlaytest }: EditorScreenProps) {
     applyFlow(activeDemandWindow, { ...editableFlow, sources });
   };
 
+  if (!editorReady) {
+    return <div className={styles.screen} role="status">正在载入地图编辑器…</div>;
+  }
+
   return (
     <div className={styles.screen}>
       <header className={styles.header}>
@@ -889,7 +894,7 @@ export function EditorScreen({ theme, onExit, onPlaytest }: EditorScreenProps) {
                 <label>高度<input type="number" min="1" max={level.coordinateSystem.height} step="0.01" value={selectedDecoration.height} onChange={(event) => commit({ ...level, decorations: (level.decorations ?? []).map((item) => item.id === selectedDecoration.id ? { ...item, height: Math.max(1, Number(event.target.value)) } : item) })} /></label>
               </div>
               <label>旋转角度
-                <input type="range" min="-180" max="180" value={Math.round((selectedDecoration.rotation ?? 0) * 180 / Math.PI)} onChange={(event) => setLevel((current) => ({ ...current, decorations: (current.decorations ?? []).map((item) => item.id === selectedDecoration.id ? { ...item, rotation: Number(event.target.value) * Math.PI / 180 } : item) }))} />
+                <input type="range" min="-180" max="180" value={Math.round((selectedDecoration.rotation ?? 0) * 180 / Math.PI)} onChange={(event) => commit({ ...level, decorations: (level.decorations ?? []).map((item) => item.id === selectedDecoration.id ? { ...item, rotation: Number(event.target.value) * Math.PI / 180 } : item) })} />
               </label>
               <p className={styles.help}>拖动装饰本身移动，拖动右下角控制点调整尺寸。</p>
               <button type="button" className={styles.deleteButton} onClick={deleteSelection}>删除装饰</button>
@@ -1018,7 +1023,7 @@ export function EditorScreen({ theme, onExit, onPlaytest }: EditorScreenProps) {
                 <span>车队规模</span><strong>{level.unit.truckCount} 辆</strong>
                 <span>维修工人</span><strong>{level.unit.workerCount} 人</strong>
               </div>
-              <button type="button" className={styles.secondaryButton} onClick={() => { const created = createNewLevel(); commit(created); setSelection(null); setDemandWindowId(null); setFlowSourceKind("dormitory"); }}>新建空白模板</button>
+              <button type="button" className={styles.secondaryButton} onClick={() => { const created = createNewLevel(templateLevelRef.current); commit(created); setSelection(null); setDemandWindowId(null); setFlowSourceKind("dormitory"); }}>新建空白模板</button>
             </div>
           )}
         </aside>

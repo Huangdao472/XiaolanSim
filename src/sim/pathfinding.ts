@@ -110,6 +110,8 @@ export function pointAlongPath(points: Point[], progress: number): Point {
   if (points.length === 0) return { x: 0.5, y: 0.5 };
   if (points.length === 1) return points[0] ?? { x: 0.5, y: 0.5 };
   const clamped = Math.max(0, Math.min(1, progress));
+  if (clamped === 0) return points[0] ?? { x: 0.5, y: 0.5 };
+  if (clamped === 1) return points[points.length - 1] ?? { x: 0.5, y: 0.5 };
   const lengths: number[] = [];
   let total = 0;
   for (let index = 1; index < points.length; index += 1) {
@@ -136,4 +138,31 @@ export function pointAlongPath(points: Point[], progress: number): Point {
     targetLength -= segmentLength;
   }
   return points[points.length - 1] ?? { x: 0.5, y: 0.5 };
+}
+
+export function pointAlongPathRightOffset(points: Point[], progress: number, offset: number): Point {
+  const point = pointAlongPath(points, progress);
+  if (points.length < 2 || offset === 0) return point;
+  const clamped = Math.max(0, Math.min(1, progress));
+  const lengths = points.slice(1).map((current, index) => {
+    const previous = points[index];
+    return previous ? Math.hypot(current.x - previous.x, current.y - previous.y) : 0;
+  });
+  const totalLength = lengths.reduce((sum, length) => sum + length, 0);
+  if (totalLength === 0) return point;
+  const targetLength = totalLength * clamped;
+  let traversed = 0;
+  for (let index = 1; index < points.length; index += 1) {
+    const previous = points[index - 1];
+    const current = points[index];
+    const length = lengths[index - 1] ?? 0;
+    if (!previous || !current || length === 0) continue;
+    if (targetLength <= traversed + length || traversed + length >= totalLength) {
+      const directionX = (current.x - previous.x) / length;
+      const directionY = (current.y - previous.y) / length;
+      return { x: point.x - directionY * offset, y: point.y + directionX * offset };
+    }
+    traversed += length;
+  }
+  return point;
 }

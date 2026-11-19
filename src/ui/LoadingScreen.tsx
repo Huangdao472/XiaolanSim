@@ -12,7 +12,7 @@ interface LoadingScreenProps {
 }
 
 const loadingSteps = [
-  { threshold: 0, label: "连接调度中心" },
+  { threshold: 0, label: "准备关卡" },
   { threshold: 28, label: "载入校园路网" },
   { threshold: 58, label: "同步站点与车队" },
   { threshold: 84, label: "准备运营" },

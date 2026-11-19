@@ -16,7 +16,7 @@
   --white: #ffffff;
   --line: rgba(39, 86, 139, 0.12);
   --line-strong: rgba(39, 86, 139, 0.2);
-  --surface: rgba(255, 255, 255, 0.9);
+  --surface: #ffffff;
   --surface-solid: #ffffff;
   --screen-bg: #dfeeff;
   --game-screen-bg: #dfeeff;
@@ -24,18 +24,18 @@
   --panel-soft: #f2f7fe;
   --blue-deep: #0a3f85;
   --blue-bright: #1f7cff;
-  --game-dock: #0a4a96;
+  --game-dock: #07366f;
   --game-dock-soft: #0a3d7c;
   --game-dock-text: #ffffff;
   --game-dock-muted: #a8cffb;
   --panel-border: rgba(255, 255, 255, 0.9);
-  --map-gradient: linear-gradient(135deg, #dff0ff, #edf6ff 52%, #e5f1ff);
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
-  --radius-xl: 24px;
-  --shadow-card: 0 10px 34px rgba(35, 84, 143, 0.11);
-  --shadow-pop: 0 20px 54px rgba(18, 55, 101, 0.22);
+  --map-gradient: #e5f1ff;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 2px;
+  --shadow-card: 0 2px 6px rgba(35, 84, 143, 0.12);
+  --shadow-pop: 0 8px 24px rgba(18, 55, 101, 0.22);
   color-scheme: light;
 }
 
@@ -50,7 +50,7 @@
   --paper: #08182d;
   --line: rgba(137, 180, 233, 0.16);
   --line-strong: rgba(137, 180, 233, 0.25);
-  --surface: rgba(10, 28, 51, 0.9);
+  --surface: #0a1c33;
   --surface-solid: #0d2747;
   --screen-bg: #061326;
   --game-screen-bg: #061326;
@@ -63,9 +63,9 @@
   --game-dock-text: #eff7ff;
   --game-dock-muted: #8fb4dc;
   --panel-border: rgba(112, 163, 217, 0.2);
-  --map-gradient: linear-gradient(135deg, #102944, #194166 52%, #123454);
+  --map-gradient: #123454;
   --yellow: #f5c956;
-  --shadow-card: 0 12px 38px rgba(0, 7, 18, 0.34);
-  --shadow-pop: 0 24px 70px rgba(0, 5, 14, 0.5);
+  --shadow-card: 0 2px 6px rgba(0, 7, 18, 0.34);
+  --shadow-pop: 0 8px 24px rgba(0, 5, 14, 0.5);
   color-scheme: dark;
 }

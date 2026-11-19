@@ -1,5 +1,7 @@
 import type { GameEngineSnapshot, LevelConfig } from "../types/game";
 
+import { isGameEngineSnapshot } from "../sim/snapshot";
+
 const RUN_SAVE_VERSION = 1;
 const RUN_SAVE_PREFIX = "xiaolan-run-v1";
 
@@ -27,6 +29,7 @@ export function levelFingerprint(level: LevelConfig) {
 
 export function saveRunSnapshot(level: LevelConfig, snapshot: GameEngineSnapshot) {
   try {
+    if (!isGameEngineSnapshot(snapshot, level) || snapshot.state.status !== "playing") return false;
     const saved: SavedRun = {
       version: RUN_SAVE_VERSION,
       levelId: level.id,
@@ -50,8 +53,8 @@ export function loadRunSnapshot(level: LevelConfig): SavedRun | null {
       saved?.version !== RUN_SAVE_VERSION ||
       saved.levelId !== level.id ||
       saved.levelFingerprint !== levelFingerprint(level) ||
-      !saved.snapshot ||
-      saved.snapshot.version !== 1 ||
+      !Number.isFinite(saved.savedAt) ||
+      !isGameEngineSnapshot(saved.snapshot, level) ||
       saved.snapshot.state.status !== "playing"
     ) {
       clearRunSnapshot(level);
