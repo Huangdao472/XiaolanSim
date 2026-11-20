@@ -175,6 +175,7 @@
   font-size: 16px;
   font-weight: 750;
   cursor: pointer;
+  flex: 0 0 auto;
 }
 
 .toolbar button:hover {
@@ -185,6 +186,27 @@
 .toolbar .toolActive {
   background: var(--mint-pale);
   color: var(--teal-deep);
+}
+
+.toolShape {
+  display: grid;
+  gap: 4px;
+  padding: 8px 2px;
+  color: var(--game-dock-muted);
+  font-size: 12px;
+  text-align: center;
+  flex: 0 0 auto;
+}
+
+.toolShape select {
+  width: 100%;
+  min-width: 0;
+  padding: 5px 2px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--panel-strong);
+  color: var(--ink);
+  font-size: 12px;
 }
 
 .canvasPanel {
@@ -584,8 +606,8 @@
   .workspace {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 60px minmax(480px, 62vh) auto;
-    grid-template-rows: 60px minmax(480px, 62dvh) auto;
+    grid-template-rows: auto minmax(480px, 62vh) auto;
+    grid-template-rows: auto minmax(480px, 62dvh) auto;
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -714,4 +736,80 @@
   .statusbar b {
     display: none;
   }
+}
+
+.shapeOptions,
+.roadModes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+.shapeOption,
+.shapeOptionActive,
+.modeButton,
+.modeActive {
+  display: grid;
+  min-width: 0;
+  min-height: 48px;
+  place-items: center;
+  gap: 3px;
+  padding: 4px 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-soft);
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.shapeOptionActive,
+.modeActive {
+  border-color: var(--teal);
+  background: var(--mint-pale);
+  color: var(--teal-deep);
+}
+
+.shapeSwatch {
+  display: block;
+  width: 20px;
+  height: 16px;
+  border: 2px solid currentColor;
+  background: currentColor;
+  opacity: 0.78;
+}
+
+.shapeEllipse { border-radius: 50%; }
+.shapeTriangle { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+
+.roadModes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.modeButton,
+.modeActive { min-height: 34px; }
+
+.pointList {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+.pointRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-soft);
+}
+
+.pointRow button {
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--danger, #c84c4c);
+  font-weight: 700;
+  cursor: pointer;
 }

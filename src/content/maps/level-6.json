@@ -715,13 +715,20 @@
         "library": 0.14,
         "clinic": 0.12
       },
-      "destinationWeights": {
+    "destinationWeights": {
         "teaching": 0.26,
         "academy": 0.24,
         "engineering": 0.21,
         "arts": 0.17,
         "library": 0.12
-      }
+    },
+    "flow": {
+      "sources": [
+        { "kind": "dormitory", "share": 0.72, "destinationKindWeights": { "teaching": 0.42, "academy": 0.28, "study": 0.2, "life": 0.1 } },
+        { "kind": "study", "share": 0.06, "destinationKindWeights": { "teaching": 0.35, "academy": 0.3, "life": 0.2, "dormitory": 0.15 } },
+        { "kind": "life", "share": 0.1, "destinationKindWeights": { "teaching": 0.3, "academy": 0.2, "study": 0.2, "dormitory": 0.3 } }
+      ]
+    }
     },
     {
       "id": "peak-2",

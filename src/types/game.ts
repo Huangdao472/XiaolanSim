@@ -38,6 +38,7 @@ export interface StationConfig {
   initialWaiting: number;
   initialTrucks?: number;
   initialWorkers?: number;
+  isIntersection?: boolean;
 }
 
 export interface EdgeConfig {
@@ -60,7 +61,14 @@ export interface DecorationConfig {
   width: number;
   height: number;
   rotation?: number;
+  rotationOrigin?: "center";
   rings?: number;
+  shape?: "rectangle" | "ellipse" | "triangle";
+}
+
+export interface TimedRouteSegment {
+  points: Point[];
+  minutes: number;
 }
 
 export type StationKindWeights = Partial<Record<StationKind, number>>;
@@ -158,6 +166,7 @@ export interface DispatchTask {
   phaseMinutesRemaining: number;
   routeMinutes: number;
   route: Point[];
+  routeSegments?: TimedRouteSegment[];
 }
 
 export interface DispatchUnitState {
@@ -181,6 +190,7 @@ export interface WorkerTask {
   phaseMinutesRemaining: number;
   routeMinutes: number;
   route: Point[];
+  routeSegments?: TimedRouteSegment[];
 }
 
 export interface WorkerUnitState {
@@ -196,6 +206,7 @@ export interface TripVisual {
   fromId: string;
   toId: string;
   route: Point[];
+  routeSegments?: TimedRouteSegment[];
   startedAt: number;
   arrivesAt: number;
   batteryAtStart: number;
@@ -294,5 +305,6 @@ export interface PathResult {
   stationIds: string[];
   edgeIds: string[];
   points: Point[];
+  segments: TimedRouteSegment[];
   minutes: number;
 }

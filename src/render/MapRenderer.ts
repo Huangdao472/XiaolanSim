@@ -1,4 +1,4 @@
-import { pointAlongPath, pointAlongPathRightOffset } from "../sim/pathfinding";
+import { pointAlongPath, pointAlongPathRightOffset, pointAlongTimedPath, pointAlongTimedPathRightOffset } from "../sim/pathfinding";
 import { stationBikeLimit, stationOccupancy } from "../sim/GameEngine";
 import { stationGlyph, supplyColor } from "../lib/stationVisuals";
 import { stationGlyphPaths } from "../lib/stationGlyphs";
@@ -102,7 +102,7 @@ const palettes: Record<MapTheme, MapPalette> = {
     waterLine: "rgba(255, 255, 255, 0.74)",
     park: "#dceecf",
     parkAlt: "#cfe7ec",
-    building: "rgba(255, 255, 255, 0.72)",
+    building: "#eff5f8",
     buildingLine: "rgba(72, 120, 171, 0.12)",
     roadEdge: "#83a5c6",
     roadFill: "#f5f9ff",
@@ -129,7 +129,7 @@ const palettes: Record<MapTheme, MapPalette> = {
     waterLine: "rgba(155, 207, 255, 0.2)",
     park: "#0d2d33",
     parkAlt: "#122d42",
-    building: "rgba(28, 62, 99, 0.56)",
+    building: "#244b70",
     buildingLine: "rgba(128, 179, 235, 0.12)",
     roadEdge: "#385e86",
     roadFill: "#102844",
@@ -286,7 +286,7 @@ export class MapRenderer {
     let closestDistance = Number.POSITIVE_INFINITY;
     for (const station of state.stations) {
       const config = state.level.stations.find((item) => item.id === station.id);
-      if (!config) continue;
+      if (!config || config.isIntersection) continue;
       const position = this.stationScreenPoint(config.position);
       const distance = Math.hypot(screenX - position.x, screenY - position.y);
       const hitRadius = this.isCompactStation(station, state) ? 17 : 31;
@@ -434,6 +434,7 @@ export class MapRenderer {
   }
 
   private isCompactStation(station: StationState, state: GameState) {
+    if (state.level.stations.find((item) => item.id === station.id)?.isIntersection) return false;
     if (this.view.zoom <= 0.8) return true;
     const point = this.stationScreenPoint(
       state.level.stations.find((item) => item.id === station.id)?.position ?? { x: 0, y: 0 },
@@ -441,13 +442,14 @@ export class MapRenderer {
     return state.stations.some((other) => {
       if (other.id === station.id) return false;
       const config = state.level.stations.find((item) => item.id === other.id);
-      if (!config) return false;
+      if (!config || config.isIntersection) return false;
       const otherPoint = this.stationScreenPoint(config.position);
       return Math.hypot(point.x - otherPoint.x, point.y - otherPoint.y) < 88;
     });
   }
 
   private isOverviewStation(station: StationState, state: GameState) {
+    if (state.level.stations.find((item) => item.id === station.id)?.isIntersection) return false;
     if (this.view.zoom <= 0.65) return true;
     const config = state.level.stations.find((item) => item.id === station.id);
     if (!config) return false;
@@ -455,7 +457,7 @@ export class MapRenderer {
     return state.stations.some((other) => {
       if (other.id === station.id) return false;
       const otherConfig = state.level.stations.find((item) => item.id === other.id);
-      if (!otherConfig) return false;
+      if (!otherConfig || otherConfig.isIntersection) return false;
       const otherPoint = this.stationScreenPoint(otherConfig.position);
       return Math.hypot(point.x - otherPoint.x, point.y - otherPoint.y) < 52;
     });
@@ -472,18 +474,31 @@ export class MapRenderer {
       const y = decoration.y;
       const width = decoration.width;
       const height = decoration.height;
+      const shape = decoration.shape ?? (decoration.type === "water" ? "ellipse" : "rectangle");
+      const drawShape = (offsetX: number, offsetY: number) => {
+        context.beginPath();
+        if (shape === "ellipse") {
+          context.ellipse(offsetX + width / 2, offsetY + height / 2, width / 2, height / 2, 0, 0, Math.PI * 2);
+        } else if (shape === "triangle") {
+          context.moveTo(offsetX + width / 2, offsetY);
+          context.lineTo(offsetX + width, offsetY + height);
+          context.lineTo(offsetX, offsetY + height);
+          context.closePath();
+        } else {
+          roundedRect(context, offsetX, offsetY, width, height, decoration.type === "building" ? 3 : 16);
+        }
+        context.fill();
+      };
       if (decoration.type === "water") {
         context.save();
         context.translate(x + width / 2, y + height / 2);
         context.rotate(decoration.rotation ?? 0);
         context.fillStyle = palette.water;
-        context.beginPath();
-        context.ellipse(0, 0, width / 2, height / 2, 0, 0, Math.PI * 2);
-        context.fill();
+        drawShape(-width / 2, -height / 2);
         context.strokeStyle = palette.waterLine;
         context.lineWidth = 2;
         const rings = decoration.rings ?? 4;
-        for (let index = 0; index < rings; index += 1) {
+        for (let index = 0; shape === "ellipse" && index < rings; index += 1) {
           context.beginPath();
           context.ellipse(
             0,
@@ -499,20 +514,20 @@ export class MapRenderer {
         context.restore();
       } else if (decoration.type === "park") {
         context.save();
-        context.translate(x, y);
+        const centered = decoration.rotationOrigin === "center";
+        context.translate(centered ? x + width / 2 : x, centered ? y + height / 2 : y);
         context.rotate(decoration.rotation ?? 0);
         context.fillStyle = parkIndex % 2 === 0 ? palette.park : palette.parkAlt;
-        roundedRect(context, 0, 0, width, height, 16);
-        context.fill();
+        drawShape(centered ? -width / 2 : 0, centered ? -height / 2 : 0);
         context.restore();
         parkIndex += 1;
       } else {
         context.save();
-        context.translate(x, y);
+        const centered = decoration.rotationOrigin === "center";
+        context.translate(centered ? x + width / 2 : x, centered ? y + height / 2 : y);
         context.rotate(decoration.rotation ?? 0);
         context.fillStyle = palette.building;
-        roundedRect(context, 0, 0, width, height, 3);
-        context.fill();
+        drawShape(centered ? -width / 2 : 0, centered ? -height / 2 : 0);
         context.strokeStyle = palette.buildingLine;
         context.lineWidth = 1.4;
         context.stroke();
@@ -670,9 +685,15 @@ export class MapRenderer {
     for (const trip of state.trips) {
       const duration = Math.max(0.1, trip.arrivesAt - trip.startedAt);
       const progress = (renderMinute - trip.startedAt) / duration;
-      const routePoint = pointAlongPath(trip.route, progress);
+      const elapsed = Math.max(0, renderMinute - trip.startedAt);
+      const routePoint = trip.routeSegments?.length
+        ? pointAlongTimedPath(trip.routeSegments, elapsed) ?? pointAlongPath(trip.route, progress)
+        : pointAlongPath(trip.route, progress);
       const laneOffset = nearestRoadLaneOffset(state.level, routePoint);
-      const point = this.stationScreenPoint(pointAlongPathRightOffset(trip.route, progress, laneOffset));
+      const routePosition = trip.routeSegments?.length
+        ? pointAlongTimedPathRightOffset(trip.routeSegments, elapsed, laneOffset) ?? routePoint
+        : pointAlongPathRightOffset(trip.route, progress, laneOffset);
+      const point = this.stationScreenPoint(routePosition);
       context.beginPath();
       context.arc(point.x, point.y, 12, 0, Math.PI * 2);
       context.fillStyle = palette.tripGlow;
@@ -703,7 +724,10 @@ export class MapRenderer {
             task.phaseMinutesRemaining - (renderMinute - state.gameMinute),
           );
           const progress = 1 - interpolatedRemaining / Math.max(0.2, task.routeMinutes);
-          point = pointAlongPath(task.route, progress);
+          const elapsed = Math.max(0, task.routeMinutes - interpolatedRemaining);
+          point = task.routeSegments?.length
+            ? pointAlongTimedPath(task.routeSegments, elapsed) ?? pointAlongPath(task.route, progress)
+            : pointAlongPath(task.route, progress);
         } else {
           point = state.level.stations.find((station) => station.id === task.targetId)?.position ?? null;
         }
@@ -757,7 +781,10 @@ export class MapRenderer {
             0,
             worker.task.phaseMinutesRemaining - (renderMinute - state.gameMinute),
           ) / Math.max(0.2, worker.task.routeMinutes);
-        point = pointAlongPath(worker.task.route, progress);
+        const elapsed = Math.max(0, worker.task.routeMinutes - worker.task.phaseMinutesRemaining + (renderMinute - state.gameMinute));
+        point = worker.task.routeSegments?.length
+          ? pointAlongTimedPath(worker.task.routeSegments, elapsed) ?? pointAlongPath(worker.task.route, progress)
+          : pointAlongPath(worker.task.route, progress);
       } else {
         const stationId = worker.task?.targetId ?? worker.stationId;
         point = state.level.stations.find((station) => station.id === stationId)?.position ?? null;
@@ -810,10 +837,20 @@ export class MapRenderer {
   ) {
     const config = state.level.stations.find((item) => item.id === station.id);
     if (!config) return;
+    const point = this.stationScreenPoint(config.position);
+    if (config.isIntersection) {
+      context.beginPath();
+      context.arc(point.x, point.y, 8, 0, Math.PI * 2);
+      context.fillStyle = palette.nodeShell;
+      context.fill();
+      context.strokeStyle = palette.roadEdge;
+      context.lineWidth = 2;
+      context.stroke();
+      return;
+    }
     const bikeLimit = stationBikeLimit(state.level, config.id);
     const color = supplyColor(station.availableBikes, bikeLimit);
     const glyph = stationGlyph(config);
-    const point = this.stationScreenPoint(config.position);
     const compact = this.isCompactStation(station, state);
     const overview = this.isOverviewStation(station, state);
     const occupancy = stationOccupancy(station);

@@ -1,4 +1,4 @@
-import type { EdgeConfig, LevelConfig, PathResult, Point } from "../types/game";
+import type { EdgeConfig, LevelConfig, PathResult, Point, TimedRouteSegment } from "../types/game";
 
 export function isPeakMinute(gameMinute: number) {
   return (
@@ -26,18 +26,19 @@ export function findShortestPath(
 ): PathResult | null {
   if (fromId === toId) {
     const station = level.stations.find((item) => item.id === fromId);
-    return station
+    return station && !station.isIntersection
       ? {
           stationIds: [fromId],
           edgeIds: [],
           points: [{ ...station.position }],
+          segments: [],
           minutes: 0,
         }
       : null;
   }
 
   const ids = level.stations.map((station) => station.id);
-  if (!ids.includes(fromId) || !ids.includes(toId)) return null;
+  if (!ids.includes(fromId) || !ids.includes(toId) || level.stations.find((station) => station.id === fromId)?.isIntersection || level.stations.find((station) => station.id === toId)?.isIntersection) return null;
 
   const distances = new Map<string, number>(ids.map((id) => [id, Number.POSITIVE_INFINITY]));
   const previous = new Map<string, { stationId: string; edgeId: string }>();
@@ -84,6 +85,7 @@ export function findShortestPath(
   }
 
   const points: Point[] = [];
+  const segments: TimedRouteSegment[] = [];
   for (let index = 0; index < edgeIds.length; index += 1) {
     const edgeId = edgeIds[index];
     const stationId = stationIds[index];
@@ -91,6 +93,7 @@ export function findShortestPath(
     const edge = level.edges.find((item) => item.id === edgeId);
     if (!edge) return null;
     const segment = orientedPoints(edge, stationId);
+    segments.push({ points: segment, minutes: pathTravelMinutes(edge, gameMinute) });
     const previousPoint = points[points.length - 1];
     const firstPoint = segment[0];
     const sharesEndpoint = previousPoint && firstPoint &&
@@ -102,8 +105,47 @@ export function findShortestPath(
     stationIds,
     edgeIds,
     points,
+    segments,
     minutes: distances.get(toId) ?? 0,
   };
+}
+
+export function scaleTimedRouteSegments(segments: TimedRouteSegment[], scale: number): TimedRouteSegment[] {
+  return segments.map((segment) => ({ points: segment.points, minutes: segment.minutes * scale }));
+}
+
+export function pointAlongTimedPath(segments: TimedRouteSegment[], elapsedMinutes: number): Point | null {
+  if (segments.length === 0) return null;
+  let remaining = Math.max(0, elapsedMinutes);
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index];
+    if (!segment) continue;
+    if (remaining <= segment.minutes || index === segments.length - 1) {
+      const progress = segment.minutes <= 0 ? 1 : remaining / segment.minutes;
+      return pointAlongPath(segment.points, progress);
+    }
+    remaining -= segment.minutes;
+  }
+  return segments[segments.length - 1]?.points.at(-1) ?? null;
+}
+
+export function pointAlongTimedPathRightOffset(
+  segments: TimedRouteSegment[],
+  elapsedMinutes: number,
+  offset: number,
+): Point | null {
+  if (segments.length === 0) return null;
+  let remaining = Math.max(0, elapsedMinutes);
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index];
+    if (!segment) continue;
+    if (remaining <= segment.minutes || index === segments.length - 1) {
+      const progress = segment.minutes <= 0 ? 1 : remaining / segment.minutes;
+      return pointAlongPathRightOffset(segment.points, progress, offset);
+    }
+    remaining -= segment.minutes;
+  }
+  return segments[segments.length - 1]?.points.at(-1) ?? null;
 }
 
 export function pointAlongPath(points: Point[], progress: number): Point {

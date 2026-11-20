@@ -507,6 +507,7 @@ export function GameScreen({
   };
 
   const handleSelectStation = (stationId: string) => {
+    if (state.level.stations.find((station) => station.id === stationId)?.isIntersection) return;
     audioManager.playSfx("station");
     if (dispatchMode === "idle" && !maintenanceTarget) {
       setSelectedStationId(stationId);
@@ -653,6 +654,7 @@ export function GameScreen({
   const currentWindow = engine.getCurrentWindow();
   const demandWeights = engine.getDemandWeights();
   const stationIntel = state.level.stations
+    .filter((station) => !station.isIntersection)
     .map((config) => {
       const station = state.stations.find((item) => item.id === config.id);
       return {

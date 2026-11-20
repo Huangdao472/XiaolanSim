@@ -24,7 +24,7 @@ export interface ChangelogRelease {
   changes: string[];
 }
 
-export const appVersion = "0.2.0";
+export const appVersion = "0.2.2";
 
 export const privacyPolicy = {
   updatedAt: "2026-11-15",
@@ -86,6 +86,32 @@ export const creditGroups: CreditGroup[] = [
 ];
 
 export const changelogReleases: ChangelogRelease[] = [
+  {
+    version: "0.2.2",
+    date: "2026-11-20",
+    title: "路网运动与地图编辑器升级",
+    summary:
+      "车辆、工人和拖车按道路分段耗时行驶，并扩展地图编辑与工坊导入能力。",
+    changes: [
+      "车辆、工人和拖车依照每段道路的距离与耗时逐段移动，不再按整条路线平均分配速度。",
+      "地图编辑器新增无运营参数的路口节点、建筑复制、矩形/椭圆/三角形装饰和道路多折点编辑。",
+      "新增对象后可直接调整位置与尺寸；画布支持拖动边界调整，尺寸范围为 720×720 至 5000×5000。",
+      "新增框选工具，可同时选择、移动、复制及缩放站点、装饰和道路折点。",
+      "选中内容可通过共享选框手柄围绕选框中心旋转或缩放，复制内容会自动选中其道路折点。",
+      "装饰改用不透明配色以避免重叠半透明叠加，游戏与编辑器同步支持新增图形。",
+      "创意工坊地图详情可直接在编辑器中打开地图。",
+    ],
+  },
+  {
+    version: "0.2.1",
+    date: "2026-11-19",
+    title: "调整加载逻辑",
+    summary:
+      "恢复关卡地图随应用主包静态加载，避免地图拆分为独立 JavaScript 资源。",
+    changes: [
+      "恢复关卡地图与编辑器默认地图模板的静态加载，将地图数据随应用主包一并载入。",
+    ],
+  },
   {
     version: "0.2.0",
     date: "2026-11-18",

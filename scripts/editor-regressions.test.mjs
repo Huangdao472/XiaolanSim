@@ -13,7 +13,8 @@ async function loadBundle(env, entry, options = {}) {
   return import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 }
 const { tutorialLevel, parseLevelConfig, MapRenderer, decorationToWorld, decorationToLocal,
-  hitDecorationShape, decorationResizeHandle, resizeDecorationFromHandle, moveEdgeControlPoint } =
+  hitDecorationShape, decorationResizeHandle, resizeDecorationFromHandle, moveEdgeControlPoint,
+  rotateSelectedItems, decorationVisualCenter } =
   await loadBundle('EDITOR_TEST_BUNDLE', `
     export * from './src/content/loadLevel';
     export * from './src/editor/mapEdits';
@@ -107,7 +108,7 @@ function browserEnvironment(savedLevel) {
     restore() { names.forEach((key) => { if (saved[key] === undefined) delete globalThis[key]; else globalThis[key] = saved[key]; }); } };
 }
 
-test('rotation edits are undoable, redoable, automatically saved and survive export/reimport', () => {
+test('handle rotation is undoable, redoable, automatically saved and survives export/reimport', () => {
   const level = structuredClone(tutorialLevel);
   level.decorations = [decoration('park', 0)];
   const browser = browserEnvironment(level), host = createHookHost();
@@ -117,10 +118,12 @@ test('rotation edits are undoable, redoable, automatically saved and survive exp
     let tree = render();
     canvas(tree).props.onSelect({ type: 'decoration', id: 'park' });
     tree = render();
-    const rotation = find(tree, (node) => node.type === 'input' && node.props.type === 'range' && node.props.min === '-180');
-    rotation.props.onChange({ target: { value: '90' } });
+    canvas(tree).props.onBeginEdit();
+    canvas(tree).props.onRotateSelected([{ type: 'decoration', id: 'park' }], Math.PI / 2, { x: 280, y: 230 });
+    canvas(tree).props.onEndEdit();
     tree = render();
     near(canvas(tree).props.level.decorations[0].rotation, Math.PI / 2);
+    assert.equal(canvas(tree).props.level.decorations[0].rotationOrigin, 'center');
     assert.equal(find(tree, (node) => node.props['aria-label'] === '撤销').props.disabled, false);
     browser.flush();
     near(JSON.parse(browser.storage.get('xiaolan-level-draft-v1')).decorations[0].rotation, Math.PI / 2);
@@ -135,6 +138,45 @@ test('rotation edits are undoable, redoable, automatically saved and survive exp
   } finally { host.dispose(); browser.restore(); }
 });
 
+test('multi-selection rotation uses one shared pivot and migrates legacy pivots without visual jumps', () => {
+  const level = structuredClone(tutorialLevel);
+  const legacy = { id: 'legacy', type: 'building', x: 200, y: 200, width: 100, height: 50, rotation: Math.PI / 2 };
+  const centered = { id: 'centered', type: 'park', x: 400, y: 250, width: 80, height: 40, rotation: 0, rotationOrigin: 'center' };
+  level.decorations = [legacy, centered];
+  const legacyCenter = decorationVisualCenter(legacy);
+  const pivot = { x: 300, y: 250 };
+  const rotated = rotateSelectedItems(level, [
+    { type: 'decoration', id: 'legacy' },
+    { type: 'decoration', id: 'centered' },
+  ], Math.PI / 2, pivot);
+  const newLegacy = rotated.decorations.find((item) => item.id === 'legacy');
+  nearPoint(decorationVisualCenter(newLegacy), { x: pivot.x - (legacyCenter.y - pivot.y), y: pivot.y + (legacyCenter.x - pivot.x) });
+  assert.equal(newLegacy.rotationOrigin, 'center');
+  near(rotated.decorations.find((item) => item.id === 'centered').rotation, Math.PI / 2);
+});
+
+test('copy selection includes bends from duplicated roads', () => {
+  const level = structuredClone(tutorialLevel);
+  level.decorations = [];
+  const edge = level.edges[0];
+  edge.points = [edge.points[0], { x: 220, y: 260 }, edge.points.at(-1)];
+  const browser = browserEnvironment(level), host = createHookHost();
+  const render = () => host.render(EditorScreen, { theme: 'light', onExit() {}, onPlaytest() {} });
+  const canvas = (tree) => find(tree, (node) => node.type === EditorCanvas);
+  try {
+    let tree = render();
+    canvas(tree).props.onSelectItems([
+      { type: 'station', id: edge.from },
+      { type: 'station', id: edge.to },
+    ]);
+    tree = render();
+    find(tree, (node) => node.props['aria-label'] === '复制所选内容').props.onClick();
+    tree = render();
+    const selectedBend = canvas(tree).props.selectedItems.find((item) => item.type === 'edgePoint');
+    assert.ok(selectedBend);
+    assert.ok(canvas(tree).props.level.edges.some((candidate) => candidate.id === selectedBend.id && selectedBend.index > 0 && selectedBend.index < candidate.points.length - 1));
+  } finally { host.dispose(); browser.restore(); }
+});
 test('ending a batched drag records its latest geometry as one undoable edit', () => {
   for (const kind of ['station', 'decoration', 'resize', 'edge']) {
     const level = structuredClone(tutorialLevel);
@@ -149,7 +191,7 @@ test('ending a batched drag records its latest geometry as one undoable edit', (
       props.onBeginEdit();
       if (kind === 'station') props.onMoveStation(original.stations[0].id, { x: 1700, y: 1300 });
       if (kind === 'decoration') props.onMoveDecoration('park', { x: 1700, y: 1300 });
-      if (kind === 'resize') props.onResizeDecoration('park', 300, 120, { x: 1700, y: 1300 });
+      if (kind === 'resize') props.onResizeSelected([{ type: 'decoration', id: 'park' }], { left: 200, top: 200, right: 360, bottom: 260 }, { x: 500, y: 400 });
       if (kind === 'edge') props.onMoveEdgeControl(original.edges[0].id, { x: 1700, y: 1300 }, 1);
       // Pointer cancellation may happen before React publishes the pending move.
       props.onEndEdit();

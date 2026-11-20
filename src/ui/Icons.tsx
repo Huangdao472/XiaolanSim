@@ -44,7 +44,9 @@ export type IconName =
   | "cube"
   | "save"
   | "undo"
-  | "redo";
+  | "redo"
+  | "copy"
+  | "marquee";
 
 interface IconProps extends SVGProps<SVGSVGElement> {
   name: IconName;
@@ -281,6 +283,19 @@ export function Icon({ name, size = 18, ...props }: IconProps) {
       return (
         <svg {...commonProps}>
           <path d="m5 3 14 9-6 1.5L10 20 5 3Z" />
+        </svg>
+      );
+    case "marquee":
+      return (
+        <svg {...commonProps}>
+          <path d="M5 8V5h3M16 5h3v3M19 16v3h-3M8 19H5v-3" strokeDasharray="2 2" />
+        </svg>
+      );
+    case "copy":
+      return (
+        <svg {...commonProps}>
+          <rect x="8" y="8" width="11" height="12" rx="1" />
+          <path d="M16 8V5H5v12h3" />
         </svg>
       );
     case "water":

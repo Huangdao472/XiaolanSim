@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { parseLevelConfig } from "../content/loadLevel";
-import { mainMenuMap } from "../content/campaign";
+import tutorialJson from "../content/maps/tutorial.json";
 import type {
   DemandFlowConfig,
   DemandWindow,
@@ -15,8 +15,8 @@ import type {
 import { Icon } from "../ui/Icons";
 import type { MapTheme } from "../render/MapRenderer";
 import { EditorCanvas } from "./EditorCanvas";
-import { moveEdgeControlPoint, moveStationWithRoads } from "./mapEdits";
-import { editorToolLabels, type EditorSelection, type EditorTool } from "./editorTypes";
+import { deleteEdgeControlPoint, insertEdgeControlPoint, moveEdgeControlPoint, moveSelectedItems, resizeSelectedItems, moveStationWithRoads, rotateSelectedItems } from "./mapEdits";
+import { editorToolLabels, type EditorItemSelection, type EditorSelection, type EditorTool } from "./editorTypes";
 import {
   defaultFlowConfig,
   inferFlowConfig,
@@ -33,9 +33,17 @@ interface EditorScreenProps {
   onPlaytest: (level: LevelConfig) => void;
 }
 
-const toolIcons: Record<EditorTool, "cursor" | "map" | "route" | "water" | "tree" | "cube"> = {
+const shapeOptions = [
+  { value: "rectangle", label: "矩形", className: "rectangle" },
+  { value: "ellipse", label: "椭圆", className: "ellipse" },
+  { value: "triangle", label: "三角", className: "triangle" },
+] as const;
+
+const toolIcons: Record<EditorTool, "cursor" | "marquee" | "map" | "route" | "water" | "tree" | "cube"> = {
   select: "cursor",
+  marquee: "marquee",
   station: "map",
+  intersection: "route",
   road: "route",
   water: "water",
   park: "tree",
@@ -94,7 +102,7 @@ function normalizeWeights(weights: Record<string, number>, stationIds: string[])
 }
 
 function normalizeDemand(level: LevelConfig) {
-  const ids = level.stations.map((station) => station.id);
+  const ids = level.stations.filter((station) => !station.isIntersection).map((station) => station.id);
   return {
     ...level,
     demandWindows: level.demandWindows.map((window) =>
@@ -237,12 +245,16 @@ function syncVehicleTotals(level: LevelConfig): LevelConfig {
 }
 
 export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: EditorScreenProps) {
-  const [level, setLevel] = useState<LevelConfig>(() => initialLevel ? loadDraft(initialLevel) : mainMenuMap);
-  const [editorReady, setEditorReady] = useState(Boolean(initialLevel));
-  const templateLevelRef = useRef(initialLevel ?? mainMenuMap);
+  const editorTemplate = initialLevel ?? parseLevelConfig(tutorialJson);
+  const [level, setLevel] = useState<LevelConfig>(() => initialLevel ? prepareEditorCanvas(cloneLevel(initialLevel)) : loadDraft(editorTemplate));
+  const editorReady = true;
+  const templateLevelRef = useRef(editorTemplate);
   const [tool, setTool] = useState<EditorTool>("select");
   const [selection, setSelection] = useState<EditorSelection>(null);
+  const [selectedItems, setSelectedItems] = useState<EditorItemSelection[]>([]);
   const [roadStartId, setRoadStartId] = useState<string | null>(null);
+  const [roadMode, setRoadMode] = useState<"connect" | "bend">("connect");
+  const [decorationShape, setDecorationShape] = useState<NonNullable<DecorationConfig["shape"]>>("rectangle");
   const [pointer, setPointer] = useState<Point | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saveLabel, setSaveLabel] = useState("已载入");
@@ -282,21 +294,6 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
     setNotice(message);
     window.setTimeout(() => setNotice(null), 2200);
   };
-
-  useEffect(() => {
-    if (initialLevel) return;
-    let cancelled = false;
-    import("../content/maps/tutorial.json").then(({ default: tutorialJson }) => {
-      if (cancelled) return;
-      const template = parseLevelConfig(tutorialJson);
-      templateLevelRef.current = template;
-      const draft = loadDraft(template);
-      latestLevelRef.current = draft;
-      setLevel(draft);
-      setEditorReady(true);
-    });
-    return () => { cancelled = true; };
-  }, []);
 
   useEffect(() => {
     if (!editorReady || !dirty) return;
@@ -352,25 +349,26 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
     commit(syncVehicleTotals({ ...explicit, stations }));
   };
 
-  const addStation = (position: Point) => {
+  const addStation = (position: Point, isIntersection = false) => {
     const explicit = withExplicitVehicleAllocations(level);
     const id = nextNumericId("station", level.stations.map((station) => station.id));
     const number = level.stations.length + 1;
     const station: StationConfig = {
       id,
-      name: `新站点 ${number}`,
-      shortName: `站点${number}`,
+      name: isIntersection ? "路口" : `新站点 ${number}`,
+      shortName: isIntersection ? "路口" : `站点${number}`,
       kind: "life",
       glyph: "gate",
       position,
-      population: 30,
-      capacity: 30,
-      initialAvailable: 12,
+      population: isIntersection ? 0 : 30,
+      capacity: isIntersection ? 1 : 30,
+      initialAvailable: isIntersection ? 0 : 12,
       initialLowBattery: 0,
       initialUnavailable: 0,
       initialWaiting: 0,
       initialTrucks: 0,
       initialWorkers: 0,
+      ...(isIntersection ? { isIntersection: true } : {}),
     };
     const next = normalizeDemand({
       ...syncVehicleTotals(explicit),
@@ -378,7 +376,8 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
     });
     commit(next);
     setSelection({ type: "station", id });
-    showNotice("已添加站点");
+    setSelectedItems([{ type: "station", id }]);
+    showNotice(isIntersection ? "已添加路口" : "已添加站点");
   };
 
   const addRoad = (stationId: string) => {
@@ -407,14 +406,7 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
     const from = level.stations.find((station) => station.id === roadStartId);
     const to = level.stations.find((station) => station.id === stationId);
     if (!from || !to) return;
-    const dx = to.position.x - from.position.x;
-    const dy = to.position.y - from.position.y;
-    const length = Math.max(1, Math.hypot(dx, dy));
-    const bend = Math.min(70, length * 0.13);
-    const midpoint: Point = {
-      x: Number(((from.position.x + to.position.x) / 2 - (dy / length) * bend).toFixed(2)),
-      y: Number(((from.position.y + to.position.y) / 2 + (dx / length) * bend).toFixed(2)),
-    };
+    const length = Math.max(1, Math.hypot(to.position.x - from.position.x, to.position.y - from.position.y));
     const edgeId = `edge-${from.id}-${to.id}`;
     const next: LevelConfig = {
       ...level,
@@ -424,7 +416,7 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
           id: edgeId,
           from: from.id,
           to: to.id,
-          points: [from.position, midpoint, to.position],
+          points: [from.position, to.position],
           minutes: Number((1.4 + length / 140).toFixed(1)),
           arterial: true,
           peakCongestion: 1.2,
@@ -437,7 +429,7 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
     showNotice("道路已连接");
   };
 
-  const addDecoration = (type: DecorationConfig["type"], position: Point) => {
+  const addDecoration = (type: DecorationConfig["type"], position: Point, shape: NonNullable<DecorationConfig["shape"]>) => {
     const id = nextNumericId(
       `deco-${type}`,
       (level.decorations ?? []).map((decoration) => decoration.id),
@@ -458,10 +450,12 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
       width: decorationWidth,
       height: decorationHeight,
       rotation: 0,
+      shape,
       ...(type === "water" ? { rings: 3 } : {}),
     };
     commit({ ...level, decorations: [...(level.decorations ?? []), decoration] });
     setSelection({ type: "decoration", id });
+    setSelectedItems([{ type: "decoration", id }]);
     showNotice("已添加地图装饰");
   };
 
@@ -475,19 +469,92 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
     setDirty(true);
   };
 
-  const resizeDecoration = (id: string, width: number, height: number, position: Point) => {
-    setDragLevel((current) => ({
-      ...current,
-      decorations: (current.decorations ?? []).map((decoration) =>
-        decoration.id === id ? { ...decoration, ...position, width, height } : decoration,
-      ),
-    }));
-    setDirty(true);
+  const duplicateDecoration = (id: string) => {
+    const source = (latestLevelRef.current.decorations ?? []).find((item) => item.id === id);
+    if (!source) return;
+    const clone: DecorationConfig = {
+      ...source,
+      id: nextNumericId(`deco-${source.type}`, (latestLevelRef.current.decorations ?? []).map((item) => item.id)),
+      x: Math.min(latestLevelRef.current.coordinateSystem.width - source.width, source.x + 24),
+      y: Math.min(latestLevelRef.current.coordinateSystem.height - source.height, source.y + 24),
+    };
+    commit({ ...latestLevelRef.current, decorations: [...(latestLevelRef.current.decorations ?? []), clone] });
+    setSelection({ type: "decoration", id: clone.id });
+    setSelectedItems([{ type: "decoration", id: clone.id }]);
+    showNotice("已复制建筑，可直接调整位置和大小");
+  };
+
+  const duplicateSelection = () => {
+    const current = latestLevelRef.current;
+    const selectedStations = selectedItems.filter((item) => item.type === "station");
+    const selectedDecorations = selectedItems.filter((item) => item.type === "decoration");
+    if (!selectedStations.length && !selectedDecorations.length && selection?.type === "decoration") {
+      duplicateDecoration(selection.id);
+      return;
+    }
+    const idMap = new Map<string, string>();
+    const stations = selectedStations.flatMap((item) => {
+      const source = current.stations.find((station) => station.id === item.id);
+      if (!source) return [];
+      const id = nextNumericId("station", [...current.stations.map((station) => station.id), ...idMap.values()]);
+      idMap.set(source.id, id);
+      return [{ ...structuredClone(source), id, position: { x: source.position.x + 24, y: source.position.y + 24 } }];
+    });
+    const decorations = selectedDecorations.flatMap((item) => {
+      const source = current.decorations?.find((decoration) => decoration.id === item.id);
+      if (!source) return [];
+      const id = nextNumericId(`deco-${source.type}`, [...(current.decorations ?? []).map((decoration) => decoration.id), ...idMap.values()]);
+      idMap.set(source.id, id);
+      return [{ ...structuredClone(source), id, x: Math.min(current.coordinateSystem.width - source.width, source.x + 24), y: Math.min(current.coordinateSystem.height - source.height, source.y + 24) }];
+    });
+    if (!stations.length && !decorations.length) return;
+    const edges = current.edges.flatMap((edge) => {
+      if (!idMap.has(edge.from) || !idMap.has(edge.to)) return [];
+      const id = nextNumericId("edge", [...current.edges.map((candidate) => candidate.id)]);
+      return [{ ...structuredClone(edge), id, from: idMap.get(edge.from)!, to: idMap.get(edge.to)!, points: edge.points.map((point) => ({ x: point.x + 24, y: point.y + 24 })) }];
+    });
+    commit(normalizeDemand({ ...current, stations: [...current.stations, ...stations], decorations: [...(current.decorations ?? []), ...decorations], edges: [...current.edges, ...edges] }));
+    const nextSelection: EditorItemSelection[] = [
+      ...stations.map((station) => ({ type: "station" as const, id: station.id })),
+      ...decorations.map((decoration) => ({ type: "decoration" as const, id: decoration.id })),
+      ...edges.flatMap((edge) => edge.points.flatMap((_, index) =>
+        index > 0 && index < edge.points.length - 1
+          ? [{ type: "edgePoint" as const, id: edge.id, index }]
+          : [],
+      )),
+    ];
+    setSelectedItems(nextSelection);
+    setSelection(nextSelection.length === 1 ? nextSelection[0]!.type === "station" ? { type: "station", id: nextSelection[0]!.id } : { type: "decoration", id: nextSelection[0]!.id } : null);
+    showNotice("已复制所选内容");
   };
 
   const moveEdgeControl = (id: string, position: Point, index: number) => {
     setDragLevel((current) => moveEdgeControlPoint(current, id, position, index));
     setDirty(true);
+  };
+
+  const moveSelected = (items: EditorItemSelection[], delta: Point) => {
+    const base = dragSnapshotRef.current ?? latestLevelRef.current;
+    setDragLevel(() => moveSelectedItems(base, items, delta));
+    setDirty(true);
+    setSaveLabel("未保存");
+  };
+
+  const resizeCanvas = (width: number, height: number) => {
+    setDragLevel((current) => ({ ...current, coordinateSystem: { ...current.coordinateSystem, width, height } }));
+    setDirty(true);
+  };
+
+  const insertEdgePoint = (id: string, position: Point) => {
+    commit(insertEdgeControlPoint(level, id, position));
+    setSelection({ type: "edge", id });
+    showNotice("已在道路上添加折点");
+  };
+
+  const removeEdgePoint = (id: string, index: number) => {
+    commit(deleteEdgeControlPoint(level, id, index));
+    setSelection({ type: "edge", id });
+    setSelectedItems([]);
   };
 
   const beginEdit = () => {
@@ -623,6 +690,9 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
       } else if (event.key === "Delete" || event.key === "Backspace") {
         event.preventDefault();
         deleteSelection();
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "d") {
+        event.preventDefault();
+        duplicateSelection();
       } else if (event.key === "Escape") {
         setRoadStartId(null);
         setSelection(null);
@@ -752,6 +822,9 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
           <button type="button" onClick={redo} disabled={futureRef.current.length === 0} aria-label="重做">
             <Icon name="redo" size={17} />
           </button>
+          <button type="button" onClick={duplicateSelection} disabled={!selectedItems.some((item) => item.type === "station" || item.type === "decoration") && selection?.type !== "decoration"} aria-label="复制所选内容" title="复制所选内容">
+            <Icon name="copy" size={17} />
+          </button>
           <button type="button" onClick={saveNow}>
             <Icon name="save" size={17} />保存
           </button>
@@ -789,6 +862,29 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
               <span>{editorToolLabels[item]}</span>
             </button>
           ))}
+          {["water", "park", "building"].includes(tool) && (
+            <div className={styles.toolShape}>
+              <span>形状</span>
+              <div className={styles.shapeOptions} role="radiogroup" aria-label="选择图形">
+                {shapeOptions.map((shape) => {
+                  const shapeClass = styles["shape" + shape.className[0]!.toUpperCase() + shape.className.slice(1)];
+                  return <button type="button" key={shape.value} className={decorationShape === shape.value ? styles.shapeOptionActive : styles.shapeOption} onClick={() => setDecorationShape(shape.value)} aria-label={shape.label} title={shape.label}>
+                    <i className={styles.shapeSwatch + " " + shapeClass} />
+                    <span>{shape.label}</span>
+                  </button>;
+                })}
+              </div>
+            </div>
+          )}
+          {tool === "road" && (
+            <div className={styles.toolShape}>
+              <span>道路功能</span>
+              <div className={styles.roadModes} role="radiogroup" aria-label="道路功能">
+                <button type="button" className={roadMode === "connect" ? styles.modeActive : styles.modeButton} onClick={() => setRoadMode("connect")}>连接</button>
+                <button type="button" className={roadMode === "bend" ? styles.modeActive : styles.modeButton} onClick={() => setRoadMode("bend")}>加折点</button>
+              </div>
+            </div>
+          )}
         </aside>
 
         <section className={styles.canvasPanel}>
@@ -797,15 +893,31 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
             level={level}
             tool={tool}
             selection={selection}
+            selectedItems={selectedItems}
+            roadMode={roadMode}
             roadStartId={roadStartId}
             onSelect={setSelection}
+            onSelectItems={setSelectedItems}
             onAddStation={addStation}
             onAddRoad={addRoad}
             onAddDecoration={addDecoration}
+            decorationShape={decorationShape}
+            onInsertEdgePoint={insertEdgePoint}
             onMoveStation={moveStation}
             onMoveDecoration={moveDecoration}
-            onResizeDecoration={resizeDecoration}
             onMoveEdgeControl={moveEdgeControl}
+            onMoveSelected={moveSelected}
+            onRotateSelected={(items, angle, pivot) => {
+              const base = dragSnapshotRef.current ?? latestLevelRef.current;
+              setDragLevel(() => rotateSelectedItems(base, items, angle, pivot));
+              setDirty(true);
+            }}
+            onResizeSelected={(items, bounds, handle) => {
+              const base = dragSnapshotRef.current ?? latestLevelRef.current;
+              setDragLevel(() => resizeSelectedItems(base, items, bounds, handle));
+              setDirty(true);
+            }}
+            onResizeCanvas={resizeCanvas}
             onBeginEdit={beginEdit}
             onEndEdit={endEdit}
             onPointerPosition={setPointer}
@@ -828,7 +940,16 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
             </strong>
           </div>
 
-          {selectedStation ? (
+          {selectedStation ? selectedStation.isIntersection ? (
+            <div className={styles.form}>
+              <p className={styles.help}>路口仅作为道路连接节点，不参与运营或客流计算。</p>
+              <div className={styles.formRow}>
+                <label>X 坐标<input type="number" min="0" max={level.coordinateSystem.width} value={selectedStation.position.x} onChange={(event) => updateStation(selectedStation.id, { position: { ...selectedStation.position, x: Number(event.target.value) } })} /></label>
+                <label>Y 坐标<input type="number" min="0" max={level.coordinateSystem.height} value={selectedStation.position.y} onChange={(event) => updateStation(selectedStation.id, { position: { ...selectedStation.position, y: Number(event.target.value) } })} /></label>
+              </div>
+              <button type="button" className={styles.deleteButton} onClick={deleteSelection}>删除路口</button>
+            </div>
+          ) : (
             <div className={styles.form}>
               <label>站点名称<input value={selectedStation.name} onChange={(event) => updateStation(selectedStation.id, { name: event.target.value })} /></label>
               <label>简称<input value={selectedStation.shortName} maxLength={6} onChange={(event) => updateStation(selectedStation.id, { shortName: event.target.value })} /></label>
@@ -877,7 +998,18 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
                 <label>高峰倍率<input type="number" min="1" step="0.05" value={selectedEdge.peakCongestion} onChange={(event) => commit({ ...level, edges: level.edges.map((edge) => edge.id === selectedEdge.id ? { ...edge, peakCongestion: Math.max(1, Number(event.target.value)) } : edge) })} /></label>
               </div>
               <label className={styles.checkRow}><input type="checkbox" checked={selectedEdge.arterial} onChange={(event) => commit({ ...level, edges: level.edges.map((edge) => edge.id === selectedEdge.id ? { ...edge, arterial: event.target.checked } : edge) })} />主干道</label>
-              <p className={styles.help}>拖动路段中间的黄色控制点可以调整道路弯曲。</p>
+              <p className={styles.help}>在“道路 / 加折点”模式下点击路段添加折点。</p>
+              {selectedEdge.points.length > 2 && (
+                <div className={styles.pointList}>
+                  <span>已有折点</span>
+                  {selectedEdge.points.slice(1, -1).map((point, index) => (
+                    <div className={styles.pointRow} key={selectedEdge.id + "-" + (index + 1)}>
+                      <span>折点 {index + 1} · {Math.round(point.x)}, {Math.round(point.y)}</span>
+                      <button type="button" onClick={() => removeEdgePoint(selectedEdge.id, index + 1)}>删除</button>
+                    </div>
+                  ))}
+                </div>
+              )}
               <button type="button" className={styles.deleteButton} onClick={deleteSelection}>删除道路</button>
             </div>
           ) : selectedDecoration ? (
@@ -893,10 +1025,7 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
                 <label>宽度<input type="number" min="1" max={level.coordinateSystem.width} step="0.01" value={selectedDecoration.width} onChange={(event) => commit({ ...level, decorations: (level.decorations ?? []).map((item) => item.id === selectedDecoration.id ? { ...item, width: Math.max(1, Number(event.target.value)) } : item) })} /></label>
                 <label>高度<input type="number" min="1" max={level.coordinateSystem.height} step="0.01" value={selectedDecoration.height} onChange={(event) => commit({ ...level, decorations: (level.decorations ?? []).map((item) => item.id === selectedDecoration.id ? { ...item, height: Math.max(1, Number(event.target.value)) } : item) })} /></label>
               </div>
-              <label>旋转角度
-                <input type="range" min="-180" max="180" value={Math.round((selectedDecoration.rotation ?? 0) * 180 / Math.PI)} onChange={(event) => commit({ ...level, decorations: (level.decorations ?? []).map((item) => item.id === selectedDecoration.id ? { ...item, rotation: Number(event.target.value) * Math.PI / 180 } : item) })} />
-              </label>
-              <p className={styles.help}>拖动装饰本身移动，拖动右下角控制点调整尺寸。</p>
+              <p className={styles.help}>拖动选框右上角旋转，右下角缩放；旋转围绕选框中心进行。</p>
               <button type="button" className={styles.deleteButton} onClick={deleteSelection}>删除装饰</button>
             </div>
           ) : (

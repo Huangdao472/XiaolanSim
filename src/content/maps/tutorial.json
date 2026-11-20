@@ -377,18 +377,23 @@
       "endMinute": 450,
       "baseRate": 0.45,
       "originWeights": {
-        "tinghai": 0.275,
-        "teaching": 0.5,
-        "library": 0.075,
-        "canteen": 0.1,
-        "eastgate": 0.05
+        "tinghai": 0.55,
+        "canteen": 0.2,
+        "library": 0.15,
+        "eastgate": 0.1
       },
       "destinationWeights": {
-        "tinghai": 0.5,
-        "teaching": 0.23,
-        "library": 0.1,
-        "canteen": 0.12,
-        "eastgate": 0.05
+        "teaching": 0.46,
+        "library": 0.2,
+        "canteen": 0.24,
+        "eastgate": 0.1
+      },
+      "flow": {
+        "sources": [
+          { "kind": "dormitory", "share": 0.72, "destinationKindWeights": { "teaching": 0.42, "study": 0.2, "life": 0.1 } },
+          { "kind": "study", "share": 0.08, "destinationKindWeights": { "teaching": 0.55, "life": 0.25, "dormitory": 0.2 } },
+          { "kind": "life", "share": 0.12, "destinationKindWeights": { "teaching": 0.4, "study": 0.2, "dormitory": 0.4 } }
+        ]
       }
     },
     {
@@ -398,18 +403,23 @@
       "endMinute": 510,
       "baseRate": 2.45,
       "originWeights": {
-        "tinghai": 0.345,
-        "teaching": 0.5,
-        "library": 0.05,
-        "canteen": 0.075,
-        "eastgate": 0.03
+        "tinghai": 0.69,
+        "canteen": 0.15,
+        "library": 0.1,
+        "eastgate": 0.06
       },
       "destinationWeights": {
-        "tinghai": 0.5,
-        "teaching": 0.335,
-        "library": 0.09,
-        "canteen": 0.05,
-        "eastgate": 0.025
+        "teaching": 0.67,
+        "library": 0.18,
+        "canteen": 0.1,
+        "eastgate": 0.05
+      },
+      "flow": {
+        "sources": [
+          { "kind": "dormitory", "share": 0.72, "destinationKindWeights": { "teaching": 0.42, "study": 0.2, "life": 0.1 } },
+          { "kind": "study", "share": 0.08, "destinationKindWeights": { "teaching": 0.55, "life": 0.25, "dormitory": 0.2 } },
+          { "kind": "life", "share": 0.12, "destinationKindWeights": { "teaching": 0.4, "study": 0.2, "dormitory": 0.4 } }
+        ]
       }
     }
   ],

@@ -12,6 +12,11 @@ const bundle = process.env.ROUTES_TEST_BUNDLE
       export * from './src/sim/pathfinding';
       export * from './src/sim/GameEngine';
       export * from './src/content/campaign';
+      export {
+        resolveOriginWeights as testResolveOriginWeights,
+        resolveDestinationKindWeights as testResolveDestinationKindWeights,
+        defaultFlowConfig as testDefaultFlowConfig,
+      } from './src/sim/personFlow';
       export * from './src/content/runSave';
       export * from './src/editor/mapEdits';
       export * from './src/render/MapRenderer';
@@ -23,8 +28,9 @@ const bundle = process.env.ROUTES_TEST_BUNDLE
   format: "esm",
   write: false,
 });
-const { tutorialLevel, parseLevelConfig, findShortestPath, pointAlongPath, pointAlongPathRightOffset, GameEngine, campaignLevels,
-  moveStationWithRoads, MapRenderer, saveRunSnapshot, loadRunSnapshot, clearRunSnapshot } = await import(
+const { tutorialLevel, parseLevelConfig, findShortestPath, pointAlongPath, pointAlongPathRightOffset, pointAlongTimedPath, GameEngine, campaignLevels,
+  moveStationWithRoads, insertEdgeControlPoint, MapRenderer, saveRunSnapshot, loadRunSnapshot, clearRunSnapshot,
+  testResolveOriginWeights, testResolveDestinationKindWeights, testDefaultFlowConfig } = await import(
   `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`,
 );
 
@@ -129,6 +135,34 @@ test("parallel edges choose the fastest road with its matching geometry", () => 
     assert.ok(path.edgeIds.includes("fast"));
     assert.equal(path.minutes, 2.5);
   }
+});
+
+test("timed route interpolation reaches each station at its own edge arrival time", () => {
+  const level = customChain();
+  level.edges[0].minutes = 1;
+  level.edges[1].minutes = 3;
+  const path = findShortestPath(level, level.stations[0].id, level.stations[2].id, 390);
+  assert.ok(path);
+  assert.deepEqual(path.segments.map((segment) => segment.minutes), [1, 3]);
+  assert.deepEqual(pointAlongTimedPath(path.segments, 1), level.stations[1].position);
+  const halfwaySecondEdge = pointAlongTimedPath(path.segments, 2);
+  assert.ok(halfwaySecondEdge);
+  assert.notDeepEqual(halfwaySecondEdge, level.stations[1].position);
+  assert.deepEqual(pointAlongTimedPath(path.segments, 4), level.stations[2].position);
+});
+
+test("road editing inserts a bend at the nearest clicked segment", () => {
+  const level = customChain();
+  const edge = level.edges[0];
+  const inserted = insertEdgeControlPoint(level, edge.id, {
+    x: (edge.points[0].x + edge.points[1].x) / 2,
+    y: (edge.points[0].y + edge.points[1].y) / 2 + 12,
+  });
+  assert.equal(inserted.edges[0].points.length, edge.points.length + 1);
+  assert.deepEqual(inserted.edges[0].points[1], {
+    x: (edge.points[0].x + edge.points[1].x) / 2,
+    y: (edge.points[0].y + edge.points[1].y) / 2 + 12,
+  });
 });
 
 test("unknown and genuinely disconnected stations return no route", () => {
@@ -516,6 +550,48 @@ test("semantic person flow allocates dorm departures by population and targets r
   ), true);
   assert.ok(queue.some((student) => student.destinationId === "teaching"));
   assert.ok(queue.some((student) => student.destinationId === "academy"));
+});
+
+test("morning campaign demand is dorm-led without education-to-dorm traffic", () => {
+  for (const { level } of campaignLevels) {
+    const window = level.demandWindows.find((candidate) => candidate.startMinute < 525);
+    if (!window) continue;
+
+    const origins = testResolveOriginWeights(level, window);
+    const dormitoryOrigins = Object.entries(origins)
+      .filter(([stationId]) => level.stations.find((station) => station.id === stationId)?.kind === "dormitory")
+      .reduce((sum, [, weight]) => sum + weight, 0);
+    const teachingStation = level.stations.find((station) => station.kind === "teaching");
+    assert.ok(dormitoryOrigins >= 0.6, `${level.id} dormitory origin share is ${dormitoryOrigins}`);
+    for (const sourceKind of ["teaching", "academy"]) {
+      for (const sourceStation of level.stations.filter((station) => station.kind === sourceKind)) {
+        assert.equal(
+          testResolveDestinationKindWeights(level, window, sourceStation.id).dormitory,
+          undefined,
+          `${level.id} has no ${sourceKind}-to-dormitory morning traffic`,
+        );
+      }
+    }
+
+    const dormitoryStation = level.stations.find((station) => station.kind === "dormitory");
+    const destinations = testResolveDestinationKindWeights(level, window, dormitoryStation.id);
+    assert.ok(destinations.teaching > 0, `${level.id} sends dormitory traffic to teaching`);
+    assert.ok(destinations.study > 0, `${level.id} sends dormitory traffic to study`);
+    assert.ok(destinations.life > 0, `${level.id} sends dormitory traffic to daily-life stations`);
+  }
+});
+
+test("new morning flow templates keep dormitory as the main source without return trips", () => {
+  const window = { ...tutorialLevel.demandWindows[0], startMinute: 450 };
+  const flow = testDefaultFlowConfig(window);
+  const dormitory = flow.sources.find((source) => source.kind === "dormitory");
+  assert.ok(dormitory.share > 0.6);
+  assert.ok(dormitory.destinationKindWeights.teaching > 0);
+  assert.ok(dormitory.destinationKindWeights.study > 0);
+  assert.ok(dormitory.destinationKindWeights.life > 0);
+  for (const source of flow.sources.filter((candidate) => candidate.kind === "teaching" || candidate.kind === "academy")) {
+    assert.equal(source.destinationKindWeights.dormitory, undefined);
+  }
 });
 
 test("semantic flow validates category rules and migrates missing station populations", () => {

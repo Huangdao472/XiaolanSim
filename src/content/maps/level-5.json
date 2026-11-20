@@ -709,28 +709,25 @@
       "endMinute": 525,
       "baseRate": 3.7,
       "originWeights": {
-        "tinghai": 0.08,
-        "teaching": 0.1667,
-        "library": 0.02,
-        "canteen": 0.0233,
-        "eastgate": 0.03,
-        "academy": 0.1667,
-        "engineering": 0.1667,
-        "arts": 0.1667,
-        "clinic": 0.0133,
-        "parcel": 0.1667
+        "tinghai": 0.48,
+        "eastgate": 0.18,
+        "canteen": 0.14,
+        "library": 0.12,
+        "clinic": 0.08
       },
       "destinationWeights": {
-        "tinghai": 0.1667,
-        "teaching": 0.0467,
-        "library": 0.02,
-        "canteen": 0.1667,
-        "eastgate": 0.1667,
-        "academy": 0.04,
-        "engineering": 0.0333,
-        "arts": 0.0267,
-        "clinic": 0.1667,
-        "parcel": 0.1667
+        "teaching": 0.28,
+        "academy": 0.24,
+        "engineering": 0.2,
+        "arts": 0.16,
+        "library": 0.12
+      },
+      "flow": {
+        "sources": [
+          { "kind": "dormitory", "share": 0.72, "destinationKindWeights": { "teaching": 0.42, "academy": 0.28, "study": 0.2, "life": 0.1 } },
+          { "kind": "study", "share": 0.06, "destinationKindWeights": { "teaching": 0.35, "academy": 0.3, "life": 0.2, "dormitory": 0.15 } },
+          { "kind": "life", "share": 0.1, "destinationKindWeights": { "teaching": 0.3, "academy": 0.2, "study": 0.2, "dormitory": 0.3 } }
+        ]
       }
     },
     {
@@ -740,28 +737,19 @@
       "endMinute": 810,
       "baseRate": 4.2,
       "originWeights": {
-        "tinghai": 0.024,
-        "teaching": 0.04,
-        "library": 0.032,
-        "canteen": 0.2,
-        "eastgate": 0.2,
-        "academy": 0.038,
-        "engineering": 0.036,
-        "arts": 0.03,
-        "clinic": 0.2,
-        "parcel": 0.2
+        "teaching": 0.2,
+        "academy": 0.19,
+        "engineering": 0.18,
+        "arts": 0.15,
+        "library": 0.16,
+        "tinghai": 0.12
       },
       "destinationWeights": {
-        "tinghai": 0.0267,
-        "teaching": 0.1667,
-        "library": 0.1667,
-        "canteen": 0.0583,
-        "eastgate": 0.025,
-        "academy": 0.1667,
-        "engineering": 0.1667,
-        "arts": 0.1667,
-        "clinic": 0.0267,
-        "parcel": 0.03
+        "canteen": 0.35,
+        "parcel": 0.18,
+        "tinghai": 0.16,
+        "clinic": 0.16,
+        "eastgate": 0.15
       }
     },
     {
@@ -771,28 +759,19 @@
       "endMinute": 1110,
       "baseRate": 3.8,
       "originWeights": {
-        "tinghai": 0.2,
-        "teaching": 0.04,
-        "library": 0.032,
-        "canteen": 0.02,
-        "eastgate": 0.2,
-        "academy": 0.04,
-        "engineering": 0.036,
-        "arts": 0.032,
-        "clinic": 0.2,
-        "parcel": 0.2
+        "teaching": 0.2,
+        "academy": 0.2,
+        "engineering": 0.18,
+        "arts": 0.16,
+        "library": 0.16,
+        "canteen": 0.1
       },
       "destinationWeights": {
-        "tinghai": 0.0667,
-        "teaching": 0.1667,
-        "library": 0.1667,
-        "canteen": 0.0267,
-        "eastgate": 0.0333,
-        "academy": 0.1667,
-        "engineering": 0.1667,
-        "arts": 0.1667,
-        "clinic": 0.0167,
-        "parcel": 0.0233
+        "tinghai": 0.4,
+        "eastgate": 0.2,
+        "canteen": 0.16,
+        "parcel": 0.14,
+        "clinic": 0.1
       }
     }
   ],

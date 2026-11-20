@@ -3,11 +3,10 @@ import { stationGlyphPaths } from "../lib/stationGlyphs";
 import { stationGlyph } from "../lib/stationVisuals";
 import type { MapTheme } from "../render/MapRenderer";
 import type { DecorationConfig, LevelConfig, Point, StationConfig } from "../types/game";
-import type { EditorSelection, EditorTool } from "./editorTypes";
+import type { EditorItemSelection, EditorSelection, EditorTool } from "./editorTypes";
 import styles from "./EditorCanvas.module.css";
-import { decorationOrigin, decorationResizeHandle, hitDecorationShape, resizeDecorationFromHandle } from "./mapEdits";
+import { decorationToWorld, hitDecorationShape } from "./mapEdits";
 
-const MIN_ZOOM = 0.55;
 const MAX_ZOOM = 2.8;
 
 interface ViewBounds {
@@ -41,9 +40,9 @@ const editorPalettes: Record<MapTheme, EditorPalette> = {
     backgroundMid: "#edf4f8",
     backgroundEnd: "#dce9ee",
     grid: "rgba(52, 105, 155, 0.1)",
-    water: "rgba(136, 204, 249, 0.55)",
-    park: "rgba(154, 209, 174, 0.48)",
-    building: "rgba(182, 205, 220, 0.62)",
+    water: "#a9d7f4",
+    park: "#b9d9b7",
+    building: "#d3e0e7",
     roadEdge: "#7298b8",
     roadFill: "#f5fbff",
     roadDash: "rgba(91, 128, 158, 0.8)",
@@ -58,9 +57,9 @@ const editorPalettes: Record<MapTheme, EditorPalette> = {
     backgroundMid: "#194166",
     backgroundEnd: "#123454",
     grid: "rgba(158, 196, 232, 0.12)",
-    water: "rgba(37, 112, 177, 0.55)",
-    park: "rgba(42, 112, 103, 0.52)",
-    building: "rgba(73, 108, 144, 0.56)",
+    water: "#28628f",
+    park: "#2d665b",
+    building: "#365c7e",
     roadEdge: "#6f9bc0",
     roadFill: "#244b70",
     roadDash: "rgba(181, 213, 239, 0.72)",
@@ -77,15 +76,23 @@ interface EditorCanvasProps {
   level: LevelConfig;
   tool: EditorTool;
   selection: EditorSelection;
+  selectedItems?: EditorItemSelection[];
   roadStartId: string | null;
+  roadMode?: "connect" | "bend";
   onSelect: (selection: EditorSelection) => void;
-  onAddStation: (position: Point) => void;
+  onSelectItems?: (items: EditorItemSelection[]) => void;
+  onAddStation: (position: Point, isIntersection?: boolean) => void;
   onAddRoad: (stationId: string) => void;
-  onAddDecoration: (type: DecorationConfig["type"], position: Point) => void;
+  onAddDecoration: (type: DecorationConfig["type"], position: Point, shape: NonNullable<DecorationConfig["shape"]>) => void;
+  decorationShape: NonNullable<DecorationConfig["shape"]>;
+  onInsertEdgePoint: (edgeId: string, position: Point) => void;
   onMoveStation: (stationId: string, position: Point) => void;
   onMoveDecoration: (decorationId: string, position: Point) => void;
-  onResizeDecoration: (decorationId: string, width: number, height: number, position: Point) => void;
   onMoveEdgeControl: (edgeId: string, position: Point, index: number) => void;
+  onMoveSelected?: (items: EditorItemSelection[], delta: Point) => void;
+  onRotateSelected?: (items: EditorItemSelection[], angle: number, pivot: Point) => void;
+  onResizeSelected?: (items: EditorItemSelection[], bounds: NonNullable<ReturnType<typeof getSelectionBounds>>, handle: Point) => void;
+  onResizeCanvas: (width: number, height: number) => void;
   onBeginEdit: () => void;
   onEndEdit: () => void;
   onPointerPosition?: (position: Point | null) => void;
@@ -94,8 +101,12 @@ interface EditorCanvasProps {
 type DragState =
   | { type: "station"; id: string; offset: Point }
   | { type: "decoration"; id: string; offset: Point }
-  | { type: "resize"; id: string }
+  | { type: "resize"; items: EditorItemSelection[]; bounds: NonNullable<ReturnType<typeof getSelectionBounds>> }
   | { type: "edge"; id: string; index: number }
+  | { type: "multi"; items: EditorItemSelection[]; start: Point }
+  | { type: "canvas-resize" }
+  | { type: "marquee"; start: Point; current: Point }
+  | { type: "rotate"; items: EditorItemSelection[]; center: Point; startAngle: number }
   | { type: "pan"; startX: number; startY: number; moved: boolean }
   | { type: "add"; x: number; y: number; moved: boolean }
   | null;
@@ -164,20 +175,79 @@ function getContentViewBounds(level: LevelConfig): ViewBounds {
   };
 }
 
+function getDecorationBounds(decoration: NonNullable<LevelConfig["decorations"]>[number]) {
+  const centered = decoration.type === "water" || decoration.rotationOrigin === "center";
+  const left = centered ? -decoration.width / 2 : 0;
+  const top = centered ? -decoration.height / 2 : 0;
+  const corners = [
+    decorationToWorld(decoration, { x: left, y: top }),
+    decorationToWorld(decoration, { x: left + decoration.width, y: top }),
+    decorationToWorld(decoration, { x: left + decoration.width, y: top + decoration.height }),
+    decorationToWorld(decoration, { x: left, y: top + decoration.height }),
+  ];
+  return {
+    left: Math.min(...corners.map((point) => point.x)),
+    right: Math.max(...corners.map((point) => point.x)),
+    top: Math.min(...corners.map((point) => point.y)),
+    bottom: Math.max(...corners.map((point) => point.y)),
+  };
+}
+function getSelectionBounds(level: LevelConfig, items: EditorItemSelection[]) {
+  const points = items.flatMap((item) => {
+    if (item.type === "station") {
+      const station = level.stations.find((candidate) => candidate.id === item.id);
+      return station ? [
+        { x: station.position.x - 30, y: station.position.y - 30 },
+        { x: station.position.x + 30, y: station.position.y + 30 },
+      ] : [];
+    }
+    if (item.type === "decoration") {
+      const decoration = level.decorations?.find((candidate) => candidate.id === item.id);
+      if (!decoration) return [];
+      const centered = decoration.type === "water" || decoration.rotationOrigin === "center";
+      const left = centered ? -decoration.width / 2 : 0;
+      const top = centered ? -decoration.height / 2 : 0;
+      return [
+        decorationToWorld(decoration, { x: left, y: top }),
+        decorationToWorld(decoration, { x: left + decoration.width, y: top }),
+        decorationToWorld(decoration, { x: left + decoration.width, y: top + decoration.height }),
+        decorationToWorld(decoration, { x: left, y: top + decoration.height }),
+      ];
+    }
+    const edge = level.edges.find((candidate) => candidate.id === item.id);
+    const point = edge?.points[item.index];
+    return point ? [{ x: point.x - 8, y: point.y - 8 }, { x: point.x + 8, y: point.y + 8 }] : [];
+  });
+  if (!points.length) return null;
+  const left = Math.min(...points.map((point) => point.x));
+  const right = Math.max(...points.map((point) => point.x));
+  const top = Math.min(...points.map((point) => point.y));
+  const bottom = Math.max(...points.map((point) => point.y));
+  return { left, right, top, bottom, center: { x: (left + right) / 2, y: (top + bottom) / 2 } };
+}
+
 export function EditorCanvas({
   theme,
   level,
   tool,
   selection,
+  selectedItems = selection && selection.type !== "edge" ? [selection] : [],
   roadStartId,
+  roadMode = "connect",
   onSelect,
+  onSelectItems = () => {},
   onAddStation,
   onAddRoad,
   onAddDecoration,
+  decorationShape,
+  onInsertEdgePoint,
   onMoveStation,
   onMoveDecoration,
-  onResizeDecoration,
   onMoveEdgeControl,
+  onMoveSelected = () => {},
+  onRotateSelected = () => {},
+  onResizeSelected = () => {},
+  onResizeCanvas,
   onBeginEdit,
   onEndEdit,
   onPointerPosition,
@@ -188,10 +258,12 @@ export function EditorCanvas({
   const levelRef = useRef(level);
   const toolRef = useRef(tool);
   const selectionRef = useRef(selection);
+  const selectedItemsRef = useRef(selectedItems);
   const roadStartRef = useRef(roadStartId);
   const viewBoundsRef = useRef(getContentViewBounds(level));
   const dragRef = useRef<DragState>(null);
   const hoverRef = useRef<Point | null>(null);
+  const marqueeRef = useRef<{ start: Point; current: Point } | null>(null);
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   const pinchRef = useRef<{
     distance: number;
@@ -215,6 +287,7 @@ export function EditorCanvas({
   levelRef.current = level;
   toolRef.current = tool;
   selectionRef.current = selection;
+  selectedItemsRef.current = selectedItems;
   roadStartRef.current = roadStartId;
 
   const getWorldSize = () => ({
@@ -247,6 +320,23 @@ export function EditorCanvas({
     return { x: transform.x + point.x * transform.scale, y: transform.y + point.y * transform.scale };
   };
 
+  const minimumZoom = () => {
+    const view = viewRef.current;
+    const bounds = viewBoundsRef.current;
+    const fit = Math.min(view.width / bounds.width, view.height / bounds.height) * 0.9;
+    const world = getWorldSize();
+    return Math.max(0.04, Math.min(1, Math.min(view.width / world.width, view.height / world.height) / fit));
+  };
+
+  const centerCanvasAtZoom = () => {
+    const view = viewRef.current;
+    const bounds = viewBoundsRef.current;
+    const world = getWorldSize();
+    const scale = Math.min(view.width / bounds.width, view.height / bounds.height) * 0.9 * view.targetZoom;
+    view.targetPanX = (view.width - world.width * scale) / 2 - (view.width - bounds.width * scale) / 2 + bounds.x * scale;
+    view.targetPanY = (view.height - world.height * scale) / 2 - (view.height - bounds.height * scale) / 2 + bounds.y * scale;
+  };
+
   const zoomAround = (
     screenX: number,
     screenY: number,
@@ -257,7 +347,7 @@ export function EditorCanvas({
     const view = viewRef.current;
     const anchor = screenToWorld(screenX, screenY);
     view.targetZoom = Math.max(
-      MIN_ZOOM,
+      minimumZoom(),
       Math.min(MAX_ZOOM, view.targetZoom * factor),
     );
     const bounds = viewBoundsRef.current;
@@ -273,6 +363,7 @@ export function EditorCanvas({
       (anchor.y - bounds.y) * scale -
       (view.height - bounds.height * scale) / 2 +
       panDeltaY;
+    if (view.targetZoom <= minimumZoom() + 0.0001) centerCanvasAtZoom();
     setZoomLabel(Math.round(view.targetZoom * 100));
   };
 
@@ -320,12 +411,6 @@ export function EditorCanvas({
     const points = levelRef.current.edges.find((edge) => edge.id === current.id)?.points ?? [];
     if (points.length === 2) return [{ index: 1, x: (points[0]!.x + points[1]!.x) / 2, y: (points[0]!.y + points[1]!.y) / 2 }];
     return points.slice(1, -1).map((point, index) => ({ ...point, index: index + 1 }));
-  };
-
-  const selectedDecoration = () => {
-    const current = selectionRef.current;
-    if (current?.type !== "decoration") return null;
-    return levelRef.current.decorations?.find((decoration) => decoration.id === current.id) ?? null;
   };
 
   useEffect(() => {
@@ -387,6 +472,17 @@ export function EditorCanvas({
       context.strokeStyle = palette.grid;
       context.lineWidth = 1 / transform.scale;
       const world = getWorldSize();
+      context.save();
+      context.strokeStyle = palette.handleStroke;
+      context.lineWidth = 2 / transform.scale;
+      context.setLineDash([12 / transform.scale, 8 / transform.scale]);
+      context.strokeRect(0, 0, world.width, world.height);
+      context.setLineDash([]);
+      context.fillStyle = palette.handle;
+      context.fillRect(world.width - 10 / transform.scale, world.height - 10 / transform.scale, 20 / transform.scale, 20 / transform.scale);
+      context.strokeStyle = palette.handleStroke;
+      context.strokeRect(world.width - 10 / transform.scale, world.height - 10 / transform.scale, 20 / transform.scale, 20 / transform.scale);
+      context.restore();
       for (let x = 0; x <= world.width; x += 40) {
         context.beginPath();
         context.moveTo(x, 0);
@@ -402,38 +498,25 @@ export function EditorCanvas({
 
       for (const decoration of levelRef.current.decorations ?? []) {
         context.save();
-        if (decoration.type === "water") {
-          context.translate(
-            decoration.x + decoration.width / 2,
-            decoration.y + decoration.height / 2,
-          );
-          context.rotate(decoration.rotation ?? 0);
-          context.fillStyle = palette.water;
-          context.beginPath();
-          context.ellipse(
-            0,
-            0,
-            decoration.width / 2,
-            decoration.height / 2,
-            0,
-            0,
-            Math.PI * 2,
-          );
-          context.fill();
+        const centered = decoration.type === "water" || decoration.rotationOrigin === "center";
+        context.translate(centered ? decoration.x + decoration.width / 2 : decoration.x, centered ? decoration.y + decoration.height / 2 : decoration.y);
+        context.rotate(decoration.rotation ?? 0);
+        context.fillStyle = decoration.type === "water" ? palette.water : decoration.type === "park" ? palette.park : palette.building;
+        context.beginPath();
+        const shape = decoration.shape ?? (decoration.type === "water" ? "ellipse" : "rectangle");
+        const offsetX = centered ? -decoration.width / 2 : 0;
+        const offsetY = centered ? -decoration.height / 2 : 0;
+        if (shape === "ellipse") {
+          context.ellipse(offsetX + decoration.width / 2, offsetY + decoration.height / 2, decoration.width / 2, decoration.height / 2, 0, 0, Math.PI * 2);
+        } else if (shape === "triangle") {
+          context.moveTo(offsetX + decoration.width / 2, offsetY);
+          context.lineTo(offsetX + decoration.width, offsetY + decoration.height);
+          context.lineTo(offsetX, offsetY + decoration.height);
+          context.closePath();
         } else {
-          context.translate(decoration.x, decoration.y);
-          context.rotate(decoration.rotation ?? 0);
-          context.fillStyle = decoration.type === "park" ? palette.park : palette.building;
-          roundedRectPath(
-            context,
-            0,
-            0,
-            decoration.width,
-            decoration.height,
-            4,
-          );
-          context.fill();
+          roundedRectPath(context, offsetX, offsetY, decoration.width, decoration.height, 4);
         }
+        context.fill();
         context.restore();
       }
 
@@ -474,33 +557,6 @@ export function EditorCanvas({
         context.restore();
       }
 
-      for (const decoration of levelRef.current.decorations ?? []) {
-        if (
-          selectionRef.current?.type === "decoration" &&
-          selectionRef.current.id === decoration.id
-        ) {
-          const x = decoration.type === "water" ? -decoration.width / 2 : 0;
-          const y = decoration.type === "water" ? -decoration.height / 2 : 0;
-          const width = decoration.width;
-          const height = decoration.height;
-          context.save();
-          const origin = decorationOrigin(decoration);
-          context.translate(origin.x, origin.y);
-          context.rotate(decoration.rotation ?? 0);
-          context.strokeStyle = palette.selected;
-          context.lineWidth = 2 / transform.scale;
-          context.setLineDash([6 / transform.scale, 4 / transform.scale]);
-          context.strokeRect(x, y, width, height);
-          context.setLineDash([]);
-          context.fillStyle = palette.handle;
-          context.strokeStyle = palette.handleStroke;
-          context.lineWidth = 2 / transform.scale;
-          context.fillRect(x + width - 7, y + height - 7, 14, 14);
-          context.strokeRect(x + width - 7, y + height - 7, 14, 14);
-          context.restore();
-        }
-      }
-
       const stationById = new Map(levelRef.current.stations.map((station) => [station.id, station]));
 
       if (roadStartRef.current) {
@@ -531,6 +587,25 @@ export function EditorCanvas({
         const markerUnit = 1 / transform.scale;
         context.save();
         context.translate(point.x, point.y);
+        if (station.isIntersection) {
+          context.beginPath();
+          context.arc(0, 0, 9 * markerUnit, 0, Math.PI * 2);
+          context.fillStyle = palette.roadEdge;
+          context.fill();
+          context.strokeStyle = palette.roadFill;
+          context.lineWidth = 3 * markerUnit;
+          context.stroke();
+          context.fillStyle = palette.stationLabel;
+          context.font = `700 ${Math.max(16, 16 * markerUnit)}px "Microsoft YaHei", sans-serif`;
+          context.textAlign = "center";
+          context.textBaseline = "middle";
+          context.strokeStyle = palette.stationLabelStroke;
+          context.lineWidth = 4 * markerUnit;
+          context.strokeText("路口", 0, 25 * markerUnit);
+          context.fillText("路口", 0, 25 * markerUnit);
+          context.restore();
+          continue;
+        }
         if (selected) {
           context.beginPath();
           context.arc(
@@ -597,6 +672,73 @@ export function EditorCanvas({
       }
 
       context.restore();
+      context.save();
+      context.translate(transform.x, transform.y);
+      context.scale(transform.scale, transform.scale);
+      for (const item of selectedItemsRef.current) {
+        if (item.type === "edgePoint") {
+          const point = levelRef.current.edges.find((edge) => edge.id === item.id)?.points[item.index];
+          if (point) {
+            context.save();
+            context.strokeStyle = palette.selected;
+            context.lineWidth = 2 / transform.scale;
+            context.beginPath();
+            context.arc(point.x, point.y, 9 / transform.scale, 0, Math.PI * 2);
+            context.stroke();
+            context.restore();
+          }
+        }
+      }
+      const selectionBounds = getSelectionBounds(levelRef.current, selectedItemsRef.current);
+      if (selectionBounds && selectedItemsRef.current.length > 0) {
+        context.strokeStyle = palette.selected;
+        context.lineWidth = 2 / transform.scale;
+        context.setLineDash([7 / transform.scale, 5 / transform.scale]);
+        context.strokeRect(selectionBounds.left, selectionBounds.top, selectionBounds.right - selectionBounds.left, selectionBounds.bottom - selectionBounds.top);
+        context.setLineDash([]);
+        const handleSize = 12 / transform.scale;
+        context.fillStyle = palette.handle;
+        context.strokeStyle = palette.handleStroke;
+        context.lineWidth = 2 / transform.scale;
+        context.fillRect(selectionBounds.right - handleSize / 2, selectionBounds.bottom - handleSize / 2, handleSize, handleSize);
+        context.strokeRect(selectionBounds.right - handleSize / 2, selectionBounds.bottom - handleSize / 2, handleSize, handleSize);
+        context.beginPath();
+        const rotateHandleY = selectionBounds.top - 20 / transform.scale;
+        context.moveTo(selectionBounds.right, selectionBounds.top);
+        context.lineTo(selectionBounds.right, rotateHandleY);
+        context.stroke();
+        context.beginPath();
+        context.arc(selectionBounds.right, rotateHandleY, 10 / transform.scale, 0, Math.PI * 2);
+        context.fillStyle = palette.handle;
+        context.fill();
+        context.strokeStyle = palette.handleStroke;
+        context.lineWidth = 2 / transform.scale;
+        context.stroke();
+        context.beginPath();
+        context.arc(selectionBounds.right, rotateHandleY, 5 / transform.scale, Math.PI * 0.15, Math.PI * 1.35);
+        context.stroke();
+        context.beginPath();
+        context.moveTo(selectionBounds.right + 3 / transform.scale, rotateHandleY - 4 / transform.scale);
+        context.lineTo(selectionBounds.right + 5 / transform.scale, rotateHandleY + 1 / transform.scale);
+        context.lineTo(selectionBounds.right, rotateHandleY - 1 / transform.scale);
+        context.stroke();
+      }
+      context.restore();
+      const marquee = marqueeRef.current;
+      if (marquee) {
+        const left = Math.min(marquee.start.x, marquee.current.x);
+        const top = Math.min(marquee.start.y, marquee.current.y);
+        const width = Math.abs(marquee.current.x - marquee.start.x);
+        const height = Math.abs(marquee.current.y - marquee.start.y);
+        context.save();
+        context.fillStyle = "rgba(78, 168, 255, 0.14)";
+        context.strokeStyle = palette.selected;
+        context.lineWidth = 1.5;
+        context.setLineDash([6, 4]);
+        context.fillRect(left, top, width, height);
+        context.strokeRect(left, top, width, height);
+        context.restore();
+      }
       frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);
@@ -627,13 +769,14 @@ export function EditorCanvas({
   const finishDragEdit = () => {
     const drag = dragRef.current;
     dragRef.current = null;
-    if (drag && ["station", "decoration", "resize", "edge"].includes(drag.type)) onEndEdit();
+    if (drag && ["station", "decoration", "resize", "edge", "multi"].includes(drag.type)) onEndEdit();
   };
 
   const cancelGesture = () => {
     finishDragEdit();
     pointersRef.current.clear();
     pinchRef.current = null;
+    marqueeRef.current = null;
     suppressGestureRef.current = false;
   };
 
@@ -671,20 +814,52 @@ export function EditorCanvas({
       return;
     }
 
-    if (activeTool === "station" || activeTool === "water" || activeTool === "park" || activeTool === "building") {
-      dragRef.current = { type: "add", x: screen.x, y: screen.y, moved: false };
+    const worldSize = getWorldSize();
+    if (activeTool === "select" && Math.hypot(world.x - worldSize.width, world.y - worldSize.height) * getTransform().scale <= 24) {
+      onBeginEdit();
+      dragRef.current = { type: "canvas-resize" };
       return;
     }
 
     if (activeTool === "road") {
       if (station) onAddRoad(station.id);
+      else if (roadMode === "bend" && edge) onInsertEdgePoint(edge.id, { x: snap(world.x), y: snap(world.y) });
       return;
     }
 
     const transform = getTransform();
+    const selectedItems = selectedItemsRef.current;
+    const selectionBounds = getSelectionBounds(levelRef.current, selectedItems);
+    if (activeTool === "select" && selectionBounds && selectedItems.length > 0 &&
+      Math.hypot(world.x - selectionBounds.right, world.y - (selectionBounds.top - 20 / transform.scale)) * transform.scale <= 16) {
+      onBeginEdit();
+      dragRef.current = {
+        type: "rotate",
+        items: selectedItems,
+        center: selectionBounds.center,
+        startAngle: Math.atan2(world.y - selectionBounds.center.y, world.x - selectionBounds.center.x),
+      };
+      return;
+    }
+    if (activeTool === "select" && selectionBounds && selectedItems.length > 0 &&
+      Math.hypot(world.x - selectionBounds.right, world.y - selectionBounds.bottom) * transform.scale <= 16) {
+      onBeginEdit();
+      dragRef.current = { type: "resize", items: selectedItems, bounds: selectionBounds };
+      return;
+    }
     const edgeHandle = selectedEdgeHandles().find((handle) =>
       Math.hypot(world.x - handle.x, world.y - handle.y) * transform.scale <= 14,
     );
+    const selectedControlPoint = selectedItems.find((item) => {
+      if (item.type !== "edgePoint") return false;
+      const point = levelRef.current.edges.find((candidate) => candidate.id === item.id)?.points[item.index];
+      return point ? Math.hypot(world.x - point.x, world.y - point.y) * transform.scale <= 14 : false;
+    });
+    if (selectedControlPoint) {
+      onBeginEdit();
+      dragRef.current = { type: "multi", items: selectedItems, start: { x: world.x, y: world.y } };
+      return;
+    }
     if (edgeHandle) {
       const current = selectionRef.current;
       if (current?.type === "edge") {
@@ -694,23 +869,20 @@ export function EditorCanvas({
       }
     }
 
-    const selectedDecorationConfig = selectedDecoration();
-    if (selectedDecorationConfig) {
-      const { x: handleX, y: handleY } = decorationResizeHandle(selectedDecorationConfig);
-      if (
-        Math.hypot(world.x - handleX, world.y - handleY) *
-          transform.scale <=
-        18
-      ) {
-        onBeginEdit();
-        dragRef.current = { type: "resize", id: selectedDecorationConfig.id };
+    const selected = selectionRef.current;
+    const canEditExisting = activeTool === "select";
+    if (station && (canEditExisting || (selected?.type === "station" && selected.id === station.id))) {
+      onSelect({ type: "station", id: station.id });
+      onSelectItems(
+        selectedItemsRef.current.some((item) => item.type === "station" && item.id === station.id)
+          ? selectedItemsRef.current
+          : [{ type: "station", id: station.id }],
+      );
+      onBeginEdit();
+      if (selectedItemsRef.current.some((item) => item.type === "station" && item.id === station.id) && selectedItemsRef.current.length > 1) {
+        dragRef.current = { type: "multi", items: selectedItemsRef.current, start: { x: world.x, y: world.y } };
         return;
       }
-    }
-
-    if (station) {
-      onSelect({ type: "station", id: station.id });
-      onBeginEdit();
       dragRef.current = {
         type: "station",
         id: station.id,
@@ -721,9 +893,18 @@ export function EditorCanvas({
       };
       return;
     }
-    if (decoration) {
+    if (decoration && (canEditExisting || (selected?.type === "decoration" && selected.id === decoration.id))) {
       onSelect({ type: "decoration", id: decoration.id });
+      onSelectItems(
+        selectedItemsRef.current.some((item) => item.type === "decoration" && item.id === decoration.id)
+          ? selectedItemsRef.current
+          : [{ type: "decoration", id: decoration.id }],
+      );
       onBeginEdit();
+      if (selectedItemsRef.current.some((item) => item.type === "decoration" && item.id === decoration.id) && selectedItemsRef.current.length > 1) {
+        dragRef.current = { type: "multi", items: selectedItemsRef.current, start: { x: world.x, y: world.y } };
+        return;
+      }
       dragRef.current = {
         type: "decoration",
         id: decoration.id,
@@ -731,8 +912,18 @@ export function EditorCanvas({
       };
       return;
     }
-    if (edge) {
+    if (edge && (canEditExisting || (selected?.type === "edge" && selected.id === edge.id))) {
+      onSelectItems([]);
       onSelect({ type: "edge", id: edge.id });
+      return;
+    }
+    if (["station", "intersection", "water", "park", "building"].includes(activeTool)) {
+      dragRef.current = { type: "add", x: screen.x, y: screen.y, moved: false };
+      return;
+    }
+    if (activeTool === "marquee" && event.button === 0) {
+      marqueeRef.current = { start: screen, current: screen };
+      dragRef.current = { type: "marquee", start: screen, current: screen };
       return;
     }
     dragRef.current = { type: "pan", startX: screen.x, startY: screen.y, moved: false };
@@ -794,11 +985,36 @@ export function EditorCanvas({
       return;
     }
 
+    if (drag.type === "marquee") {
+      drag.current = screen;
+      marqueeRef.current = { start: drag.start, current: screen };
+      return;
+    }
+
     const worldSize = getWorldSize();
+    if (drag.type === "multi") {
+      onMoveSelected(drag.items, {
+        x: snap(world.x - drag.start.x),
+        y: snap(world.y - drag.start.y),
+      });
+      return;
+    }
+    if (drag.type === "rotate") {
+      const angle = Math.atan2(world.y - drag.center.y, world.x - drag.center.x) - drag.startAngle;
+      onRotateSelected(drag.items, angle, drag.center);
+      return;
+    }
     const position = {
       x: snap(Math.max(1, Math.min(worldSize.width - 1, world.x))),
       y: snap(Math.max(1, Math.min(worldSize.height - 1, world.y))),
     };
+    if (drag.type === "canvas-resize") {
+      onResizeCanvas(
+        Math.max(720, Math.min(5000, Math.round(world.x))),
+        Math.max(720, Math.min(5000, Math.round(world.y))),
+      );
+      return;
+    }
     if (drag.type === "station") {
       onMoveStation(drag.id, {
         x: snap(
@@ -823,11 +1039,7 @@ export function EditorCanvas({
       });
     }
     if (drag.type === "resize") {
-      const decoration = levelRef.current.decorations?.find((item) => item.id === drag.id);
-      if (decoration) {
-        const resized = resizeDecorationFromHandle(decoration, position);
-        onResizeDecoration(drag.id, resized.width, resized.height, { x: resized.x, y: resized.y });
-      }
+      onResizeSelected(drag.items, drag.bounds, position);
     }
   };
 
@@ -841,21 +1053,53 @@ export function EditorCanvas({
       y: snap(Math.max(1, Math.min(worldSize.height - 1, world.y))),
     };
     const drag = suppressGestureRef.current ? null : dragRef.current;
+    if (drag?.type === "marquee") {
+      const start = screenToWorld(drag.start.x, drag.start.y);
+      const end = screenToWorld(drag.current.x, drag.current.y);
+      const left = Math.min(start.x, end.x);
+      const right = Math.max(start.x, end.x);
+      const top = Math.min(start.y, end.y);
+      const bottom = Math.max(start.y, end.y);
+      const items: EditorItemSelection[] = [
+        ...levelRef.current.stations
+          .filter((station) => station.position.x >= left && station.position.x <= right && station.position.y >= top && station.position.y <= bottom)
+          .map((station) => ({ type: "station" as const, id: station.id })),
+        ...(levelRef.current.decorations ?? [])
+          .filter((decoration) => {
+            const bounds = getDecorationBounds(decoration);
+            return bounds.left <= right && bounds.right >= left && bounds.top <= bottom && bounds.bottom >= top;
+          })
+          .map((decoration) => ({ type: "decoration" as const, id: decoration.id })),
+        ...levelRef.current.edges.flatMap((edge) => edge.points.flatMap((point, index) => {
+          const radius = 12 / getTransform().scale;
+          return index > 0 && index < edge.points.length - 1 && point.x + radius >= left && point.x - radius <= right && point.y + radius >= top && point.y - radius <= bottom
+            ? [{ type: "edgePoint" as const, id: edge.id, index }]
+            : [];
+        })),
+      ];
+      onSelectItems(items);
+      const first = items[0];
+      onSelect(first?.type === "station" ? { type: "station", id: first.id } : first?.type === "decoration" ? { type: "decoration", id: first.id } : null);
+      marqueeRef.current = null;
+    }
     if (drag?.type === "add" && !drag.moved) {
-      if (toolRef.current === "station") onAddStation(position);
-      else if (toolRef.current === "water") onAddDecoration("water", position);
-      else if (toolRef.current === "park") onAddDecoration("park", position);
-      else if (toolRef.current === "building") onAddDecoration("building", position);
+      if (toolRef.current === "station") onAddStation(position, false);
+      else if (toolRef.current === "intersection") onAddStation(position, true);
+      else if (toolRef.current === "water") onAddDecoration("water", position, decorationShape);
+      else if (toolRef.current === "park") onAddDecoration("park", position, decorationShape);
+      else if (toolRef.current === "building") onAddDecoration("building", position, decorationShape);
     }
     if (
       drag &&
-      ["station", "decoration", "resize", "edge"].includes(drag.type)
+      ["station", "decoration", "resize", "edge", "multi", "rotate", "canvas-resize"].includes(drag.type)
     ) {
       onEndEdit();
     } else if (drag?.type === "pan" && !drag.moved) {
+      onSelectItems([]);
       onSelect(null);
     }
     dragRef.current = null;
+    if (drag?.type !== "marquee") marqueeRef.current = null;
     if (pointersRef.current.size === 1) {
       pinchRef.current = null;
     } else if (pointersRef.current.size === 0) {
@@ -869,7 +1113,8 @@ export function EditorCanvas({
 
   const zoom = (factor: number) => {
     const view = viewRef.current;
-    view.targetZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, view.targetZoom * factor));
+    view.targetZoom = Math.max(minimumZoom(), Math.min(MAX_ZOOM, view.targetZoom * factor));
+    if (view.targetZoom <= minimumZoom() + 0.0001) centerCanvasAtZoom();
     setZoomLabel(Math.round(view.targetZoom * 100));
   };
 

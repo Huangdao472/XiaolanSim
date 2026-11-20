@@ -45,6 +45,7 @@ export default function App() {
   const [selectedLevelIndex, setSelectedLevelIndex] = useState(1);
   const [returnToLevelMenu, setReturnToLevelMenu] = useState(false);
   const [activeLevel, setActiveLevel] = useState<LevelConfig>(mainMenuMap);
+  const [editorInitialLevel, setEditorInitialLevel] = useState<LevelConfig | undefined>();
   const [activeLevelNumber, setActiveLevelNumber] = useState(1);
   const [customRun, setCustomRun] = useState(false);
   const [customReturn, setCustomReturn] = useState<"workshop" | "editor">("workshop");
@@ -256,13 +257,14 @@ export default function App() {
   } else if (screen === "workshop") {
     content = <WorkshopScreen
       onBack={() => setScreen("menu")}
-      onOpenEditor={() => setScreen("editor")}
+      onOpenEditor={(level) => { setEditorInitialLevel(level); setScreen("editor"); }}
       onPlaytest={(level) => loadCustomLevel(level, "workshop")}
     />;
   } else if (screen === "editor") {
     content = (
       <EditorScreen
         theme={theme}
+        initialLevel={editorInitialLevel}
         onExit={() => setScreen("workshop")}
         onPlaytest={(level) => loadCustomLevel(level, "editor")}
       />

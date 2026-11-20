@@ -13,6 +13,12 @@ export const starScoreThresholds = campaign.starScoreThresholds;
 export * from '../src/content/campaignProgress';
 export * from '../src/content/runSave';
 export * from '../src/sim/pathfinding';
+export {
+  resolveOriginWeights as testResolveOriginWeights,
+  resolveDestinationKindWeights as testResolveDestinationKindWeights,
+  defaultFlowConfig as testDefaultFlowConfig,
+  inferFlowConfig as testInferFlowConfig,
+} from '../src/sim/personFlow';
 export * from '../src/sim/GameEngine';
 export * from '../src/editor/mapEdits';
 export * from '../src/render/MapRenderer';

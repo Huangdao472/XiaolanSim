@@ -49,17 +49,26 @@ export function WorkshopMapPreview({ level, className, fitContent = false }: { l
     : { x: -30, y: -30, width: width + 60, height: height + 60 };
   return <svg className={`${styles.preview}${className ? ` ${className}` : ""}`} viewBox={viewBox} role="img" aria-label={`${level.name}地图示意图`}>
     <rect {...backgroundBounds} fill="var(--panel-soft)" />
-    {level.decorations?.map((item) => item.type === "water"
-      ? <ellipse key={item.id} cx={item.x + item.width / 2} cy={item.y + item.height / 2} rx={item.width / 2} ry={item.height / 2} transform={`rotate(${(item.rotation ?? 0) * 180 / Math.PI} ${item.x + item.width / 2} ${item.y + item.height / 2})`} fill="var(--mint-pale)" />
-      : <rect key={item.id} x={item.x} y={item.y} width={item.width} height={item.height} transform={`rotate(${(item.rotation ?? 0) * 180 / Math.PI} ${item.x} ${item.y})`} fill={item.type === "park" ? "var(--line)" : "var(--line-strong)"} />)}
+    {level.decorations?.map((item) => {
+      const shape = item.shape ?? (item.type === "water" ? "ellipse" : "rectangle");
+      const fill = item.type === "water" ? "var(--mint-pale)" : item.type === "park" ? "var(--line)" : "var(--line-strong)";
+      const rotation = (item.rotation ?? 0) * 180 / Math.PI;
+      const cx = item.x + item.width / 2;
+      const cy = item.y + item.height / 2;
+      return shape === "ellipse"
+        ? <ellipse key={item.id} cx={cx} cy={cy} rx={item.width / 2} ry={item.height / 2} transform={`rotate(${rotation} ${cx} ${cy})`} fill={fill} />
+        : shape === "triangle"
+          ? <polygon key={item.id} points={`${cx},${item.y} ${item.x + item.width},${item.y + item.height} ${item.x},${item.y + item.height}`} transform={`rotate(${rotation} ${cx} ${cy})`} fill={fill} />
+          : <rect key={item.id} x={item.x} y={item.y} width={item.width} height={item.height} transform={`rotate(${rotation} ${item.x} ${item.y})`} fill={fill} />;
+    })}
     {level.edges.map((edge) => <polyline key={edge.id} points={edge.points.map((point) => `${point.x},${point.y}`).join(" ")} fill="none" stroke="var(--ink-muted)" strokeWidth={edge.arterial ? 7 : 4} strokeLinejoin="round" />)}
-    {level.stations.map((station) => <g key={station.id}><circle cx={station.position.x} cy={station.position.y} r={11} fill="var(--surface)" stroke="var(--teal)" strokeWidth="4" /><title>{station.name}</title></g>)}
+    {level.stations.map((station) => <g key={station.id}><circle cx={station.position.x} cy={station.position.y} r={station.isIntersection ? 6 : 11} fill={station.isIntersection ? "var(--panel-soft)" : "var(--surface)"} stroke="var(--teal)" strokeWidth={station.isIntersection ? 3 : 4} /><title>{station.name}</title></g>)}
   </svg>;
 }
 
 export function WorkshopScreen({ onBack, onOpenEditor, onPlaytest }: {
   onBack: () => void;
-  onOpenEditor: () => void;
+  onOpenEditor: (level?: LevelConfig) => void;
   onPlaytest: (level: LevelConfig) => void;
 }) {
   const [selected, setSelected] = useState<WorkshopMap | null>(null);
@@ -130,12 +139,13 @@ export function WorkshopScreen({ onBack, onOpenEditor, onPlaytest }: {
         <p className={styles.note}>示例来源：{selected.sampleSource}。只读精选地图；下载 JSON 后可在编辑器导入修改。统计仅反映本机操作。</p>
         <div className={styles.actions}>
           <button type="button" className={styles.primary} onClick={() => onPlaytest(selected.level)}><Icon name="play" />一键试玩</button>
+          <button type="button" onClick={() => onOpenEditor(selected.level)}><Icon name="build" />在编辑器中打开</button>
           <button type="button" onClick={() => download(selected)}><Icon name="download" />下载 JSON</button>
           <button type="button" aria-pressed={activity.favorites.includes(selected.id)} onClick={() => commit(toggleWorkshopFavorite(activity, selected.id))}><FavoriteIcon filled={activity.favorites.includes(selected.id)} />{activity.favorites.includes(selected.id) ? "已收藏" : "收藏"}</button>
         </div>
       </div>
     </article> : <>
-      <button type="button" className={styles.editor} onClick={onOpenEditor}><span className={styles.editorIcon}><Icon name="build" size={38} /></span><span><strong>自定义地图编辑器</strong><small>绘制道路、布置站点，创建自己的校园</small></span><Icon name="chevron" size={26} /></button>
+      <button type="button" className={styles.editor} onClick={() => onOpenEditor()}><span className={styles.editorIcon}><Icon name="build" size={38} /></span><span><strong>自定义地图编辑器</strong><small>绘制道路、布置站点，创建自己的校园</small></span><Icon name="chevron" size={26} /></button>
       <div className={styles.collectionHeading}><h2>官方地图</h2><p>西海岸校区示例集 · 下载与收藏统计仅限本机</p></div>
       <section className={styles.grid} aria-label="官方地图"><div className={styles.cardGrid}>
         {officialWorkshopMaps.map((map) => <button ref={(element) => { cardRefs.current[map.id] = element; }} key={map.id} type="button" className={styles.mapCard} onClick={() => { setNotice(""); setSelected(map); }} aria-label={`查看${map.level.name}详情`}>

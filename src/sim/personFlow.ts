@@ -73,6 +73,7 @@ function stationsForKind(level: LevelConfig, kind: StationKind, excludedId?: str
   return level.stations.filter(
     (station) =>
       station.kind === kind &&
+      !station.isIntersection &&
       station.id !== excludedId &&
       stationPopulation(station) > 0,
   );
@@ -104,7 +105,7 @@ export function resolveOriginWeights(level: LevelConfig, window: DemandWindow) {
     }
     return normalizeWeights(originWeights);
   }
-  return normalizeWeights(window.originWeights ?? {});
+  return normalizeWeights(Object.fromEntries(Object.entries(window.originWeights ?? {}).filter(([id]) => !level.stations.find((station) => station.id === id)?.isIntersection)));
 }
 
 export function resolveDestinationKindWeights(
@@ -113,7 +114,7 @@ export function resolveDestinationKindWeights(
   fromStationId: string,
 ) {
   const from = level.stations.find((station) => station.id === fromStationId);
-  if (!from) return {};
+  if (!from || from.isIntersection) return {};
   const source = sourceRuleFor(window, from.kind);
   if (!source) return {};
 
@@ -162,7 +163,7 @@ export function resolveDemandWeights(
     originWeights,
     destinationWeights: semantic
       ? semanticDestinationWeights(level, window, originWeights)
-      : normalizeWeights(window.destinationWeights ?? {}),
+      : normalizeWeights(Object.fromEntries(Object.entries(window.destinationWeights ?? {}).filter(([id]) => !level.stations.find((station) => station.id === id)?.isIntersection))),
   };
 }
 
@@ -208,26 +209,28 @@ function sourceRule(
 export function defaultFlowConfig(window: DemandWindow): DemandFlowConfig {
   const minute = window.startMinute;
   if (minute < 480) {
-    const destinations = { teaching: 0.5, academy: 0.35, study: 0.1, life: 0.05 };
+    const dormitoryDestinations = { teaching: 0.42, academy: 0.28, study: 0.2, life: 0.1 };
+    const returnDestinations = { study: 0.15, life: 0.85 };
     return {
       sources: [
-        sourceRule("dormitory", 0.82, destinations),
-        sourceRule("life", 0.1, destinations),
-        sourceRule("study", 0.06, destinations),
-        sourceRule("teaching", 0.02, destinations),
-        sourceRule("academy", 0, destinations),
+        sourceRule("dormitory", 0.72, dormitoryDestinations),
+        sourceRule("teaching", 0.08, returnDestinations),
+        sourceRule("academy", 0.04, returnDestinations),
+        sourceRule("study", 0.06, { teaching: 0.35, academy: 0.3, life: 0.2, dormitory: 0.15 }),
+        sourceRule("life", 0.1, { teaching: 0.3, academy: 0.2, study: 0.2, dormitory: 0.3 }),
       ],
     };
   }
   if (minute < 690) {
-    const destinations = { dormitory: 0.35, life: 0.25, study: 0.2, academy: 0.15, teaching: 0.05 };
+    const dormitoryDestinations = { teaching: 0.42, academy: 0.28, study: 0.2, life: 0.1 };
+    const returnDestinations = { study: 0.15, life: 0.85 };
     return {
       sources: [
-        sourceRule("academy", 0.55, destinations),
-        sourceRule("teaching", 0.25, destinations),
-        sourceRule("study", 0.1, destinations),
-        sourceRule("life", 0.1, destinations),
-        sourceRule("dormitory", 0, destinations),
+        sourceRule("dormitory", 0.72, dormitoryDestinations),
+        sourceRule("teaching", 0.08, returnDestinations),
+        sourceRule("academy", 0.04, returnDestinations),
+        sourceRule("study", 0.06, { teaching: 0.35, academy: 0.3, life: 0.2, dormitory: 0.15 }),
+        sourceRule("life", 0.1, { teaching: 0.3, academy: 0.2, study: 0.2, dormitory: 0.3 }),
       ],
     };
   }

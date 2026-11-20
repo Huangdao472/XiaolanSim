@@ -18,7 +18,7 @@ import type {
 } from "../types/game";
 import { isGameEngineSnapshot } from "./snapshot";
 import { studentVoiceLines } from "../content/studentVoices";
-import { findShortestPath, pathTravelMinutes } from "./pathfinding";
+import { findShortestPath, pathTravelMinutes, scaleTimedRouteSegments } from "./pathfinding";
 import { createRandom, type SeededRandom } from "./random";
 import {
   resolveDemandWeights,
@@ -81,6 +81,7 @@ export function stationOccupancy(station: StationState) {
 
 export function stationBikeLimit(level: LevelConfig, stationId: string) {
   const station = level.stations.find((item) => item.id === stationId);
+  if (station?.isIntersection) return 0;
   return Math.max(1, Math.min(station?.capacity ?? 1, level.unit.bikeLimit));
 }
 
@@ -102,33 +103,35 @@ export class GameEngine {
     this.random = createRandom(seed);
     this.nextVoiceMinute = level.startMinute + 6;
     const clonedLevel = structuredClone(level);
-    const hasTruckAllocations = clonedLevel.stations.some(
+    const operationalStations = clonedLevel.stations.filter((station) => !station.isIntersection);
+    const fallbackStationId = operationalStations[0]?.id ?? clonedLevel.unit.truckStartStationId;
+    const hasTruckAllocations = operationalStations.some(
       (station) => station.initialTrucks !== undefined,
     );
     const truckStartStations = hasTruckAllocations
-      ? clonedLevel.stations.flatMap((station) =>
+      ? operationalStations.flatMap((station) =>
           Array.from({ length: station.initialTrucks ?? 0 }, () => station.id),
         )
       : Array.from(
           { length: clonedLevel.unit.truckCount },
           () => clonedLevel.unit.truckStartStationId,
-        );
+        ).map((stationId) => clonedLevel.stations.find((station) => station.id === stationId)?.isIntersection ? fallbackStationId : stationId);
     while (truckStartStations.length < clonedLevel.unit.truckCount) {
-      truckStartStations.push(clonedLevel.unit.truckStartStationId);
+      truckStartStations.push(fallbackStationId);
     }
-    const hasWorkerAllocations = clonedLevel.stations.some(
+    const hasWorkerAllocations = operationalStations.some(
       (station) => station.initialWorkers !== undefined,
     );
     const workerStartStations = hasWorkerAllocations
-      ? clonedLevel.stations.flatMap((station) =>
+      ? operationalStations.flatMap((station) =>
           Array.from({ length: station.initialWorkers ?? 0 }, () => station.id),
         )
       : Array.from(
           { length: clonedLevel.unit.workerCount },
           () => clonedLevel.unit.truckStartStationId,
-        );
+        ).map((stationId) => clonedLevel.stations.find((station) => station.id === stationId)?.isIntersection ? fallbackStationId : stationId);
     while (workerStartStations.length < clonedLevel.unit.workerCount) {
-      workerStartStations.push(clonedLevel.unit.truckStartStationId);
+      workerStartStations.push(fallbackStationId);
     }
     const workers: WorkerUnitState[] = Array.from(
       { length: workerStartStations.length },
@@ -432,6 +435,7 @@ export class GameEngine {
       phaseMinutesRemaining: loadingMinutes,
       routeMinutes: transferMinutes,
       route: path.points,
+      routeSegments: scaleTimedRouteSegments(path.segments, path.minutes > 0 ? transferMinutes / path.minutes : 1),
     };
 
     if (!unit.wageCharged) {
@@ -471,6 +475,7 @@ export class GameEngine {
       phaseMinutesRemaining: truckMinutes,
       routeMinutes: truckMinutes,
       route: path.points,
+      routeSegments: scaleTimedRouteSegments(path.segments, path.minutes > 0 ? truckMinutes / path.minutes : 1),
     };
     this.log(
       "info",
@@ -511,6 +516,7 @@ export class GameEngine {
       phaseMinutesRemaining: minutes,
       routeMinutes: minutes,
       route: path.points,
+      routeSegments: scaleTimedRouteSegments(path.segments, path.minutes > 0 ? minutes / path.minutes : 1),
     };
     this.log(
       "info",
@@ -631,7 +637,7 @@ export class GameEngine {
       );
       if (destinationKind) {
         const destinations = this.state.level.stations
-          .filter((station) => station.kind === destinationKind && station.id !== fromId)
+          .filter((station) => !station.isIntersection && station.kind === destinationKind && station.id !== fromId)
           .map((station) => {
             const stateStation = this.getStation(station.id);
             const pressure = 1 + (stateStation?.waitingStudents ?? 0) / Math.max(8, station.capacity * 0.55);
@@ -646,7 +652,7 @@ export class GameEngine {
     }
 
     const educationStations = this.state.level.stations.filter(
-      (station) => station.kind === "teaching" || station.kind === "academy",
+      (station) => !station.isIntersection && (station.kind === "teaching" || station.kind === "academy"),
     );
     const configured = new Map(Object.entries(window.destinationWeights ?? {}));
     const educationWeight = educationStations.reduce(
@@ -657,7 +663,7 @@ export class GameEngine {
 
     for (const [stationId, baseWeight] of configured) {
       const config = this.getConfig(stationId);
-      if (!config || stationId === fromId || baseWeight <= 0) continue;
+      if (!config || config.isIntersection || stationId === fromId || baseWeight <= 0) continue;
       if (config.kind !== "teaching" && config.kind !== "academy") {
         choices.push({ value: stationId, weight: baseWeight });
       }
@@ -688,7 +694,7 @@ export class GameEngine {
     for (let index = 0; index < count; index += 1) {
       const destinationId =
         this.chooseDestination(stationId) ??
-        this.state.level.stations.find((candidate) => candidate.id !== stationId)?.id;
+        this.state.level.stations.find((candidate) => !candidate.isIntersection && candidate.id !== stationId)?.id;
       if (!destinationId) return;
       station.waitingQueue.push({
         id: this.waitingSequence,
@@ -775,6 +781,7 @@ export class GameEngine {
           fromId: station.id,
           toId: destinationId,
           route: path.points,
+          routeSegments: scaleTimedRouteSegments(path.segments, path.minutes > 0 ? routeMinutes / path.minutes : 1),
           startedAt: this.state.gameMinute,
           arrivesAt: this.state.gameMinute + routeMinutes,
           batteryAtStart: this.random.between(0.27, 0.98),
