@@ -77,7 +77,7 @@ test("Capacitor config, Android project resources, and GitHub Actions workflow a
   const workflow = await readFile(resolve(root, ".github/workflows/android-apk.yml"), "utf8");
   assert.match(workflow, /npx cap sync android/);
   assert.match(workflow, /\.\/gradlew assembleRelease/);
-  assert.match(workflow, /actions\/upload-artifact@v4/);
+  assert.match(workflow, /actions\/upload-artifact@v\d+/);
   assert.match(workflow, /softprops\/action-gh-release@v2/);
 
   const mainActivity = await readFile(

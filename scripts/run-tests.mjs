@@ -26,7 +26,10 @@ const workshop = resolve('.checks/workshop-components.mjs');
 run(esbuild, ['scripts/workshop-test-entry.ts', '--bundle', '--platform=node', '--format=esm', '--jsx=automatic',
   '--alias:react=./scripts/editor-test-hooks.mjs', '--alias:react/jsx-runtime=./scripts/editor-test-hooks.mjs',
   '--loader:.css=empty', `--outfile=${workshop}`]);
-run(process.execPath, ['--test', '--test-isolation=none',
+const nodeMajor = Number(process.versions.node.split('.')[0]);
+const testArgs = ['--test'];
+if (nodeMajor >= 23) testArgs.push('--test-isolation=none');
+run(process.execPath, [...testArgs,
   'scripts/routes.test.mjs', 'scripts/audio.test.mjs',
   'scripts/engine-regressions.test.mjs', 'scripts/editor-regressions.test.mjs',
   'scripts/campaign-regressions.test.mjs', 'scripts/workshop-regressions.test.mjs',
