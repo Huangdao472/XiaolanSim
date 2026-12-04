@@ -16,3 +16,4 @@ pnpm-debug.log*
 0.2.x/
 *.keystore
 *.jks
+data/

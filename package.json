@@ -1,7 +1,7 @@
 {
   "name": "xiaolan-dispatcher",
   "private": true,
-  "version": "0.2.3",
+  "version": "0.2.4",
   "type": "module",
   "scripts": {
     "test": "node scripts/run-tests.mjs",
@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "typecheck": "tsc -b --pretty false",
     "android:sync": "npm run build && npx cap sync android",
-    "android:open": "npx cap open android"
+    "android:open": "npx cap open android",
+    "start": "node server/index.mjs --port 4173",
+    "server": "node server/index.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.6.11",

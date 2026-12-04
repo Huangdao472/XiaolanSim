@@ -4,5 +4,6 @@
   width: 100%;
   height: auto;
   aspect-ratio: 5 / 3;
+  background: var(--panel-soft);
   border-bottom: 1px solid var(--line);
 }

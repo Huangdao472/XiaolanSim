@@ -32,12 +32,12 @@ test('workshop opens editor, browses read-only maps, persists favorites, downloa
     let tree = host.render(WorkshopScreen, props);
     button(tree, '自定义地图编辑器').props.onClick();
     assert.equal(editor, 1);
-    const grid = nodes(tree, n => n.props?.['aria-label'] === '官方地图')[0];
+    const grid = nodes(tree, n => n.props?.['aria-label'] === '工坊地图')[0];
     const cards = nodes(grid, n => n.type === 'button');
-    assert.equal(cards.length, 6);
-    cards[2].props.onClick();
+    assert.equal(cards.length, 1);
+    cards[0].props.onClick();
     tree = host.render(WorkshopScreen, props);
-    assert.ok(text(tree).includes('西海岸校区 · 示例 03'));
+    assert.ok(text(tree).includes('西海岸校区'));
     button(tree, '收藏').props.onClick();
     tree = host.render(WorkshopScreen, props);
     assert.equal(button(tree, '已收藏').props['aria-pressed'], true);
@@ -45,11 +45,11 @@ test('workshop opens editor, browses read-only maps, persists favorites, downloa
     tree = host.render(WorkshopScreen, props);
     assert.equal(downloaded, 1);
     button(tree, '一键试玩').props.onClick();
-    assert.equal(playLevel.id, 'official-west-coast-sample-3');
-    assert.equal(playLevel.name, '西海岸校区 · 示例 03');
+    assert.equal(playLevel.id, 'official-west-coast');
+    assert.equal(playLevel.name, '西海岸校区');
     nodes(tree, n => n.props?.['aria-label'] === '返回创意工坊')[0].props.onClick();
     tree = host.render(WorkshopScreen, props);
-    assert.ok(nodes(tree, n => n.props?.['aria-label'] === '官方地图').length);
+    assert.ok(nodes(tree, n => n.props?.['aria-label'] === '工坊地图').length);
     nodes(tree, n => n.props?.['aria-label'] === '返回主菜单')[0].props.onClick();
     assert.equal(back, 1);
     const restored = createHookHost();
@@ -87,6 +87,23 @@ test('workshop SVG preview uses original road points and renderer-compatible dec
   assert.equal(centeredTriangle.props.transform, 'rotate(90 530 220)');
   assert.equal(nodes(tree, n => n.type === 'polyline')[0].props.points, '1,2 3,4 5,6');
   assert.ok(WorkshopMapPreview({ level, className: 'menu-preview' }).props.className.includes('menu-preview'));
+
+  const largeCanvas = {
+    name: 'large-canvas',
+    coordinateSystem: { width: 4000, height: 2400 },
+    decorations: [],
+    edges: [{ id: 'e1', points: [{ x: 1000, y: 800 }, { x: 1600, y: 1200 }], arterial: false }],
+    stations: [
+      { id: 's1', name: 'A', position: { x: 1000, y: 800 } },
+      { id: 's2', name: 'B', position: { x: 1600, y: 1200 } },
+    ],
+  };
+  const fittedSvg = WorkshopMapPreview({ level: largeCanvas });
+  const [vx, vy, vw, vh] = fittedSvg.props.viewBox.split(' ').map(Number);
+  assert.ok(vx > 900 && vx < 1000);
+  assert.ok(vy > 700 && vy < 800);
+  assert.ok(vw > 600 && vw < 800);
+  assert.ok(vh > 400 && vh < 600);
 });
 
 test('level cards enter briefing directly, keep locked levels disabled and remove footer action', () => {

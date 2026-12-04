@@ -4,7 +4,7 @@ import styles from "./WorkshopMapPreview.module.css";
 export function WorkshopMapPreview({
   level,
   className,
-  fitContent = false,
+  fitContent = true,
 }: {
   level: LevelConfig;
   className?: string;
@@ -42,6 +42,7 @@ export function WorkshopMapPreview({
   const contentWidth = Math.max(1, contentBounds.right - contentBounds.left);
   const contentHeight = Math.max(1, contentBounds.bottom - contentBounds.top);
   const padding = fitContent ? Math.max(30, Math.max(contentWidth, contentHeight) * 0.06) : 30;
+  const detailScale = Math.max(0.65, Math.min(2.6, Math.max(contentWidth, contentHeight) / 1200));
   const viewBox = fitContent
     ? `${contentBounds.left - padding} ${contentBounds.top - padding} ${contentWidth + padding * 2} ${contentHeight + padding * 2}`
     : `-30 -30 ${width + 60} ${height + 60}`;
@@ -111,7 +112,7 @@ export function WorkshopMapPreview({
           points={edge.points.map((point) => `${point.x},${point.y}`).join(" ")}
           fill="none"
           stroke="var(--ink-muted)"
-          strokeWidth={edge.arterial ? 7 : 4}
+          strokeWidth={(edge.arterial ? 7 : 4) * detailScale}
           strokeLinejoin="round"
         />
       ))}
@@ -120,10 +121,10 @@ export function WorkshopMapPreview({
           <circle
             cx={station.position.x}
             cy={station.position.y}
-            r={station.isIntersection ? 6 : 11}
+            r={(station.isIntersection ? 6 : 11) * detailScale}
             fill={station.isIntersection ? "var(--panel-soft)" : "var(--surface)"}
             stroke="var(--teal)"
-            strokeWidth={station.isIntersection ? 3 : 4}
+            strokeWidth={(station.isIntersection ? 3 : 4) * detailScale}
           />
           <title>{station.name}</title>
         </g>

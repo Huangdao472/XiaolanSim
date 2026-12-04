@@ -15,7 +15,7 @@ import {
   type SelectionBounds,
 } from "./mapEdits";
 
-const MAX_ZOOM = 2.8;
+const MAX_ZOOM = 5.6;
 const editorGlyphPathCache = new Map<string, Path2D>();
 
 interface ViewBounds {

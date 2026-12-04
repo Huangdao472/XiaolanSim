@@ -6,6 +6,7 @@ import type { EdgeConfig, GameState, LevelConfig, Point, StationConfig, StationG
 
 const WORLD_WIDTH = 1200;
 const WORLD_HEIGHT = 720;
+export const MAX_MAP_ZOOM = 5.0;
 
 export type MapTheme = "light" | "dark";
 
@@ -342,7 +343,7 @@ export class MapRenderer {
 
   zoomAt(screenX: number, screenY: number, factor: number) {
     const anchor = this.screenToWorld(screenX, screenY);
-    this.targetZoom = Math.max(0.55, Math.min(2.5, this.targetZoom * factor));
+    this.targetZoom = Math.max(0.55, Math.min(MAX_MAP_ZOOM, this.targetZoom * factor));
     const fitScale = Math.min(this.cssWidth / this.viewWidth, this.cssHeight / this.viewHeight) * 0.9;
     const scale = fitScale * this.targetZoom;
     this.targetPanX =

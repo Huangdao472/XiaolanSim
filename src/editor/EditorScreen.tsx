@@ -21,6 +21,17 @@ import {
   isNativeApp,
   registerBackHandler,
 } from "../lib/nativeBridge";
+import {
+  checkLevelUploadReadiness,
+  type WorkshopMap,
+} from "../content/workshop";
+import {
+  loadWorkshopIdentity,
+  saveWorkshopIdentity,
+  updateWorkshopMap,
+  uploadWorkshopMap,
+  type WorkshopIdentity,
+} from "../lib/workshopApi";
 import type { MapTheme } from "../render/MapRenderer";
 import { EditorCanvas } from "./EditorCanvas";
 import {
@@ -42,6 +53,7 @@ import {
 import styles from "./EditorScreen.module.css";
 
 const DRAFT_KEY = "xiaolan-level-draft-v1";
+const CREATOR_NAME_KEY = "xiaolan-creator-name";
 
 interface EditorScreenProps {
   initialLevel?: LevelConfig;
@@ -279,6 +291,18 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
   const [historyTick, setHistoryTick] = useState(0);
   const [demandWindowId, setDemandWindowId] = useState<string | null>(null);
   const [flowSourceKind, setFlowSourceKind] = useState<StationKind>("dormitory");
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [creatorIdentity, setCreatorIdentity] = useState<WorkshopIdentity | null>(() => loadWorkshopIdentity());
+  const [useSavedIdentity, setUseSavedIdentity] = useState(false);
+  const [uploadMode, setUploadMode] = useState<"create" | "update">("create");
+  const [uploadName, setUploadName] = useState("");
+  const [uploadAuthor, setUploadAuthor] = useState("");
+  const [uploadPasscode, setUploadPasscode] = useState("");
+  const [uploadDescription, setUploadDescription] = useState("");
+  const [uploadSubmitting, setUploadSubmitting] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadedMap, setUploadedMap] = useState<WorkshopMap | null>(null);
+  const [uploadedWasUpdate, setUploadedWasUpdate] = useState(false);
   const pastRef = useRef<LevelConfig[]>([]);
   const futureRef = useRef<LevelConfig[]>([]);
   const dragSnapshotRef = useRef<LevelConfig | null>(null);
@@ -294,6 +318,8 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
   const backHandlerRef = useRef<() => boolean>(() => false);
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
+  const uploadStateRef = useRef({ open: false, submitting: false });
+  uploadStateRef.current = { open: uploadOpen, submitting: uploadSubmitting };
 
   // Continuous pointer updates may still be batched when cancellation ends the edit.
   const setDragLevel = (update: (current: LevelConfig) => LevelConfig) => {
@@ -341,6 +367,12 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
   }, [tool]);
 
   backHandlerRef.current = () => {
+    if (uploadStateRef.current.open) {
+      if (!uploadStateRef.current.submitting) {
+        setUploadOpen(false);
+      }
+      return true;
+    }
     if (dirtyRef.current) {
       try {
         localStorage.setItem(DRAFT_KEY, JSON.stringify(latestLevelRef.current));
@@ -937,9 +969,140 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
     }
   };
 
+  const openUploadModal = () => {
+    const current = cloneLevel(latestLevelRef.current);
+    const readinessError = checkLevelUploadReadiness(current);
+    if (readinessError) {
+      audioManager.playSfx("error");
+      showNotice(readinessError);
+      return;
+    }
+    const savedIdentity = loadWorkshopIdentity();
+    setCreatorIdentity(savedIdentity);
+    let savedAuthor = "";
+    try {
+      savedAuthor = localStorage.getItem(CREATOR_NAME_KEY) ?? "";
+    } catch {
+      savedAuthor = "";
+    }
+    const canUpdateOwned = Boolean(
+      savedIdentity &&
+      current.id.startsWith("community-") &&
+      current.subtitle === `${savedIdentity.author} 创作`,
+    );
+    setUseSavedIdentity(Boolean(savedIdentity));
+    setUploadMode(canUpdateOwned ? "update" : "create");
+    setUploadName(current.name.trim());
+    setUploadAuthor(savedIdentity?.author ?? savedAuthor);
+    setUploadPasscode("");
+    setUploadDescription(current.description.trim());
+    setUploadError(null);
+    setUploadedMap(null);
+    setUploadedWasUpdate(false);
+    audioManager.playSfx("modalOpen");
+    setUploadOpen(true);
+  };
+
+  const closeUploadModal = () => {
+    if (uploadSubmitting) return;
+    audioManager.playSfx("modalClose");
+    setUploadOpen(false);
+  };
+
+  const submitUpload = async (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    if (uploadSubmitting) return;
+    const trimmedName = uploadName.trim();
+    const activeIdentity = useSavedIdentity ? creatorIdentity : null;
+    const trimmedAuthor = (activeIdentity?.author ?? uploadAuthor).trim();
+    const trimmedDescription = uploadDescription.trim();
+    if (!trimmedName) {
+      setUploadError("请输入地图名称");
+      audioManager.playSfx("error");
+      return;
+    }
+    if (!trimmedAuthor) {
+      setUploadError("请输入你的昵称或署名");
+      audioManager.playSfx("error");
+      return;
+    }
+    if (!activeIdentity) {
+      const codeLen = [...uploadPasscode].length;
+      if (codeLen < 4 || codeLen > 32) {
+        setUploadError("请输入 4–32 位管理口令（用于保护昵称及后续跨设备管理）");
+        audioManager.playSfx("error");
+        return;
+      }
+    }
+    setUploadSubmitting(true);
+    setUploadError(null);
+    try {
+      const validated = parseLevelConfig(cloneLevel(latestLevelRef.current));
+      const isUpdate =
+        uploadMode === "update" &&
+        validated.id.startsWith("community-") &&
+        Boolean(activeIdentity);
+      const result = isUpdate
+        ? await updateWorkshopMap(validated.id, {
+            name: trimmedName,
+            author: trimmedAuthor,
+            sessionToken: activeIdentity?.sessionToken,
+            description: trimmedDescription,
+            level: validated,
+          })
+        : await uploadWorkshopMap({
+            name: trimmedName,
+            author: trimmedAuthor,
+            passcode: activeIdentity ? undefined : uploadPasscode,
+            sessionToken: activeIdentity?.sessionToken,
+            description: trimmedDescription,
+            level: validated,
+          });
+      saveWorkshopIdentity(result.identity);
+      setCreatorIdentity(result.identity);
+      try {
+        localStorage.setItem(CREATOR_NAME_KEY, result.identity.author);
+      } catch {
+        // Ignore restricted storage when saving creator name preference.
+      }
+      const syncedLevel: LevelConfig = {
+        ...latestLevelRef.current,
+        id: result.map.id,
+        name: result.map.level.name,
+        subtitle: result.map.level.subtitle,
+        description: result.map.level.description,
+      };
+      latestLevelRef.current = syncedLevel;
+      setLevel(syncedLevel);
+      try {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(syncedLevel));
+        setDirty(false);
+        setSaveLabel("已保存");
+      } catch {
+        // Ignore storage errors during post-upload draft sync.
+      }
+      setUploadedMap(result.map);
+      setUploadedWasUpdate(isUpdate);
+      audioManager.playSfx("complete");
+      showNotice(isUpdate ? "地图已更新" : "地图已上传到创意工坊");
+    } catch (error) {
+      audioManager.playSfx("error");
+      setUploadError(error instanceof Error ? error.message : "上传失败，请检查网络后重试");
+    } finally {
+      setUploadSubmitting(false);
+    }
+  };
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing) return;
+      if (uploadStateRef.current.open) {
+        if (event.key === "Escape" && !uploadStateRef.current.submitting) {
+          event.preventDefault();
+          setUploadOpen(false);
+        }
+        return;
+      }
       const target = event.target as HTMLElement | null;
       const editingText =
         target &&
@@ -1152,6 +1315,9 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
             </button>
             <button type="button" data-sfx="arrive" onClick={exportLevel} title="导出 JSON 地图">
               <Icon name="download" size={15} /><span>导出</span>
+            </button>
+            <button type="button" data-sfx="none" onClick={openUploadModal} title="上传地图到创意工坊">
+              <Icon name="spark" size={15} /><span>上传</span>
             </button>
           </div>
           <button type="button" data-sfx="task" className={styles.playButton} onClick={playtest}>
@@ -1531,6 +1697,193 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
       </footer>
 
       {notice && <div className={styles.notice}>{notice}</div>}
+
+      {uploadOpen && (
+        <div
+          className={styles.uploadBackdrop}
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) closeUploadModal();
+          }}
+        >
+          <section
+            className={styles.uploadDialog}
+            role="dialog"
+            aria-modal="true"
+            aria-label="上传地图到创意工坊"
+          >
+            <header className={styles.uploadHeader}>
+              <div>
+                <span>WORKSHOP PUBLISH</span>
+                <h2>上传到创意工坊</h2>
+              </div>
+              <button
+                type="button"
+                data-sfx="none"
+                className={styles.uploadClose}
+                onClick={closeUploadModal}
+                disabled={uploadSubmitting}
+                aria-label="关闭上传窗口"
+              >
+                <Icon name="close" size={18} />
+              </button>
+            </header>
+
+            {uploadedMap ? (
+              <div className={styles.uploadSuccess}>
+                <div className={styles.uploadSuccessBadge}>
+                  <Icon name="check" size={22} />
+                </div>
+                <h3>{uploadedWasUpdate ? "更新成功" : "上传成功"}</h3>
+                <p>
+                  地图「<strong>{uploadedMap.level.name}</strong>」已{uploadedWasUpdate ? "在创意工坊更新" : "发布到创意工坊列表"}，署名
+                  「<strong>{uploadedMap.creator.name}</strong>」。所有玩家现在都可以浏览、试玩与下载这张地图。
+                </p>
+                <div className={styles.uploadActions}>
+                  <button type="button" className={styles.secondaryButton} onClick={closeUploadModal}>
+                    继续编辑
+                  </button>
+                  <button
+                    type="button"
+                    data-sfx="task"
+                    className={styles.primaryButton}
+                    onClick={() => {
+                      setUploadOpen(false);
+                      onExit();
+                    }}
+                  >
+                    前往创意工坊查看
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form className={styles.uploadForm} onSubmit={(event) => void submitUpload(event)}>
+                <p className={styles.uploadIntro}>
+                  无需注册账号。首次使用昵称时设置一个好记的管理口令，即可防止昵称被冒用并在换设备时找回管理权限。
+                </p>
+
+                {useSavedIdentity && creatorIdentity ? (
+                  <div className={styles.identityBanner}>
+                    <div>
+                      <small>当前创作者身份</small>
+                      <strong>{creatorIdentity.author}</strong>
+                    </div>
+                    <button
+                      type="button"
+                      className={styles.secondaryButton}
+                      disabled={uploadSubmitting}
+                      onClick={() => {
+                        setUseSavedIdentity(false);
+                        setUploadMode("create");
+                        setUploadPasscode("");
+                        setUploadError(null);
+                      }}
+                    >
+                      切换昵称
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <label>
+                      <span>你的昵称 / 署名 <em>*</em></span>
+                      <input
+                        type="text"
+                        maxLength={24}
+                        required
+                        value={uploadAuthor}
+                        disabled={uploadSubmitting}
+                        onChange={(event) => setUploadAuthor(event.target.value)}
+                        placeholder="例如：张三"
+                      />
+                    </label>
+                    <label>
+                      <span>管理口令 <em>*</em></span>
+                      <input
+                        type="password"
+                        minLength={4}
+                        maxLength={32}
+                        required
+                        value={uploadPasscode}
+                        disabled={uploadSubmitting}
+                        onChange={(event) => setUploadPasscode(event.target.value)}
+                        placeholder="4–32 位字符（首次使用自动认领此昵称）"
+                      />
+                    </label>
+                  </>
+                )}
+
+                {useSavedIdentity && creatorIdentity && level.id.startsWith("community-") && (
+                  <div className={styles.modeSwitch} role="radiogroup" aria-label="上传方式">
+                    <button
+                      type="button"
+                      className={uploadMode === "update" ? styles.modeActive : undefined}
+                      disabled={uploadSubmitting}
+                      onClick={() => setUploadMode("update")}
+                    >
+                      覆盖更新原图
+                    </button>
+                    <button
+                      type="button"
+                      className={uploadMode === "create" ? styles.modeActive : undefined}
+                      disabled={uploadSubmitting}
+                      onClick={() => setUploadMode("create")}
+                    >
+                      发布为全新地图
+                    </button>
+                  </div>
+                )}
+
+                <label>
+                  <span>地图名称 <em>*</em></span>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    required
+                    value={uploadName}
+                    disabled={uploadSubmitting}
+                    onChange={(event) => setUploadName(event.target.value)}
+                    placeholder="例如：海韵湖早高峰挑战"
+                  />
+                </label>
+                <label>
+                  <span>地图简介（选填）</span>
+                  <textarea
+                    rows={3}
+                    maxLength={240}
+                    value={uploadDescription}
+                    disabled={uploadSubmitting}
+                    onChange={(event) => setUploadDescription(event.target.value)}
+                    placeholder="简单介绍这张地图的地形、客流高峰或玩法亮点…"
+                  />
+                </label>
+                <div className={styles.summary}>
+                  <span>站点数量</span><strong>{level.stations.length} 个</strong>
+                  <span>道路数量</span><strong>{level.edges.length} 条</strong>
+                  <span>运营时段</span><strong>{minuteToTime(level.startMinute)} — {minuteToTime(level.endMinute)}</strong>
+                </div>
+                {uploadError && <p className={styles.uploadError} role="alert">{uploadError}</p>}
+                <div className={styles.uploadActions}>
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    disabled={uploadSubmitting}
+                    onClick={closeUploadModal}
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="submit"
+                    data-sfx="task"
+                    className={styles.primaryButton}
+                    disabled={uploadSubmitting}
+                  >
+                    {uploadSubmitting ? "正在提交…" : uploadMode === "update" && useSavedIdentity ? "确认更新" : "确认上传"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }
