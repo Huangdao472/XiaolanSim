@@ -5,9 +5,18 @@ import type { MapTheme } from "../render/MapRenderer";
 import type { DecorationConfig, LevelConfig, Point, StationConfig } from "../types/game";
 import type { EditorItemSelection, EditorSelection, EditorTool } from "./editorTypes";
 import styles from "./EditorCanvas.module.css";
-import { decorationToWorld, hitDecorationShape } from "./mapEdits";
+import {
+  decorationToWorld,
+  getOrientedSelectionBounds,
+  hitDecorationShape,
+  inferSelectionAngle,
+  selectionFrameToWorld,
+  type ResizeHandleId,
+  type SelectionBounds,
+} from "./mapEdits";
 
 const MAX_ZOOM = 2.8;
+const editorGlyphPathCache = new Map<string, Path2D>();
 
 interface ViewBounds {
   x: number;
@@ -91,7 +100,13 @@ interface EditorCanvasProps {
   onMoveEdgeControl: (edgeId: string, position: Point, index: number) => void;
   onMoveSelected?: (items: EditorItemSelection[], delta: Point) => void;
   onRotateSelected?: (items: EditorItemSelection[], angle: number, pivot: Point) => void;
-  onResizeSelected?: (items: EditorItemSelection[], bounds: NonNullable<ReturnType<typeof getSelectionBounds>>, handle: Point) => void;
+  onResizeSelected?: (
+    items: EditorItemSelection[],
+    bounds: SelectionBounds,
+    handle: Point,
+    handleId?: ResizeHandleId,
+    preserveAspect?: boolean,
+  ) => void;
   onResizeCanvas: (width: number, height: number) => void;
   onBeginEdit: () => void;
   onEndEdit: () => void;
@@ -101,15 +116,96 @@ interface EditorCanvasProps {
 type DragState =
   | { type: "station"; id: string; offset: Point }
   | { type: "decoration"; id: string; offset: Point }
-  | { type: "resize"; items: EditorItemSelection[]; bounds: NonNullable<ReturnType<typeof getSelectionBounds>> }
+  | { type: "resize"; items: EditorItemSelection[]; bounds: SelectionBounds; handle: ResizeHandleId }
   | { type: "edge"; id: string; index: number }
   | { type: "multi"; items: EditorItemSelection[]; start: Point }
   | { type: "canvas-resize" }
   | { type: "marquee"; start: Point; current: Point }
-  | { type: "rotate"; items: EditorItemSelection[]; center: Point; startAngle: number }
+  | {
+      type: "rotate";
+      items: EditorItemSelection[];
+      center: Point;
+      startAngle: number;
+      startFrameAngle: number;
+      currentAngle: number;
+      snapped: boolean;
+      anchorDecoId: string | null;
+      startAnchorRotation: number;
+    }
   | { type: "pan"; startX: number; startY: number; moved: boolean }
   | { type: "add"; x: number; y: number; moved: boolean }
   | null;
+
+interface SelectionHandleDescriptor {
+  id: ResizeHandleId;
+  local: Point;
+  world: Point;
+  kind: "corner" | "edge";
+  baseAngle: number;
+}
+
+const ROTATE_SNAP_STEP = Math.PI / 12;
+
+function getSelectionKey(items: EditorItemSelection[]) {
+  return items
+    .map((item) => (item.type === "edgePoint" ? `e:${item.id}:${item.index}` : `${item.type[0]}:${item.id}`))
+    .sort()
+    .join("|");
+}
+
+function getSelectionResizeHandles(bounds: SelectionBounds, scale: number): SelectionHandleDescriptor[] {
+  const hw = bounds.width / 2;
+  const hh = bounds.height / 2;
+  const makeHandle = (
+    id: ResizeHandleId,
+    x: number,
+    y: number,
+    kind: "corner" | "edge",
+    baseAngle: number,
+  ): SelectionHandleDescriptor => ({
+    id,
+    local: { x, y },
+    world: selectionFrameToWorld(bounds, { x, y }),
+    kind,
+    baseAngle,
+  });
+  const handles: SelectionHandleDescriptor[] = [
+    makeHandle("nw", -hw, -hh, "corner", (-3 * Math.PI) / 4),
+    makeHandle("ne", hw, -hh, "corner", -Math.PI / 4),
+    makeHandle("se", hw, hh, "corner", Math.PI / 4),
+    makeHandle("sw", -hw, hh, "corner", (3 * Math.PI) / 4),
+  ];
+  if (bounds.width * scale >= 34) {
+    handles.push(
+      makeHandle("n", 0, -hh, "edge", -Math.PI / 2),
+      makeHandle("s", 0, hh, "edge", Math.PI / 2),
+    );
+  }
+  if (bounds.height * scale >= 34) {
+    handles.push(
+      makeHandle("e", hw, 0, "edge", 0),
+      makeHandle("w", -hw, 0, "edge", Math.PI),
+    );
+  }
+  return handles;
+}
+
+function getRotateHandlePoint(bounds: SelectionBounds, scale: number): Point {
+  return selectionFrameToWorld(bounds, { x: 0, y: -bounds.height / 2 - 24 / scale });
+}
+
+function cursorForResizeHandle(boundsAngle: number, baseAngle: number) {
+  const normalized = (((boundsAngle + baseAngle) % Math.PI) + Math.PI) % Math.PI;
+  const sector = Math.round(normalized / (Math.PI / 4)) % 4;
+  return (["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"] as const)[sector]!;
+}
+
+function formatDegrees(radians: number) {
+  let deg = Math.round((radians * 180) / Math.PI) % 360;
+  if (deg > 180) deg -= 360;
+  if (deg <= -180) deg += 360;
+  return `${deg === 0 ? 0 : deg}°`;
+}
 
 function snap(value: number) {
   return Math.round(value * 100) / 100;
@@ -192,39 +288,6 @@ function getDecorationBounds(decoration: NonNullable<LevelConfig["decorations"]>
     bottom: Math.max(...corners.map((point) => point.y)),
   };
 }
-function getSelectionBounds(level: LevelConfig, items: EditorItemSelection[]) {
-  const points = items.flatMap((item) => {
-    if (item.type === "station") {
-      const station = level.stations.find((candidate) => candidate.id === item.id);
-      return station ? [
-        { x: station.position.x - 30, y: station.position.y - 30 },
-        { x: station.position.x + 30, y: station.position.y + 30 },
-      ] : [];
-    }
-    if (item.type === "decoration") {
-      const decoration = level.decorations?.find((candidate) => candidate.id === item.id);
-      if (!decoration) return [];
-      const centered = decoration.type === "water" || decoration.rotationOrigin === "center";
-      const left = centered ? -decoration.width / 2 : 0;
-      const top = centered ? -decoration.height / 2 : 0;
-      return [
-        decorationToWorld(decoration, { x: left, y: top }),
-        decorationToWorld(decoration, { x: left + decoration.width, y: top }),
-        decorationToWorld(decoration, { x: left + decoration.width, y: top + decoration.height }),
-        decorationToWorld(decoration, { x: left, y: top + decoration.height }),
-      ];
-    }
-    const edge = level.edges.find((candidate) => candidate.id === item.id);
-    const point = edge?.points[item.index];
-    return point ? [{ x: point.x - 8, y: point.y - 8 }, { x: point.x + 8, y: point.y + 8 }] : [];
-  });
-  if (!points.length) return null;
-  const left = Math.min(...points.map((point) => point.x));
-  const right = Math.max(...points.map((point) => point.x));
-  const top = Math.min(...points.map((point) => point.y));
-  const bottom = Math.max(...points.map((point) => point.y));
-  return { left, right, top, bottom, center: { x: (left + right) / 2, y: (top + bottom) / 2 } };
-}
 
 export function EditorCanvas({
   theme,
@@ -263,6 +326,18 @@ export function EditorCanvas({
   const viewBoundsRef = useRef(getContentViewBounds(level));
   const dragRef = useRef<DragState>(null);
   const hoverRef = useRef<Point | null>(null);
+  const hoverHandleRef = useRef<ResizeHandleId | "rotate" | null>(null);
+  const groupOrientationRef = useRef<{
+    key: string;
+    angle: number;
+    anchorDecoId: string | null;
+    anchorDecoRotation: number;
+  }>({
+    key: "",
+    angle: 0,
+    anchorDecoId: null,
+    anchorDecoRotation: 0,
+  });
   const marqueeRef = useRef<{ start: Point; current: Point } | null>(null);
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   const pinchRef = useRef<{
@@ -411,6 +486,82 @@ export function EditorCanvas({
     const points = levelRef.current.edges.find((edge) => edge.id === current.id)?.points ?? [];
     if (points.length === 2) return [{ index: 1, x: (points[0]!.x + points[1]!.x) / 2, y: (points[0]!.y + points[1]!.y) / 2 }];
     return points.slice(1, -1).map((point, index) => ({ ...point, index: index + 1 }));
+  };
+
+  const resolveSelectionBounds = (currentLevel: LevelConfig, items: EditorItemSelection[]): SelectionBounds | null => {
+    if (!items.length) {
+      groupOrientationRef.current.key = "";
+      return null;
+    }
+    if (items.length === 1 && items[0]!.type === "decoration") {
+      const decoration = currentLevel.decorations?.find((candidate) => candidate.id === items[0]!.id);
+      if (!decoration) return null;
+      const angle = decoration.rotation ?? 0;
+      groupOrientationRef.current = {
+        key: getSelectionKey(items),
+        angle,
+        anchorDecoId: decoration.id,
+        anchorDecoRotation: angle,
+      };
+      return getOrientedSelectionBounds(currentLevel, items, angle);
+    }
+
+    const key = getSelectionKey(items);
+    const firstDecoItem = items.find((item) => item.type === "decoration");
+    const anchorDeco = firstDecoItem
+      ? currentLevel.decorations?.find((candidate) => candidate.id === firstDecoItem.id) ?? null
+      : null;
+    const state = groupOrientationRef.current;
+    const activeDrag = dragRef.current;
+
+    if (activeDrag?.type === "rotate" && getSelectionKey(activeDrag.items) === key) {
+      let liveAngle = activeDrag.currentAngle;
+      if (activeDrag.anchorDecoId) {
+        const liveDeco = currentLevel.decorations?.find((candidate) => candidate.id === activeDrag.anchorDecoId);
+        if (liveDeco) {
+          liveAngle = activeDrag.startFrameAngle + ((liveDeco.rotation ?? 0) - activeDrag.startAnchorRotation);
+        }
+      }
+      return getOrientedSelectionBounds(currentLevel, items, liveAngle);
+    }
+
+    if (state.key !== key) {
+      const inferred = inferSelectionAngle(currentLevel, items);
+      groupOrientationRef.current = {
+        key,
+        angle: inferred,
+        anchorDecoId: anchorDeco?.id ?? null,
+        anchorDecoRotation: anchorDeco?.rotation ?? 0,
+      };
+    } else if (state.anchorDecoId && anchorDeco && anchorDeco.id === state.anchorDecoId) {
+      const currentRotation = anchorDeco.rotation ?? 0;
+      const diff = currentRotation - state.anchorDecoRotation;
+      if (Math.abs(diff) > 1e-6) {
+        state.angle += diff;
+        state.anchorDecoRotation = currentRotation;
+      }
+    }
+
+    return getOrientedSelectionBounds(currentLevel, items, groupOrientationRef.current.angle);
+  };
+
+  const hitSelectionControl = (
+    bounds: SelectionBounds,
+    world: Point,
+    scale: number,
+  ): { type: "rotate" } | { type: "resize"; handle: SelectionHandleDescriptor } | null => {
+    const rotatePoint = getRotateHandlePoint(bounds, scale);
+    if (Math.hypot(world.x - rotatePoint.x, world.y - rotatePoint.y) * scale <= 16) {
+      return { type: "rotate" };
+    }
+    const handles = getSelectionResizeHandles(bounds, scale);
+    for (const handle of handles) {
+      const radius = handle.kind === "corner" ? 14 : 13;
+      if (Math.hypot(world.x - handle.world.x, world.y - handle.world.y) * scale <= radius) {
+        return { type: "resize", handle };
+      }
+    }
+    return null;
   };
 
   useEffect(() => {
@@ -626,7 +777,12 @@ export function EditorCanvas({
         context.lineWidth = 4 * markerUnit;
         context.stroke();
         if (typeof Path2D !== "undefined") {
-          const glyphPath = new Path2D(stationGlyphPaths[stationGlyph(station)]);
+          const glyphKey = stationGlyph(station);
+          let glyphPath = editorGlyphPathCache.get(glyphKey);
+          if (!glyphPath) {
+            glyphPath = new Path2D(stationGlyphPaths[glyphKey]);
+            editorGlyphPathCache.set(glyphKey, glyphPath);
+          }
           context.save();
           context.scale(0.82 * markerUnit, 0.82 * markerUnit);
           context.translate(-12, -12);
@@ -689,39 +845,132 @@ export function EditorCanvas({
           }
         }
       }
-      const selectionBounds = getSelectionBounds(levelRef.current, selectedItemsRef.current);
+      const selectionBounds = resolveSelectionBounds(levelRef.current, selectedItemsRef.current);
+      const activeDrag = dragRef.current;
       if (selectionBounds && selectedItemsRef.current.length > 0) {
+        const invScale = 1 / transform.scale;
+        const hw = selectionBounds.width / 2;
+        const hh = selectionBounds.height / 2;
+        const handles = getSelectionResizeHandles(selectionBounds, transform.scale);
+        const activeHandleId =
+          activeDrag?.type === "resize"
+            ? activeDrag.handle
+            : activeDrag?.type === "rotate"
+              ? "rotate"
+              : hoverHandleRef.current;
+
+        context.save();
+        context.translate(selectionBounds.center.x, selectionBounds.center.y);
+        context.rotate(selectionBounds.angle);
+
+        // Subtle oriented selection tint + crisp dashed outline
+        context.fillStyle = theme === "dark" ? "rgba(78, 168, 255, 0.08)" : "rgba(11, 111, 242, 0.055)";
+        context.fillRect(-hw, -hh, selectionBounds.width, selectionBounds.height);
+
         context.strokeStyle = palette.selected;
-        context.lineWidth = 2 / transform.scale;
-        context.setLineDash([7 / transform.scale, 5 / transform.scale]);
-        context.strokeRect(selectionBounds.left, selectionBounds.top, selectionBounds.right - selectionBounds.left, selectionBounds.bottom - selectionBounds.top);
+        context.lineWidth = 1.9 * invScale;
+        context.setLineDash([7 * invScale, 5 * invScale]);
+        context.strokeRect(-hw, -hh, selectionBounds.width, selectionBounds.height);
         context.setLineDash([]);
-        const handleSize = 12 / transform.scale;
-        context.fillStyle = palette.handle;
-        context.strokeStyle = palette.handleStroke;
-        context.lineWidth = 2 / transform.scale;
-        context.fillRect(selectionBounds.right - handleSize / 2, selectionBounds.bottom - handleSize / 2, handleSize, handleSize);
-        context.strokeRect(selectionBounds.right - handleSize / 2, selectionBounds.bottom - handleSize / 2, handleSize, handleSize);
+
+        // Center pivot crosshair while rotating
+        if (activeDrag?.type === "rotate") {
+          const cross = 6 * invScale;
+          context.strokeStyle = palette.selected;
+          context.lineWidth = 1.6 * invScale;
+          context.beginPath();
+          context.moveTo(-cross, 0);
+          context.lineTo(cross, 0);
+          context.moveTo(0, -cross);
+          context.lineTo(0, cross);
+          context.stroke();
+          context.beginPath();
+          context.arc(0, 0, 3 * invScale, 0, Math.PI * 2);
+          context.fillStyle = palette.handle;
+          context.fill();
+          context.stroke();
+        }
+
+        // Orbiting top-center rotate stem + knob
+        const rotateY = -hh - 24 * invScale;
+        const rotateHot = activeHandleId === "rotate";
+        const rotateRadius = (rotateHot ? 11.2 : 10) * invScale;
         context.beginPath();
-        const rotateHandleY = selectionBounds.top - 20 / transform.scale;
-        context.moveTo(selectionBounds.right, selectionBounds.top);
-        context.lineTo(selectionBounds.right, rotateHandleY);
+        context.moveTo(0, -hh);
+        context.lineTo(0, rotateY + rotateRadius);
+        context.strokeStyle = palette.selected;
+        context.lineWidth = 1.8 * invScale;
         context.stroke();
+
         context.beginPath();
-        context.arc(selectionBounds.right, rotateHandleY, 10 / transform.scale, 0, Math.PI * 2);
+        context.arc(0, rotateY, rotateRadius, 0, Math.PI * 2);
         context.fillStyle = palette.handle;
         context.fill();
         context.strokeStyle = palette.handleStroke;
-        context.lineWidth = 2 / transform.scale;
+        context.lineWidth = 2 * invScale;
+        context.stroke();
+
+        context.beginPath();
+        context.arc(0, rotateY, 4.8 * invScale, Math.PI * 0.15, Math.PI * 1.45);
+        context.strokeStyle = palette.handleStroke;
+        context.lineWidth = 1.7 * invScale;
         context.stroke();
         context.beginPath();
-        context.arc(selectionBounds.right, rotateHandleY, 5 / transform.scale, Math.PI * 0.15, Math.PI * 1.35);
+        context.moveTo(3.2 * invScale, rotateY - 4.2 * invScale);
+        context.lineTo(5.2 * invScale, rotateY + 0.6 * invScale);
+        context.lineTo(0.4 * invScale, rotateY - 1.2 * invScale);
         context.stroke();
-        context.beginPath();
-        context.moveTo(selectionBounds.right + 3 / transform.scale, rotateHandleY - 4 / transform.scale);
-        context.lineTo(selectionBounds.right + 5 / transform.scale, rotateHandleY + 1 / transform.scale);
-        context.lineTo(selectionBounds.right, rotateHandleY - 1 / transform.scale);
-        context.stroke();
+
+        // Oriented resize handles (4 corners + edge midpoints)
+        for (const handle of handles) {
+          const isHot = activeHandleId === handle.id;
+          context.fillStyle = isHot ? palette.handle : "#ffffff";
+          context.strokeStyle = isHot ? palette.handleStroke : palette.selected;
+          context.lineWidth = 1.9 * invScale;
+          if (handle.kind === "corner") {
+            const size = (isHot ? 12 : 10) * invScale;
+            roundedRectPath(context, handle.local.x - size / 2, handle.local.y - size / 2, size, size, 2.5 * invScale);
+            context.fill();
+            context.stroke();
+          } else {
+            const horizontal = handle.id === "n" || handle.id === "s";
+            const pillW = (horizontal ? (isHot ? 16 : 14) : (isHot ? 6.5 : 5.5)) * invScale;
+            const pillH = (horizontal ? (isHot ? 6.5 : 5.5) : (isHot ? 16 : 14)) * invScale;
+            roundedRectPath(context, handle.local.x - pillW / 2, handle.local.y - pillH / 2, pillW, pillH, 3 * invScale);
+            context.fill();
+            context.stroke();
+          }
+        }
+        context.restore();
+
+        // Upright live rotation angle readout pill while dragging rotation
+        if (activeDrag?.type === "rotate") {
+          const tipWorld = getRotateHandlePoint(selectionBounds, transform.scale);
+          const tipScreenX = transform.x + tipWorld.x * transform.scale;
+          const tipScreenY = transform.y + tipWorld.y * transform.scale;
+          const label = activeDrag.snapped
+            ? `${formatDegrees(selectionBounds.angle)} · 对齐`
+            : formatDegrees(selectionBounds.angle);
+          context.save();
+          context.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+          context.font = '700 12px "Microsoft YaHei", sans-serif';
+          const textWidth = context.measureText(label).width;
+          const pillW = textWidth + 16;
+          const pillH = 24;
+          const px = Math.max(8, Math.min(view.width - pillW - 8, tipScreenX - pillW / 2));
+          const py = Math.max(8, tipScreenY - 36);
+          roundedRectPath(context, px, py, pillW, pillH, 12);
+          context.fillStyle = theme === "dark" ? "rgba(9, 28, 52, 0.94)" : "rgba(14, 46, 88, 0.92)";
+          context.fill();
+          context.strokeStyle = palette.handle;
+          context.lineWidth = 1.4;
+          context.stroke();
+          context.fillStyle = "#ffffff";
+          context.textAlign = "center";
+          context.textBaseline = "middle";
+          context.fillText(label, px + pillW / 2, py + pillH / 2 + 0.5);
+          context.restore();
+        }
       }
       context.restore();
       const marquee = marqueeRef.current;
@@ -769,11 +1018,14 @@ export function EditorCanvas({
   const finishDragEdit = () => {
     const drag = dragRef.current;
     dragRef.current = null;
-    if (drag && ["station", "decoration", "resize", "edge", "multi"].includes(drag.type)) onEndEdit();
+    if (drag && ["station", "decoration", "resize", "edge", "multi", "rotate", "canvas-resize"].includes(drag.type)) {
+      onEndEdit();
+    }
   };
 
   const cancelGesture = () => {
     finishDragEdit();
+    hoverHandleRef.current = null;
     pointersRef.current.clear();
     pinchRef.current = null;
     marqueeRef.current = null;
@@ -829,23 +1081,42 @@ export function EditorCanvas({
 
     const transform = getTransform();
     const selectedItems = selectedItemsRef.current;
-    const selectionBounds = getSelectionBounds(levelRef.current, selectedItems);
-    if (activeTool === "select" && selectionBounds && selectedItems.length > 0 &&
-      Math.hypot(world.x - selectionBounds.right, world.y - (selectionBounds.top - 20 / transform.scale)) * transform.scale <= 16) {
-      onBeginEdit();
-      dragRef.current = {
-        type: "rotate",
-        items: selectedItems,
-        center: selectionBounds.center,
-        startAngle: Math.atan2(world.y - selectionBounds.center.y, world.x - selectionBounds.center.x),
-      };
-      return;
-    }
-    if (activeTool === "select" && selectionBounds && selectedItems.length > 0 &&
-      Math.hypot(world.x - selectionBounds.right, world.y - selectionBounds.bottom) * transform.scale <= 16) {
-      onBeginEdit();
-      dragRef.current = { type: "resize", items: selectedItems, bounds: selectionBounds };
-      return;
+    const selectionBounds = resolveSelectionBounds(levelRef.current, selectedItems);
+    if ((activeTool === "select" || activeTool === "marquee") && selectionBounds && selectedItems.length > 0) {
+      const controlHit = hitSelectionControl(selectionBounds, world, transform.scale);
+      if (controlHit?.type === "rotate") {
+        const firstDecoItem = selectedItems.find((item) => item.type === "decoration");
+        const anchorDeco = firstDecoItem
+          ? levelRef.current.decorations?.find((candidate) => candidate.id === firstDecoItem.id) ?? null
+          : null;
+        onBeginEdit();
+        dragRef.current = {
+          type: "rotate",
+          items: selectedItems,
+          center: selectionBounds.center,
+          startAngle: Math.atan2(world.y - selectionBounds.center.y, world.x - selectionBounds.center.x),
+          startFrameAngle: selectionBounds.angle,
+          currentAngle: selectionBounds.angle,
+          snapped: false,
+          anchorDecoId: anchorDeco?.id ?? null,
+          startAnchorRotation: anchorDeco?.rotation ?? 0,
+        };
+        hoverHandleRef.current = "rotate";
+        event.currentTarget.style.cursor = "grabbing";
+        return;
+      }
+      if (controlHit?.type === "resize") {
+        onBeginEdit();
+        dragRef.current = {
+          type: "resize",
+          items: selectedItems,
+          bounds: selectionBounds,
+          handle: controlHit.handle.id,
+        };
+        hoverHandleRef.current = controlHit.handle.id;
+        event.currentTarget.style.cursor = cursorForResizeHandle(selectionBounds.angle, controlHit.handle.baseAngle);
+        return;
+      }
     }
     const edgeHandle = selectedEdgeHandles().find((handle) =>
       Math.hypot(world.x - handle.x, world.y - handle.y) * transform.scale <= 14,
@@ -959,9 +1230,28 @@ export function EditorCanvas({
     onPointerPosition?.(hoverRef.current);
     const drag = dragRef.current;
     if (!drag) {
+      const currentTool = toolRef.current;
+      hoverHandleRef.current = null;
+      if (currentTool === "select" || currentTool === "marquee") {
+        const transform = getTransform();
+        const bounds = resolveSelectionBounds(levelRef.current, selectedItemsRef.current);
+        if (bounds && selectedItemsRef.current.length > 0) {
+          const controlHit = hitSelectionControl(bounds, world, transform.scale);
+          if (controlHit?.type === "rotate") {
+            hoverHandleRef.current = "rotate";
+            event.currentTarget.style.cursor = "grab";
+            return;
+          }
+          if (controlHit?.type === "resize") {
+            hoverHandleRef.current = controlHit.handle.id;
+            event.currentTarget.style.cursor = cursorForResizeHandle(bounds.angle, controlHit.handle.baseAngle);
+            return;
+          }
+        }
+      }
       event.currentTarget.style.cursor =
-        toolRef.current === "select"
-          ? hitStation(world)
+        currentTool === "select"
+          ? hitStation(world) || hitDecoration(world)
             ? "pointer"
             : "grab"
           : "crosshair";
@@ -1000,8 +1290,21 @@ export function EditorCanvas({
       return;
     }
     if (drag.type === "rotate") {
-      const angle = Math.atan2(world.y - drag.center.y, world.x - drag.center.x) - drag.startAngle;
-      onRotateSelected(drag.items, angle, drag.center);
+      const rawDelta = Math.atan2(world.y - drag.center.y, world.x - drag.center.x) - drag.startAngle;
+      const snapped = Boolean(event.shiftKey);
+      const nextFrameAngle = snapped
+        ? Math.round((drag.startFrameAngle + rawDelta) / ROTATE_SNAP_STEP) * ROTATE_SNAP_STEP
+        : drag.startFrameAngle + rawDelta;
+      const delta = nextFrameAngle - drag.startFrameAngle;
+      drag.currentAngle = nextFrameAngle;
+      drag.snapped = snapped;
+      groupOrientationRef.current = {
+        key: getSelectionKey(drag.items),
+        angle: nextFrameAngle,
+        anchorDecoId: drag.anchorDecoId,
+        anchorDecoRotation: drag.startAnchorRotation + delta,
+      };
+      onRotateSelected(drag.items, delta, drag.center);
       return;
     }
     const position = {
@@ -1039,7 +1342,7 @@ export function EditorCanvas({
       });
     }
     if (drag.type === "resize") {
-      onResizeSelected(drag.items, drag.bounds, position);
+      onResizeSelected(drag.items, drag.bounds, position, drag.handle, Boolean(event.shiftKey));
     }
   };
 
@@ -1151,7 +1454,7 @@ export function EditorCanvas({
           ⌂
         </button>
       </div>
-      <p className={styles.hint}>滚轮缩放 · 空白拖动画面 · 右键或中键平移</p>
+      <p className={styles.hint}>滚轮缩放 · 空白拖动 · Ctrl+C/V/X 复制粘贴 · Ctrl+Z/Y 撤销重做 · 方向键微调 · [ ] 旋转</p>
     </div>
   );
 }

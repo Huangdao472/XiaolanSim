@@ -19,8 +19,10 @@ export function isGameEngineSnapshot(value: unknown, level: LevelConfig): value 
     if (!record(value) || value.version !== 1 || !record(value.state)) return false;
     const s = value.state;
     // Embedded configuration must be valid and exactly match the running map.
-    parseLevelConfig(s.level);
-    if (JSON.stringify(s.level) !== JSON.stringify(level)) return false;
+    if (s.level !== level) {
+      parseLevelConfig(s.level);
+      if (JSON.stringify(s.level) !== JSON.stringify(level)) return false;
+    }
     const ids = new Set(level.stations.map(x => x.id));
     const stationId = (v: unknown) => text(v) && ids.has(v);
     if (!fields(s, ["seed", "gameMinute", "funds"], finite) ||

@@ -14,7 +14,8 @@ async function loadBundle(env, entry, options = {}) {
 }
 const { tutorialLevel, parseLevelConfig, MapRenderer, decorationToWorld, decorationToLocal,
   hitDecorationShape, decorationResizeHandle, resizeDecorationFromHandle, moveEdgeControlPoint,
-  rotateSelectedItems, decorationVisualCenter } =
+  rotateSelectedItems, resizeSelectedItems, decorationVisualCenter, getOrientedSelectionBounds,
+  selectionFrameToWorld } =
   await loadBundle('EDITOR_TEST_BUNDLE', `
     export * from './src/content/loadLevel';
     export * from './src/editor/mapEdits';
@@ -96,16 +97,34 @@ test('game rendering uses water top-left coordinates and retains park rotation',
 function browserEnvironment(savedLevel) {
   const names = ['window', 'localStorage', 'requestAnimationFrame', 'cancelAnimationFrame'];
   const saved = Object.fromEntries(names.map((key) => [key, globalThis[key]]));
-  const timers = new Map(), storage = new Map();
+  const timers = new Map(), storage = new Map(), listeners = new Map();
   if (savedLevel) storage.set('xiaolan-level-draft-v1', JSON.stringify(savedLevel));
   let timerId = 0;
-  globalThis.window = { devicePixelRatio: 1, addEventListener() {}, removeEventListener() {},
-    setTimeout(fn) { timers.set(++timerId, fn); return timerId; }, clearTimeout(id) { timers.delete(id); } };
+  globalThis.window = {
+    devicePixelRatio: 1,
+    addEventListener(type, fn) {
+      const set = listeners.get(type) ?? new Set();
+      set.add(fn);
+      listeners.set(type, set);
+    },
+    removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
+    setTimeout(fn) { timers.set(++timerId, fn); return timerId; },
+    clearTimeout(id) { timers.delete(id); },
+  };
   globalThis.localStorage = { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) };
   globalThis.requestAnimationFrame = () => 1;
   globalThis.cancelAnimationFrame = () => {};
-  return { storage, flush() { const pending = [...timers.values()]; timers.clear(); pending.forEach((fn) => fn()); },
-    restore() { names.forEach((key) => { if (saved[key] === undefined) delete globalThis[key]; else globalThis[key] = saved[key]; }); } };
+  return {
+    storage,
+    dispatchKey(event) {
+      let prevented = false;
+      const payload = { preventDefault() { prevented = true; }, ...event };
+      for (const fn of [...(listeners.get('keydown') ?? [])]) fn(payload);
+      return prevented;
+    },
+    flush() { const pending = [...timers.values()]; timers.clear(); pending.forEach((fn) => fn()); },
+    restore() { names.forEach((key) => { if (saved[key] === undefined) delete globalThis[key]; else globalThis[key] = saved[key]; }); },
+  };
 }
 
 test('handle rotation is undoable, redoable, automatically saved and survives export/reimport', () => {
@@ -270,4 +289,214 @@ test('pinching with an add tool never accidentally adds an object', () => {
     handlers.onPointerUp(event());
     assert.deepEqual(events, []);
   } finally { harness.dispose(); }
+});
+
+test('oriented selection box follows single and multi-item rotation rigidly', () => {
+  const level = structuredClone(tutorialLevel);
+  const angle = Math.PI / 6;
+  const wingA = { id: 'wing-a', type: 'building', x: 300, y: 200, width: 120, height: 40, rotation: angle, rotationOrigin: 'center' };
+  const wingB = { id: 'wing-b', type: 'building', x: 340, y: 260, width: 80, height: 40, rotation: angle + Math.PI / 2, rotationOrigin: 'center' };
+  const legacyPark = decoration('park', Math.PI / 3);
+  level.decorations = [wingA, wingB, legacyPark];
+
+  // Single rotated decoration (including legacy top-left origin) gets an exact oriented box.
+  const single = getOrientedSelectionBounds(level, [{ type: 'decoration', id: 'park' }]);
+  near(single.angle, Math.PI / 3);
+  near(single.width, 160);
+  near(single.height, 60);
+  nearPoint(single.center, decorationVisualCenter(legacyPark));
+
+  // Orthogonal composite buildings automatically infer their shared 30-degree orientation.
+  const compositeItems = [{ type: 'decoration', id: 'wing-a' }, { type: 'decoration', id: 'wing-b' }];
+  const composite = getOrientedSelectionBounds(level, compositeItems);
+  near(composite.angle, angle);
+
+  // Rotating a mixed multi-selection preserves rigid box dimensions at the rotated angle.
+  const mixedItems = [{ type: 'station', id: level.stations[0].id }, { type: 'decoration', id: 'wing-a' }];
+  const before = getOrientedSelectionBounds(level, mixedItems, 0);
+  const delta = 0.73;
+  const rotated = rotateSelectedItems(level, mixedItems, delta, before.center);
+  const after = getOrientedSelectionBounds(rotated, mixedItems, delta);
+  near(after.width, before.width);
+  near(after.height, before.height);
+  nearPoint(after.center, before.center);
+});
+
+test('oriented resize scales rotated single and orthogonal composite selections along local axes', () => {
+  const level = structuredClone(tutorialLevel);
+  const angle = Math.PI / 4;
+  const block = { id: 'block', type: 'building', x: 300, y: 240, width: 100, height: 60, rotation: angle, rotationOrigin: 'center' };
+  const perp = { id: 'perp', type: 'building', x: 420, y: 240, width: 80, height: 40, rotation: angle + Math.PI / 2, rotationOrigin: 'center' };
+  level.decorations = [block, perp];
+
+  // Stretch single rotated building along its local +X axis using the east handle, pinning the west edge.
+  const singleBounds = getOrientedSelectionBounds(level, [{ type: 'decoration', id: 'block' }]);
+  const westAnchorBefore = selectionFrameToWorld(singleBounds, { x: -singleBounds.width / 2, y: 0 });
+  const eastTarget = selectionFrameToWorld(singleBounds, { x: singleBounds.width / 2 + 50, y: 0 });
+  const stretched = resizeSelectedItems(level, [{ type: 'decoration', id: 'block' }], singleBounds, eastTarget, 'e');
+  const stretchedBlock = stretched.decorations.find((item) => item.id === 'block');
+  near(stretchedBlock.width, 150);
+  near(stretchedBlock.height, 60);
+  const stretchedBounds = getOrientedSelectionBounds(stretched, [{ type: 'decoration', id: 'block' }]);
+  nearPoint(selectionFrameToWorld(stretchedBounds, { x: -stretchedBounds.width / 2, y: 0 }), westAnchorBefore);
+
+  // Stretch orthogonal pair along frame local X: parallel wing scales width, perpendicular wing scales height.
+  const pairItems = [{ type: 'decoration', id: 'block' }, { type: 'decoration', id: 'perp' }];
+  const pairBounds = getOrientedSelectionBounds(level, pairItems);
+  const pairEastTarget = selectionFrameToWorld(pairBounds, { x: pairBounds.width * 1.5, y: 0 });
+  const scaledPair = resizeSelectedItems(level, pairItems, pairBounds, pairEastTarget, 'e');
+  const nextBlock = scaledPair.decorations.find((item) => item.id === 'block');
+  const nextPerp = scaledPair.decorations.find((item) => item.id === 'perp');
+  near(nextBlock.width, 200);
+  near(nextBlock.height, 60);
+  near(nextPerp.width, 80);
+  near(nextPerp.height, 80);
+});
+
+test('in-game intersections fuse roads with open interior and corner fillets instead of drawing a dot', () => {
+  const calls = [];
+  const stateProps = {};
+  const context = new Proxy(stateProps, {
+    set(target, prop, value) {
+      target[prop] = value;
+      calls.push(['set', String(prop), value]);
+      return true;
+    },
+    get(target, name) {
+      if (name in target) return target[name];
+      return (...args) => calls.push([String(name), ...args]);
+    },
+  });
+  const saved = globalThis.document;
+  globalThis.document = { createElement: () => ({ getContext: () => context }) };
+  try {
+    const renderer = new MapRenderer({ getContext: () => context });
+    const level = structuredClone(tutorialLevel);
+    const cross = {
+      ...level.stations[0],
+      id: 'cross-1',
+      name: '路口',
+      shortName: '路口',
+      position: { x: 500, y: 500 },
+      isIntersection: true,
+    };
+    const east = { ...level.stations[0], id: 's-e', position: { x: 700, y: 500 }, isIntersection: false };
+    const south = { ...level.stations[0], id: 's-s', position: { x: 500, y: 700 }, isIntersection: false };
+    const west = { ...level.stations[0], id: 's-w', position: { x: 300, y: 500 }, isIntersection: false };
+    level.stations = [cross, east, south, west];
+    level.edges = [
+      { id: 'e1', from: 'cross-1', to: 's-e', points: [{ x: 500, y: 500 }, { x: 700, y: 500 }], minutes: 1, arterial: true },
+      { id: 'e2', from: 'cross-1', to: 's-s', points: [{ x: 500, y: 500 }, { x: 500, y: 700 }], minutes: 1, arterial: false },
+      { id: 'e3', from: 's-w', to: 'cross-1', points: [{ x: 300, y: 500 }, { x: 500, y: 500 }], minutes: 1, arterial: true },
+    ];
+    const palette = { roadEdge: '#edge', roadFill: '#fill', roadDash: '#dash', nodeShell: '#shell' };
+    renderer.ensureLevelCache(level);
+
+    // 1. drawEdges draws outer borders + fillets, then inner fills + fillets, then trimmed center dashes.
+    renderer.drawEdges(context, { level }, {}, palette);
+    const edgeIdx = calls.findIndex(([op, prop, val]) => op === 'set' && prop === 'strokeStyle' && val === '#edge');
+    const fillIdx = calls.findIndex(([op, prop, val]) => op === 'set' && prop === 'strokeStyle' && val === '#fill');
+    const dashIdx = calls.findIndex(([op, prop, val]) => op === 'set' && prop === 'strokeStyle' && val === '#dash');
+    assert.ok(edgeIdx >= 0 && fillIdx > edgeIdx && dashIdx > fillIdx, 'roads must render in outer -> fill -> dash passes');
+    // T-junction has 2 90-degree corners, each drawn twice (outer fillet + inner fillet) = 4 quadratic curves.
+    const filletCurves = calls.filter(([op]) => op === 'quadraticCurveTo');
+    assert.equal(filletCurves.length, 4);
+    // Center dashes must stop short of the intersection center (500, 500).
+    const dashMovesAndLines = calls.slice(dashIdx).filter(([op]) => op === 'moveTo' || op === 'lineTo');
+    assert.ok(dashMovesAndLines.length >= 6);
+    for (const [, x, y] of dashMovesAndLines) {
+      assert.ok(Math.hypot(x - 500, y - 500) >= 10, `center dash entered open intersection at (${x}, ${y})`);
+    }
+
+    // 2. drawStation emits no dot or marker for intersection nodes in gameplay.
+    calls.length = 0;
+    renderer.drawStation(context, { level }, { id: 'cross-1', availableBikes: 0, waitingStudents: 0, blockedReturning: 0 }, {}, palette, { scale: 1, offsetX: 0, offsetY: 0 });
+    assert.equal(calls.length, 0);
+  } finally {
+    globalThis.document = saved;
+  }
+});
+
+test('editor keyboard shortcuts support copy/paste/cut, undo/redo (Ctrl+Y), select-all, nudge, rotate and multi-delete', () => {
+  const level = structuredClone(tutorialLevel);
+  level.decorations = [decoration('park', 0)];
+  const browser = browserEnvironment(level), host = createHookHost();
+  const render = () => host.render(EditorScreen, { theme: 'light', onExit() {}, onPlaytest() {} });
+  const canvas = (tree) => find(tree, (node) => node.type === EditorCanvas);
+  try {
+    let tree = render();
+    canvas(tree).props.onSelect({ type: 'decoration', id: 'park' });
+    canvas(tree).props.onSelectItems([{ type: 'decoration', id: 'park' }]);
+    tree = render();
+
+    // Shortcuts must be ignored while typing inside text inputs.
+    assert.equal(browser.dispatchKey({ key: 'c', ctrlKey: true, target: { tagName: 'INPUT' } }), false);
+    assert.equal(browser.dispatchKey({ key: 'Delete', target: { tagName: 'TEXTAREA' } }), false);
+    assert.equal(canvas(render()).props.level.decorations.length, 1);
+
+    // Ctrl+C then Ctrl+V pastes a staggered copy, and Ctrl+Z / Ctrl+Y undo & redo it.
+    assert.equal(browser.dispatchKey({ key: 'c', ctrlKey: true }), true);
+    assert.equal(browser.dispatchKey({ key: 'v', ctrlKey: true }), true);
+    tree = render();
+    assert.equal(canvas(tree).props.level.decorations.length, 2);
+    const pasted = canvas(tree).props.level.decorations[1];
+    assert.equal(pasted.x, 228);
+    assert.equal(pasted.y, 228);
+
+    assert.equal(browser.dispatchKey({ key: 'z', ctrlKey: true }), true);
+    tree = render();
+    assert.equal(canvas(tree).props.level.decorations.length, 1);
+
+    assert.equal(browser.dispatchKey({ key: 'y', ctrlKey: true }), true);
+    tree = render();
+    assert.equal(canvas(tree).props.level.decorations.length, 2);
+
+    // Arrow nudge & Shift+Arrow nudge move the selected decoration, and ']' rotates by +15 deg.
+    const secondId = canvas(tree).props.level.decorations[1].id;
+    canvas(tree).props.onSelect({ type: 'decoration', id: secondId });
+    canvas(tree).props.onSelectItems([{ type: 'decoration', id: secondId }]);
+    tree = render();
+    assert.equal(browser.dispatchKey({ key: 'ArrowRight' }), true);
+    tree = render();
+    assert.equal(canvas(tree).props.level.decorations[1].x, 230);
+    assert.equal(browser.dispatchKey({ key: 'ArrowDown', shiftKey: true }), true);
+    tree = render();
+    assert.equal(canvas(tree).props.level.decorations[1].y, 248);
+    assert.equal(browser.dispatchKey({ key: ']' }), true);
+    tree = render();
+    near(canvas(tree).props.level.decorations[1].rotation, Math.PI / 12);
+
+    // Multi-selection Delete removes all selected decorations in one undoable step.
+    canvas(tree).props.onSelect(null);
+    canvas(tree).props.onSelectItems([
+      { type: 'decoration', id: 'park' },
+      { type: 'decoration', id: secondId },
+    ]);
+    tree = render();
+    assert.equal(browser.dispatchKey({ key: 'Delete' }), true);
+    tree = render();
+    assert.equal(canvas(tree).props.level.decorations.length, 0);
+
+    // Undo restores both, then Ctrl+X cuts the first and Ctrl+V pastes it back.
+    assert.equal(browser.dispatchKey({ key: 'z', ctrlKey: true }), true);
+    tree = render();
+    assert.equal(canvas(tree).props.level.decorations.length, 2);
+    canvas(tree).props.onSelect({ type: 'decoration', id: 'park' });
+    canvas(tree).props.onSelectItems([{ type: 'decoration', id: 'park' }]);
+    tree = render();
+    assert.equal(browser.dispatchKey({ key: 'x', ctrlKey: true }), true);
+    tree = render();
+    assert.equal(canvas(tree).props.level.decorations.length, 1);
+    assert.equal(browser.dispatchKey({ key: 'v', ctrlKey: true }), true);
+    tree = render();
+    assert.equal(canvas(tree).props.level.decorations.length, 2);
+
+    // Ctrl+A selects all stations and decorations.
+    assert.equal(browser.dispatchKey({ key: 'a', ctrlKey: true }), true);
+    tree = render();
+    assert.ok(canvas(tree).props.selectedItems.length >= level.stations.length + 2);
+  } finally {
+    host.dispose();
+    browser.restore();
+  }
 });

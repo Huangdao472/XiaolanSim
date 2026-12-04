@@ -5,6 +5,7 @@ import { MapCanvas } from "../components/MapCanvas";
 import { parseLevelConfig } from "../content/loadLevel";
 import { clearRunSnapshot, loadRunSnapshot, saveRunSnapshot } from "../content/runSave";
 import { formatGameTime } from "../lib/format";
+import { useAnimatedNumber } from "../lib/useAnimatedNumber";
 import type { MapRenderer, MapTheme } from "../render/MapRenderer";
 import { GameEngine, MAX_TRANSFER_QUANTITY, stationBikeLimit } from "../sim/GameEngine";
 import type { GameSpeed, LevelConfig } from "../types/game";
@@ -100,6 +101,8 @@ export function GameScreen({
   const [unreadVoices, setUnreadVoices] = useState(0);
   const [voiceClosing, setVoiceClosing] = useState(false);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+  const [exitConfirmClosing, setExitConfirmClosing] = useState(false);
+  const exitCloseTimerRef = useRef<number | null>(null);
   const [truckPanelAnchor, setTruckPanelAnchor] = useState({ left: 16, bottom: 96 });
   const [workerPanelAnchor, setWorkerPanelAnchor] = useState({ left: 16, bottom: 96 });
   const [showGrid, setShowGrid] = useState(false);
@@ -144,6 +147,30 @@ export function GameScreen({
   );
   const latestVoice = state.voices[0] ?? null;
   const latestLog = state.logs[0] ?? null;
+  const animatedFunds = useAnimatedNumber(Math.round(state.funds), 240);
+  const animatedComplaint = useAnimatedNumber(Math.round(state.complaint), 240);
+  const animatedCompliance = useAnimatedNumber(Math.round(state.compliance), 240);
+  const shiftProgress = Math.max(
+    0,
+    Math.min(
+      100,
+      ((state.gameMinute - state.level.startMinute) /
+        Math.max(1, state.level.endMinute - state.level.startMinute)) *
+        100,
+    ),
+  );
+  const complaintLimit = Math.max(1, state.level.complaintFailure);
+  const complaintDangerLimit = state.level.complaintFailureMinutes ?? 12;
+  const complaintTone =
+    state.complaint >= complaintLimit * 0.85 || state.complaintDangerMinutes > 0
+      ? "danger"
+      : state.complaint >= complaintLimit * 0.58
+        ? "warning"
+        : "calm";
+  const complaintRemainingMinutes = Math.max(
+    0,
+    Math.ceil(complaintDangerLimit - state.complaintDangerMinutes),
+  );
   const handleRendererReady = useCallback((renderer: MapRenderer) => {
     mapRendererRef.current = renderer;
   }, []);
@@ -183,16 +210,23 @@ export function GameScreen({
   useEffect(() => {
     let frame = 0;
     let lastRefresh = 0;
+    let lastSignature = "";
     const update = (now: number) => {
       if (now - lastRefresh >= 100) {
         lastRefresh = now;
-        refresh((value) => value + 1);
+        const current = engine.getState();
+        const viewSig = mapRendererRef.current?.getViewSignature() ?? "";
+        const signature = `${current.gameMinute.toFixed(2)}|${current.paused}|${current.status}|${current.funds.toFixed(1)}|${current.complaint.toFixed(1)}|${current.logs[0]?.id ?? 0}|${current.voices[0]?.id ?? 0}|${current.trips.length}|${viewSig}`;
+        if (signature !== lastSignature) {
+          lastSignature = signature;
+          refresh((value) => value + 1);
+        }
       }
       frame = requestAnimationFrame(update);
     };
     frame = requestAnimationFrame(update);
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [engine]);
 
   useEffect(() => {
     if (loading) {
@@ -203,20 +237,28 @@ export function GameScreen({
   }, [engine, loading, showTutorial, state.status]);
 
   useEffect(() => {
-    const persist = () => {
+    let lastSavedSignature = "";
+    const persist = (force = false) => {
       if (!saveEnabledRef.current) return;
-      if (state.status === "playing") {
-        saveRunSnapshot(level, engine.toSnapshot());
+      const current = engine.getState();
+      if (current.status === "playing") {
+        const signature = `${current.gameMinute.toFixed(2)}|${current.logs[0]?.id ?? 0}|${current.funds.toFixed(1)}|${current.units.map((u) => `${u.stationId}:${u.task?.phase ?? "idle"}`).join(",")}|${current.workers.map((w) => `${w.stationId}:${w.task?.phase ?? "idle"}`).join(",")}`;
+        if (!force && signature === lastSavedSignature) return;
+        if (saveRunSnapshot(level, engine.toSnapshot())) {
+          lastSavedSignature = signature;
+        }
       } else {
         clearRunSnapshot(level);
+        lastSavedSignature = "";
       }
     };
-    const timer = window.setInterval(persist, 1500);
-    window.addEventListener("pagehide", persist);
+    const handlePageHide = () => persist(true);
+    const timer = window.setInterval(() => persist(false), 4000);
+    window.addEventListener("pagehide", handlePageHide);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("pagehide", persist);
-      persist();
+      window.removeEventListener("pagehide", handlePageHide);
+      persist(true);
     };
   }, [engine, level, state.status]);
 
@@ -595,9 +637,37 @@ export function GameScreen({
     resetSelection();
   };
 
+  const openExitConfirm = () => {
+    if (exitCloseTimerRef.current !== null) {
+      window.clearTimeout(exitCloseTimerRef.current);
+      exitCloseTimerRef.current = null;
+    }
+    setExitConfirmClosing(false);
+    audioManager.playSfx("modalOpen");
+    setExitConfirmOpen(true);
+  };
+
+  const closeExitConfirm = () => {
+    if (exitConfirmClosing) return;
+    audioManager.playSfx("modalClose");
+    setExitConfirmClosing(true);
+    exitCloseTimerRef.current = window.setTimeout(() => {
+      setExitConfirmOpen(false);
+      setExitConfirmClosing(false);
+      exitCloseTimerRef.current = null;
+    }, 200);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (exitCloseTimerRef.current !== null) window.clearTimeout(exitCloseTimerRef.current);
+    };
+  }, []);
+
   const cycleSpeed = () => {
     const nextSpeed: GameSpeed = state.speed === 1 ? 2 : state.speed === 2 ? 4 : 1;
     engine.setSpeed(nextSpeed);
+    audioManager.playSfx("speed", nextSpeed === 1 ? 0 : nextSpeed === 2 ? 1 : 2);
     refresh((value) => value + 1);
   };
 
@@ -758,8 +828,9 @@ export function GameScreen({
           <div className={styles.topLeft}>
             <button
               type="button"
+              data-sfx="none"
               className={styles.roundButton}
-              onClick={() => setExitConfirmOpen(true)}
+              onClick={openExitConfirm}
               aria-label="退出关卡"
               title="退出"
             >
@@ -839,9 +910,11 @@ export function GameScreen({
           <div className={styles.topControls} ref={topControlsRef}>
             <button
               type="button"
+              data-sfx="none"
               className={styles.controlButton}
               onClick={() => {
                 engine.togglePause();
+                audioManager.playSfx(engine.getState().paused ? "toggleOff" : "toggleOn");
                 refresh((value) => value + 1);
               }}
               aria-label={state.paused ? "继续游戏" : "暂停游戏"}
@@ -851,7 +924,8 @@ export function GameScreen({
             </button>
             <button
               type="button"
-              className={`${styles.controlButton} ${styles.speedButton}`}
+              data-sfx="none"
+              className={`${styles.controlButton} ${styles.speedButton} ${state.speed === 4 ? styles.speedOverdrive : state.speed === 2 ? styles.speedFast : ""}`}
               onClick={cycleSpeed}
               aria-label={`当前速度 ${state.speed} 倍，点击切换`}
               title="点击循环切换 1×、2×、4×"
@@ -898,6 +972,7 @@ export function GameScreen({
             )}
             <button
               type="button"
+              data-sfx="none"
               className={styles.controlButton}
               onClick={openSettings}
               aria-label="打开设置"
@@ -1100,7 +1175,13 @@ export function GameScreen({
         )}
       </main>
 
-      <footer className={styles.statusDock} ref={statusDockRef}>
+      <footer
+        className={`${styles.statusDock} ${complaintTone === "danger" ? styles.statusDockDanger : ""}`}
+        ref={statusDockRef}
+      >
+        <div className={styles.shiftProgressBar} aria-hidden="true">
+          <i style={{ width: `${shiftProgress.toFixed(1)}%` }} />
+        </div>
         <div className={styles.phaseBlock}>
           <small>当前阶段</small>
           <strong>{engine.getCurrentWindow()?.label ?? "收尾"}</strong>
@@ -1110,9 +1191,24 @@ export function GameScreen({
           <strong>{formatGameTime(state.gameMinute)}</strong>
         </div>
         <div className={styles.statusStats}>
-          <span title="运营资金"><Icon name="coin" size={22} />{Math.round(state.funds).toLocaleString("zh-CN")}</span>
-          <span title="万能圈吐槽"><Icon name="alert" size={22} />{Math.round(state.complaint)}%</span>
-          <span title="校方合规"><Icon name="shield" size={22} />{Math.round(state.compliance)}</span>
+          <span title="运营资金"><Icon name="coin" size={22} />{Math.round(animatedFunds).toLocaleString("zh-CN")}</span>
+          <span
+            title={`万能圈吐槽（上限 ${complaintLimit}%）`}
+            className={
+              complaintTone === "danger"
+                ? styles.statDanger
+                : complaintTone === "warning"
+                  ? styles.statWarning
+                  : undefined
+            }
+          >
+            <Icon name="alert" size={22} />
+            {Math.round(animatedComplaint)}%
+            {state.complaintDangerMinutes > 0 && (
+              <em className={styles.dangerCountdown}>{complaintRemainingMinutes}m</em>
+            )}
+          </span>
+          <span title="校方合规"><Icon name="shield" size={22} />{Math.round(animatedCompliance)}</span>
         </div>
         <button
           ref={truckButtonRef}
@@ -1370,16 +1466,21 @@ export function GameScreen({
 
       {exitConfirmOpen && (
         <div
-          className={styles.exitBackdrop}
-          onPointerDown={(event) => event.target === event.currentTarget && setExitConfirmOpen(false)}
+          className={`${styles.exitBackdrop} ${exitConfirmClosing ? styles.exitBackdropClosing : ""}`}
+          onPointerDown={(event) => event.target === event.currentTarget && closeExitConfirm()}
         >
-          <section className={styles.exitDialog} role="dialog" aria-modal="true" aria-label="退出确认">
+          <section
+            className={`${styles.exitDialog} ${exitConfirmClosing ? styles.exitDialogClosing : ""}`}
+            role="dialog"
+            aria-modal="true"
+            aria-label="退出确认"
+          >
             <span className={styles.exitIcon}><Icon name="alert" size={22} /></span>
             <h2>退出本局？</h2>
             <p>当前进度已自动保存，可稍后继续</p>
             <div>
-              <button type="button" onClick={() => setExitConfirmOpen(false)}>继续游戏</button>
-              <button type="button" onClick={exitRun}>退出</button>
+              <button type="button" data-sfx="none" onClick={closeExitConfirm}>继续游戏</button>
+              <button type="button" data-sfx="modalClose" onClick={exitRun}>退出</button>
             </div>
           </section>
         </div>

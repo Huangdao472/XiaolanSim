@@ -28,7 +28,7 @@ const bundle = process.env.ROUTES_TEST_BUNDLE
   format: "esm",
   write: false,
 });
-const { tutorialLevel, parseLevelConfig, findShortestPath, pointAlongPath, pointAlongPathRightOffset, pointAlongTimedPath, GameEngine, campaignLevels,
+const { tutorialLevel, parseLevelConfig, findShortestPath, pointAlongPath, pointAlongPathRightOffset, pointAlongTimedPath, pointAlongTimedPathRightOffset, GameEngine, campaignLevels,
   moveStationWithRoads, insertEdgeControlPoint, MapRenderer, saveRunSnapshot, loadRunSnapshot, clearRunSnapshot,
   testResolveOriginWeights, testResolveDestinationKindWeights, testDefaultFlowConfig } = await import(
   `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`,
@@ -718,6 +718,25 @@ test("moving map dots stay one-quarter of the road width on the right side", () 
   assert.deepEqual(pointAlongPathRightOffset([{ x: 0, y: 0 }, { x: 100, y: 0 }], 0.5, 10), { x: 50, y: 10 });
   assert.deepEqual(pointAlongPathRightOffset([{ x: 100, y: 0 }, { x: 0, y: 0 }], 0.5, 10), { x: 50, y: -10 });
   assert.deepEqual(pointAlongPathRightOffset([{ x: 0, y: 0 }, { x: 0, y: 100 }], 0.5, 10), { x: -10, y: 50 });
+  const level = customChain();
+  level.edges[0].arterial = true;
+  level.edges[1].arterial = false;
+  const path = findShortestPath(level, level.stations[0].id, level.stations[2].id, 390);
+  assert.deepEqual(path.segments.map((segment) => segment.arterial), [true, false]);
+  const onArterial = pointAlongTimedPathRightOffset(
+    [{ points: [{ x: 0, y: 0 }, { x: 100, y: 0 }], minutes: 1, arterial: true },
+      { points: [{ x: 100, y: 0 }, { x: 200, y: 0 }], minutes: 1, arterial: false }],
+    0.5,
+    (segment) => (segment.arterial ? 19 : 15) / 4,
+  );
+  const onBranch = pointAlongTimedPathRightOffset(
+    [{ points: [{ x: 0, y: 0 }, { x: 100, y: 0 }], minutes: 1, arterial: true },
+      { points: [{ x: 100, y: 0 }, { x: 200, y: 0 }], minutes: 1, arterial: false }],
+    1.5,
+    (segment) => (segment.arterial ? 19 : 15) / 4,
+  );
+  assert.deepEqual(onArterial, { x: 50, y: 4.75 });
+  assert.deepEqual(onBranch, { x: 150, y: 3.75 });
 });
 
 test("campaign completion ends at the configured time and awards up to five stars", () => {

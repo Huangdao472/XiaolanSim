@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { audioManager, type SfxName } from "./audio/audioManager";
 import { campaignLevelAt, campaignLevels, loadCampaignLevel, mainMenuMap } from "./content/campaign";
 import {
@@ -7,43 +7,53 @@ import {
   type CampaignProgress,
 } from "./content/campaignProgress";
 import { clearRunSnapshot, loadRunSnapshot } from "./content/runSave";
-import { changelogReleases, creditGroups, privacyPolicy } from "./content/siteContent";
-import { EditorScreen } from "./editor/EditorScreen";
+import { appVersion, changelogReleases, creditGroups, privacyPolicy } from "./content/siteContent";
 import type { MapTheme } from "./render/MapRenderer";
 import type { LevelConfig } from "./types/game";
+import { GameModal, ModalLoadingBody } from "./ui/GameModal";
 import { GameScreen } from "./ui/GameScreen";
-import { InfoPage } from "./ui/InfoPage";
 import { LevelBriefing } from "./ui/LevelBriefing";
 import { LoadingScreen } from "./ui/LoadingScreen";
 import { StartMenu } from "./ui/StartMenu";
-import { WorkshopScreen } from "./ui/WorkshopScreen";
 import styles from "./App.module.css";
+
+const EditorScreen = lazy(() =>
+  import("./editor/EditorScreen").then((module) => ({ default: module.EditorScreen })),
+);
+const WorkshopScreen = lazy(() =>
+  import("./ui/WorkshopScreen").then((module) => ({ default: module.WorkshopScreen })),
+);
+const InfoPage = lazy(() =>
+  import("./ui/InfoPage").then((module) => ({ default: module.InfoPage })),
+);
 
 type Screen =
   | "menu"
-  | "briefing"
   | "game"
   | "editor"
-  | "workshop"
-  | "privacy"
-  | "credits"
-  | "changelog";
+  | "workshop";
+
+type InfoModalKind = "privacy" | "credits" | "changelog" | null;
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>(() => {
     const requested = new URLSearchParams(window.location.search).get("screen");
-    return requested === "editor" ||
-      requested === "workshop" ||
-      requested === "privacy" ||
-      requested === "credits" ||
-      requested === "changelog"
+    return requested === "editor" || requested === "workshop"
       ? requested
       : "menu";
+  });
+  const [infoModal, setInfoModal] = useState<InfoModalKind>(() => {
+    const requested = new URLSearchParams(window.location.search).get("screen");
+    return requested === "privacy" || requested === "credits" || requested === "changelog"
+      ? requested
+      : null;
   });
   const [menuIntroEnabled, setMenuIntroEnabled] = useState(true);
   const [progress, setProgress] = useState<CampaignProgress>(loadCampaignProgress);
   const [selectedLevelIndex, setSelectedLevelIndex] = useState(1);
   const [returnToLevelMenu, setReturnToLevelMenu] = useState(false);
+  const [briefingOpen, setBriefingOpen] = useState(false);
+  const [briefingSource, setBriefingSource] = useState<"menu" | "levels">("menu");
   const [activeLevel, setActiveLevel] = useState<LevelConfig>(mainMenuMap);
   const [editorInitialLevel, setEditorInitialLevel] = useState<LevelConfig | undefined>();
   const [activeLevelNumber, setActiveLevelNumber] = useState(1);
@@ -76,8 +86,10 @@ export default function App() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    if (screen !== "menu") setMenuIntroEnabled(false);
-    if (screen === "menu") setReturnToLevelMenu(false);
+    if (screen !== "menu") {
+      setMenuIntroEnabled(false);
+      setReturnToLevelMenu(false);
+    }
   }, [screen]);
 
   useEffect(() => {
@@ -106,11 +118,14 @@ export default function App() {
     }
   }, [debugEnabled]);
 
-  const prepareCampaignLevel = async (index: number) => {
-    setReturnToLevelMenu(false);
+  const prepareCampaignLevel = async (
+    index: number,
+    source: "menu" | "levels" = "menu",
+  ) => {
     const campaign = campaignLevelAt(index) ?? campaignLevels[0]!;
     const request = ++campaignLoadRequest.current;
     setSelectedLevelIndex(index);
+    setBriefingSource(source);
     setCampaignLoading(true);
     setCampaignLoadError("");
     try {
@@ -119,7 +134,11 @@ export default function App() {
       setActiveLevel(loadedCampaign.level);
       setActiveLevelNumber(loadedCampaign.index);
       setCustomRun(false);
-      setScreen("briefing");
+      if (screen !== "menu") {
+        setReturnToLevelMenu(source === "levels");
+        setScreen("menu");
+      }
+      setBriefingOpen(true);
     } catch {
       if (request === campaignLoadRequest.current) setCampaignLoadError("关卡地图载入失败：" + campaign.name + "，请检查网络后重试。");
     } finally {
@@ -128,14 +147,7 @@ export default function App() {
   };
 
   const startActiveGame = () => {
-    setRunKey((value) => value + 1);
-    setGameReady(false);
-    setLoading(true);
-    setScreen("game");
-  };
-
-  const restartGame = () => {
-    clearRunSnapshot(activeLevel);
+    setBriefingOpen(false);
     setRunKey((value) => value + 1);
     setGameReady(false);
     setLoading(true);
@@ -143,6 +155,7 @@ export default function App() {
   };
 
   const startFreshGame = () => {
+    setBriefingOpen(false);
     clearRunSnapshot(activeLevel);
     setRunKey((value) => value + 1);
     setGameReady(false);
@@ -187,7 +200,7 @@ export default function App() {
       setScreen(customReturn);
       return;
     }
-    prepareCampaignLevel(Math.min(campaignLevels.length, activeLevelNumber + 1));
+    void prepareCampaignLevel(Math.min(campaignLevels.length, activeLevelNumber + 1), "levels");
   };
 
   const unlockAllLevels = () => {
@@ -199,75 +212,65 @@ export default function App() {
 
   let content;
   if (screen === "menu") {
-    content = (
-      <StartMenu
-        levels={campaignLevels}
-        progress={progress}
-        selectedIndex={selectedLevelIndex}
-        introEnabled={menuIntroEnabled}
-        initialLevelMenuOpen={returnToLevelMenu}
-        theme={theme}
-        musicEnabled={musicEnabled}
-        soundEnabled={soundEnabled}
-        debugEnabled={debugEnabled}
-        onThemeChange={setTheme}
-        onMusicChange={setMusicEnabled}
-        onSoundChange={setSoundEnabled}
-        onDebugChange={setDebugEnabled}
-        onEnterLevel={prepareCampaignLevel}
-        onOpenWorkshop={() => setScreen("workshop")}
-        onOpenPrivacy={() => setScreen("privacy")}
-        onOpenCredits={() => setScreen("credits")}
-        onOpenChangelog={() => setScreen("changelog")}
-      />
-    );
-  } else if (screen === "briefing") {
     const campaign = { ...(campaignLevelAt(activeLevelNumber) ?? campaignLevels[0]!), level: activeLevel };
-    const savedRun = loadRunSnapshot(activeLevel);
+    const savedRun = briefingOpen ? loadRunSnapshot(activeLevel) : null;
     content = (
-      <LevelBriefing
-        campaignLevel={campaign}
-        bestStars={progress.stars[campaign.index] ?? 0}
-        savedGameMinute={savedRun?.snapshot.state.gameMinute ?? null}
-        onBack={() => { setReturnToLevelMenu(true); setScreen("menu"); }}
-        onStart={startActiveGame}
-        onStartFresh={startFreshGame}
-      />
-    );
-  } else if (screen === "privacy") {
-    content = (
-      <InfoPage
-        kind="privacy"
-        updatedAt={privacyPolicy.updatedAt}
-        intro={privacyPolicy.intro}
-        sections={privacyPolicy.sections}
-        onBack={() => setScreen("menu")}
-      />
-    );
-  } else if (screen === "credits") {
-    content = <InfoPage kind="credits" groups={creditGroups} onBack={() => setScreen("menu")} />;
-  } else if (screen === "changelog") {
-    content = (
-      <InfoPage
-        kind="changelog"
-        releases={changelogReleases}
-        onBack={() => setScreen("menu")}
-      />
+      <>
+        <StartMenu
+          levels={campaignLevels}
+          progress={progress}
+          selectedIndex={selectedLevelIndex}
+          introEnabled={menuIntroEnabled}
+          initialLevelMenuOpen={returnToLevelMenu}
+          keepLevelMenuOnSelect
+          briefingOpen={briefingOpen}
+          theme={theme}
+          musicEnabled={musicEnabled}
+          soundEnabled={soundEnabled}
+          debugEnabled={debugEnabled}
+          onThemeChange={setTheme}
+          onMusicChange={setMusicEnabled}
+          onSoundChange={setSoundEnabled}
+          onDebugChange={setDebugEnabled}
+          onEnterLevel={prepareCampaignLevel}
+          onOpenWorkshop={() => { setBriefingOpen(false); setScreen("workshop"); }}
+          onOpenPrivacy={() => setInfoModal("privacy")}
+          onOpenCredits={() => setInfoModal("credits")}
+          onOpenChangelog={() => setInfoModal("changelog")}
+        />
+        {briefingOpen && (
+          <LevelBriefing
+            campaignLevel={campaign}
+            bestStars={progress.stars[campaign.index] ?? 0}
+            savedGameMinute={savedRun?.snapshot.state.gameMinute ?? null}
+            backLabel={briefingSource === "levels" ? "返回选关" : "返回主菜单"}
+            onBack={() => setBriefingOpen(false)}
+            onStart={startActiveGame}
+            onStartFresh={startFreshGame}
+          />
+        )}
+      </>
     );
   } else if (screen === "workshop") {
-    content = <WorkshopScreen
-      onBack={() => setScreen("menu")}
-      onOpenEditor={(level) => { setEditorInitialLevel(level); setScreen("editor"); }}
-      onPlaytest={(level) => loadCustomLevel(level, "workshop")}
-    />;
+    content = (
+      <Suspense fallback={<div className={styles.loadingNotice} role="status">正在载入创意工坊…</div>}>
+        <WorkshopScreen
+          onBack={() => setScreen("menu")}
+          onOpenEditor={(level) => { setEditorInitialLevel(level); setScreen("editor"); }}
+          onPlaytest={(level) => loadCustomLevel(level, "workshop")}
+        />
+      </Suspense>
+    );
   } else if (screen === "editor") {
     content = (
-      <EditorScreen
-        theme={theme}
-        initialLevel={editorInitialLevel}
-        onExit={() => setScreen("workshop")}
-        onPlaytest={(level) => loadCustomLevel(level, "editor")}
-      />
+      <Suspense fallback={<div className={styles.loadingNotice} role="status">正在载入地图编辑器…</div>}>
+        <EditorScreen
+          theme={theme}
+          initialLevel={editorInitialLevel}
+          onExit={() => setScreen("workshop")}
+          onPlaytest={(level) => loadCustomLevel(level, "editor")}
+        />
+      </Suspense>
     );
   } else {
     content = (
@@ -289,8 +292,12 @@ export default function App() {
             onMusicChange={setMusicEnabled}
             onSoundChange={setSoundEnabled}
             onDebugChange={setDebugEnabled}
-            onExit={() => setScreen(customRun ? customReturn : "menu")}
-            onRestart={restartGame}
+            onExit={() => {
+              setBriefingOpen(false);
+              setReturnToLevelMenu(false);
+              setScreen(customRun ? customReturn : "menu");
+            }}
+            onRestart={startFreshGame}
             onLoadLevel={loadCustomLevel}
             onLevelComplete={recordCompletion}
             onNextLevel={nextLevel}
@@ -310,21 +317,52 @@ export default function App() {
     );
   }
 
+  const infoMeta =
+    infoModal === "privacy"
+      ? { eyebrow: "PRIVACY POLICY", title: "隐私政策" }
+      : infoModal === "credits"
+        ? { eyebrow: "CREDITS", title: "鸣谢" }
+        : { eyebrow: "CHANGELOG", title: "更新日志" };
+
   return (
     <div
-      key={`${screen}-${activeLevelNumber}`}
+      key={screen}
       className={styles.page}
       onClick={(event) => {
         const target = event.target;
         if (!(target instanceof Element)) return;
         const button = target.closest("button");
         if (button && !button.hasAttribute("disabled")) {
-          const requested = button.dataset.sfx as SfxName | undefined;
-          audioManager.playSfx(requested ?? "click");
+          const requested = button.dataset.sfx;
+          if (requested === "none") return;
+          audioManager.playSfx((requested as SfxName | undefined) ?? "click");
         }
       }}
     >
       {content}
+      <GameModal
+        open={infoModal !== null}
+        eyebrow={infoMeta.eyebrow}
+        title={infoMeta.title}
+        size="lg"
+        footerNote={`小蓝调度员 v${appVersion} · 黄导`}
+        onClose={() => setInfoModal(null)}
+      >
+        <Suspense fallback={<ModalLoadingBody label={`正在加载${infoMeta.title}…`} />}>
+          {infoModal === "privacy" ? (
+            <InfoPage
+              kind="privacy"
+              updatedAt={privacyPolicy.updatedAt}
+              intro={privacyPolicy.intro}
+              sections={privacyPolicy.sections}
+            />
+          ) : infoModal === "credits" ? (
+            <InfoPage kind="credits" groups={creditGroups} />
+          ) : infoModal === "changelog" ? (
+            <InfoPage kind="changelog" releases={changelogReleases} />
+          ) : null}
+        </Suspense>
+      </GameModal>
       {campaignLoading && <div className={styles.loadingNotice} role="status">正在载入关卡地图…</div>}
       {campaignLoadError && <div className={styles.loadingError} role="alert">{campaignLoadError}</div>}
     </div>

@@ -1,0 +1,8 @@
+.preview {
+  display: block;
+  flex: 0 0 auto;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 5 / 3;
+  border-bottom: 1px solid var(--line);
+}

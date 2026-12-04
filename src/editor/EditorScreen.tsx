@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { audioManager } from "../audio/audioManager";
 import { parseLevelConfig } from "../content/loadLevel";
 import tutorialJson from "../content/maps/tutorial.json";
 import type {
   DemandFlowConfig,
   DemandWindow,
   DecorationConfig,
+  EdgeConfig,
   LevelConfig,
   Point,
   StationConfig,
@@ -15,7 +17,16 @@ import type {
 import { Icon } from "../ui/Icons";
 import type { MapTheme } from "../render/MapRenderer";
 import { EditorCanvas } from "./EditorCanvas";
-import { deleteEdgeControlPoint, insertEdgeControlPoint, moveEdgeControlPoint, moveSelectedItems, resizeSelectedItems, moveStationWithRoads, rotateSelectedItems } from "./mapEdits";
+import {
+  deleteEdgeControlPoint,
+  getOrientedSelectionBounds,
+  insertEdgeControlPoint,
+  moveEdgeControlPoint,
+  moveSelectedItems,
+  moveStationWithRoads,
+  resizeSelectedItems,
+  rotateSelectedItems,
+} from "./mapEdits";
 import { editorToolLabels, type EditorItemSelection, type EditorSelection, type EditorTool } from "./editorTypes";
 import {
   defaultFlowConfig,
@@ -265,6 +276,12 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
   const pastRef = useRef<LevelConfig[]>([]);
   const futureRef = useRef<LevelConfig[]>([]);
   const dragSnapshotRef = useRef<LevelConfig | null>(null);
+  const clipboardRef = useRef<{
+    stations: StationConfig[];
+    decorations: DecorationConfig[];
+    edges: EdgeConfig[];
+    pasteCount: number;
+  } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const latestLevelRef = useRef(level);
   latestLevelRef.current = level;
@@ -276,7 +293,7 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
     setLevel(next);
   };
 
-  const pushHistory = (snapshot = level) => {
+  const pushHistory = (snapshot = latestLevelRef.current) => {
     pastRef.current.push(cloneLevel(snapshot));
     if (pastRef.current.length > 40) pastRef.current.shift();
     futureRef.current = [];
@@ -284,7 +301,8 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
   };
 
   const commit = (next: LevelConfig) => {
-    pushHistory();
+    pushHistory(latestLevelRef.current);
+    latestLevelRef.current = next;
     setLevel(next);
     setDirty(true);
     setSaveLabel("未保存");
@@ -375,6 +393,7 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
       stations: [...explicit.stations, station],
     });
     commit(next);
+    audioManager.playSfx("editorPlace");
     setSelection({ type: "station", id });
     setSelectedItems([{ type: "station", id }]);
     showNotice(isIntersection ? "已添加路口" : "已添加站点");
@@ -384,11 +403,13 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
     if (!roadStartId) {
       setRoadStartId(stationId);
       setSelection({ type: "station", id: stationId });
+      audioManager.playSfx("station");
       showNotice("请选择第二个站点");
       return;
     }
     if (roadStartId === stationId) {
       setRoadStartId(null);
+      audioManager.playSfx("click");
       showNotice("已取消道路起点");
       return;
     }
@@ -400,6 +421,7 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
       )
     ) {
       setRoadStartId(null);
+      audioManager.playSfx("error");
       showNotice("这两个站点已经连接");
       return;
     }
@@ -424,6 +446,7 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
       ],
     };
     commit(next);
+    audioManager.playSfx("editorPlace");
     setSelection({ type: "edge", id: edgeId });
     setRoadStartId(null);
     showNotice("道路已连接");
@@ -454,6 +477,7 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
       ...(type === "water" ? { rings: 3 } : {}),
     };
     commit({ ...level, decorations: [...(level.decorations ?? []), decoration] });
+    audioManager.playSfx("editorPlace");
     setSelection({ type: "decoration", id });
     setSelectedItems([{ type: "decoration", id }]);
     showNotice("已添加地图装饰");
@@ -469,63 +493,213 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
     setDirty(true);
   };
 
-  const duplicateDecoration = (id: string) => {
-    const source = (latestLevelRef.current.decorations ?? []).find((item) => item.id === id);
-    if (!source) return;
-    const clone: DecorationConfig = {
-      ...source,
-      id: nextNumericId(`deco-${source.type}`, (latestLevelRef.current.decorations ?? []).map((item) => item.id)),
-      x: Math.min(latestLevelRef.current.coordinateSystem.width - source.width, source.x + 24),
-      y: Math.min(latestLevelRef.current.coordinateSystem.height - source.height, source.y + 24),
-    };
-    commit({ ...latestLevelRef.current, decorations: [...(latestLevelRef.current.decorations ?? []), clone] });
-    setSelection({ type: "decoration", id: clone.id });
-    setSelectedItems([{ type: "decoration", id: clone.id }]);
-    showNotice("已复制建筑，可直接调整位置和大小");
+  const resolveActiveItems = (): EditorItemSelection[] => {
+    if (selectedItems.length > 0) return selectedItems;
+    if (selection?.type === "station") return [{ type: "station", id: selection.id }];
+    if (selection?.type === "decoration") return [{ type: "decoration", id: selection.id }];
+    return [];
+  };
+
+  const buildClipboardPayload = (current: LevelConfig, items: EditorItemSelection[]) => {
+    const stationIds = [...new Set(items.filter((item) => item.type === "station").map((item) => item.id))];
+    const decorationIds = [...new Set(items.filter((item) => item.type === "decoration").map((item) => item.id))];
+    const stations = stationIds
+      .map((id) => current.stations.find((station) => station.id === id))
+      .filter((item): item is StationConfig => Boolean(item))
+      .map((station) => structuredClone(station));
+    const decorations = decorationIds
+      .map((id) => current.decorations?.find((decoration) => decoration.id === id))
+      .filter((item): item is DecorationConfig => Boolean(item))
+      .map((decoration) => structuredClone(decoration));
+    if (!stations.length && !decorations.length) return null;
+    const copiedStationSet = new Set(stations.map((station) => station.id));
+    const edges = current.edges
+      .filter((edge) => copiedStationSet.has(edge.from) && copiedStationSet.has(edge.to))
+      .map((edge) => structuredClone(edge));
+    return { stations, decorations, edges, pasteCount: 0 };
+  };
+
+  const insertCopiedPayload = (
+    current: LevelConfig,
+    payload: { stations: StationConfig[]; decorations: DecorationConfig[]; edges: EdgeConfig[] },
+    offset: number,
+    noticeText: string,
+  ) => {
+    const worldW = current.coordinateSystem.width;
+    const worldH = current.coordinateSystem.height;
+    const shiftX = Math.max(
+      0,
+      Math.min(
+        offset,
+        ...payload.stations.map((station) => worldW - 1 - station.position.x),
+        ...payload.decorations.map((decoration) => worldW - decoration.width - decoration.x),
+      ),
+    );
+    const shiftY = Math.max(
+      0,
+      Math.min(
+        offset,
+        ...payload.stations.map((station) => worldH - 1 - station.position.y),
+        ...payload.decorations.map((decoration) => worldH - decoration.height - decoration.y),
+      ),
+    );
+
+    const idMap = new Map<string, string>();
+    const usedStationIds = current.stations.map((station) => station.id);
+    const stations = payload.stations.map((source) => {
+      const id = nextNumericId("station", usedStationIds);
+      usedStationIds.push(id);
+      idMap.set(source.id, id);
+      return {
+        ...structuredClone(source),
+        id,
+        position: {
+          x: Math.max(1, Math.min(worldW - 1, source.position.x + shiftX)),
+          y: Math.max(1, Math.min(worldH - 1, source.position.y + shiftY)),
+        },
+      };
+    });
+
+    const usedDecorationIds = (current.decorations ?? []).map((decoration) => decoration.id);
+    const decorations = payload.decorations.map((source) => {
+      const id = nextNumericId(`deco-${source.type}`, usedDecorationIds);
+      usedDecorationIds.push(id);
+      return {
+        ...structuredClone(source),
+        id,
+        x: Math.max(0, Math.min(Math.max(0, worldW - source.width), source.x + shiftX)),
+        y: Math.max(0, Math.min(Math.max(0, worldH - source.height), source.y + shiftY)),
+      };
+    });
+
+    if (!stations.length && !decorations.length) return false;
+
+    const usedEdgeIds = current.edges.map((candidate) => candidate.id);
+    const edges = payload.edges.flatMap((edge) => {
+      const from = idMap.get(edge.from);
+      const to = idMap.get(edge.to);
+      if (!from || !to) return [];
+      const id = nextNumericId("edge", usedEdgeIds);
+      usedEdgeIds.push(id);
+      return [{
+        ...structuredClone(edge),
+        id,
+        from,
+        to,
+        points: edge.points.map((point) => ({
+          x: Math.max(1, Math.min(worldW - 1, point.x + shiftX)),
+          y: Math.max(1, Math.min(worldH - 1, point.y + shiftY)),
+        })),
+      }];
+    });
+
+    const merged = normalizeDemand({
+      ...current,
+      stations: [...current.stations, ...stations],
+      decorations: [...(current.decorations ?? []), ...decorations],
+      edges: [...current.edges, ...edges],
+    });
+    commit(stations.length > 0 ? syncVehicleTotals(merged) : merged);
+
+    const nextSelection: EditorItemSelection[] = [
+      ...stations.map((station) => ({ type: "station" as const, id: station.id })),
+      ...decorations.map((decoration) => ({ type: "decoration" as const, id: decoration.id })),
+      ...edges.flatMap((edge) =>
+        edge.points.flatMap((_, index) =>
+          index > 0 && index < edge.points.length - 1
+            ? [{ type: "edgePoint" as const, id: edge.id, index }]
+            : [],
+        ),
+      ),
+    ];
+    setSelectedItems(nextSelection);
+    setSelection(
+      nextSelection.length === 1
+        ? nextSelection[0]!.type === "station"
+          ? { type: "station", id: nextSelection[0]!.id }
+          : nextSelection[0]!.type === "decoration"
+            ? { type: "decoration", id: nextSelection[0]!.id }
+            : null
+        : null,
+    );
+    showNotice(noticeText);
+    return true;
   };
 
   const duplicateSelection = () => {
     const current = latestLevelRef.current;
-    const selectedStations = selectedItems.filter((item) => item.type === "station");
-    const selectedDecorations = selectedItems.filter((item) => item.type === "decoration");
-    if (!selectedStations.length && !selectedDecorations.length && selection?.type === "decoration") {
-      duplicateDecoration(selection.id);
-      return;
+    const payload = buildClipboardPayload(current, resolveActiveItems());
+    if (!payload) return;
+    insertCopiedPayload(current, payload, 24, "已复制所选内容");
+  };
+
+  const copySelection = (silent = false) => {
+    const payload = buildClipboardPayload(latestLevelRef.current, resolveActiveItems());
+    if (!payload) return false;
+    clipboardRef.current = payload;
+    if (!silent) {
+      audioManager.playSfx("select");
+      const count = payload.stations.length + payload.decorations.length;
+      showNotice(`已复制 ${count} 个元素（Ctrl+V 粘贴）`);
     }
-    const idMap = new Map<string, string>();
-    const stations = selectedStations.flatMap((item) => {
-      const source = current.stations.find((station) => station.id === item.id);
-      if (!source) return [];
-      const id = nextNumericId("station", [...current.stations.map((station) => station.id), ...idMap.values()]);
-      idMap.set(source.id, id);
-      return [{ ...structuredClone(source), id, position: { x: source.position.x + 24, y: source.position.y + 24 } }];
-    });
-    const decorations = selectedDecorations.flatMap((item) => {
-      const source = current.decorations?.find((decoration) => decoration.id === item.id);
-      if (!source) return [];
-      const id = nextNumericId(`deco-${source.type}`, [...(current.decorations ?? []).map((decoration) => decoration.id), ...idMap.values()]);
-      idMap.set(source.id, id);
-      return [{ ...structuredClone(source), id, x: Math.min(current.coordinateSystem.width - source.width, source.x + 24), y: Math.min(current.coordinateSystem.height - source.height, source.y + 24) }];
-    });
-    if (!stations.length && !decorations.length) return;
-    const edges = current.edges.flatMap((edge) => {
-      if (!idMap.has(edge.from) || !idMap.has(edge.to)) return [];
-      const id = nextNumericId("edge", [...current.edges.map((candidate) => candidate.id)]);
-      return [{ ...structuredClone(edge), id, from: idMap.get(edge.from)!, to: idMap.get(edge.to)!, points: edge.points.map((point) => ({ x: point.x + 24, y: point.y + 24 })) }];
-    });
-    commit(normalizeDemand({ ...current, stations: [...current.stations, ...stations], decorations: [...(current.decorations ?? []), ...decorations], edges: [...current.edges, ...edges] }));
-    const nextSelection: EditorItemSelection[] = [
-      ...stations.map((station) => ({ type: "station" as const, id: station.id })),
-      ...decorations.map((decoration) => ({ type: "decoration" as const, id: decoration.id })),
-      ...edges.flatMap((edge) => edge.points.flatMap((_, index) =>
-        index > 0 && index < edge.points.length - 1
-          ? [{ type: "edgePoint" as const, id: edge.id, index }]
-          : [],
-      )),
+    return true;
+  };
+
+  const pasteSelection = () => {
+    const clip = clipboardRef.current;
+    if (!clip) return false;
+    clip.pasteCount += 1;
+    const count = clip.stations.length + clip.decorations.length;
+    const ok = insertCopiedPayload(
+      latestLevelRef.current,
+      clip,
+      clip.pasteCount * 28,
+      `已粘贴 ${count} 个元素`,
+    );
+    if (ok) audioManager.playSfx("editorPlace");
+    return ok;
+  };
+
+  const selectAllItems = () => {
+    const current = latestLevelRef.current;
+    const allItems: EditorItemSelection[] = [
+      ...current.stations.map((station) => ({ type: "station" as const, id: station.id })),
+      ...(current.decorations ?? []).map((decoration) => ({ type: "decoration" as const, id: decoration.id })),
+      ...current.edges.flatMap((edge) =>
+        edge.points.flatMap((_, index) =>
+          index > 0 && index < edge.points.length - 1
+            ? [{ type: "edgePoint" as const, id: edge.id, index }]
+            : [],
+        ),
+      ),
     ];
-    setSelectedItems(nextSelection);
-    setSelection(nextSelection.length === 1 ? nextSelection[0]!.type === "station" ? { type: "station", id: nextSelection[0]!.id } : { type: "decoration", id: nextSelection[0]!.id } : null);
-    showNotice("已复制所选内容");
+    if (!allItems.length) return;
+    setTool("select");
+    setSelectedItems(allItems);
+    setSelection(
+      allItems.length === 1
+        ? allItems[0]!.type === "station"
+          ? { type: "station", id: allItems[0]!.id }
+          : allItems[0]!.type === "decoration"
+            ? { type: "decoration", id: allItems[0]!.id }
+            : null
+        : null,
+    );
+    showNotice(`已全选 ${allItems.length} 个元素`);
+  };
+
+  const nudgeSelection = (dx: number, dy: number) => {
+    const items = resolveActiveItems();
+    if (!items.length) return;
+    commit(moveSelectedItems(latestLevelRef.current, items, { x: dx, y: dy }));
+  };
+
+  const rotateSelectionBy = (deltaRadians: number) => {
+    const items = resolveActiveItems();
+    if (!items.length) return;
+    const bounds = getOrientedSelectionBounds(latestLevelRef.current, items);
+    if (!bounds) return;
+    commit(rotateSelectedItems(latestLevelRef.current, items, deltaRadians, bounds.center));
   };
 
   const moveEdgeControl = (id: string, position: Point, index: number) => {
@@ -547,6 +721,7 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
 
   const insertEdgePoint = (id: string, position: Point) => {
     commit(insertEdgeControlPoint(level, id, position));
+    audioManager.playSfx("editorPlace");
     setSelection({ type: "edge", id });
     showNotice("已在道路上添加折点");
   };
@@ -571,62 +746,114 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
     setSaveLabel("未保存");
   };
 
-  const deleteSelection = () => {
-    if (!selection) return;
-    if (selection.type === "station") {
-      const explicit = withExplicitVehicleAllocations(level);
-      const stations = explicit.stations.filter((station) => station.id !== selection.id);
-      const edges = level.edges.filter(
-        (edge) => edge.from !== selection.id && edge.to !== selection.id,
+  const performDeleteSelection = (noticeText?: string) => {
+    const current = latestLevelRef.current;
+    const activeItems = resolveActiveItems();
+    if (activeItems.length > 0) {
+      const stationIds = new Set(activeItems.filter((item) => item.type === "station").map((item) => item.id));
+      const decorationIds = new Set(activeItems.filter((item) => item.type === "decoration").map((item) => item.id));
+      const edgePointKeys = new Set(
+        activeItems
+          .filter((item): item is Extract<EditorItemSelection, { type: "edgePoint" }> => item.type === "edgePoint")
+          .map((item) => `${item.id}:${item.index}`),
       );
-      const demandWindows = explicit.demandWindows.map((window) => ({
-        ...window,
-        originWeights: window.originWeights
-          ? updateWeightsAfterRemove(window.originWeights, selection.id)
-          : undefined,
-        destinationWeights: window.destinationWeights
-          ? updateWeightsAfterRemove(window.destinationWeights, selection.id)
-          : undefined,
-      }));
-      const withStation = normalizeDemand({
-        ...explicit,
-        stations,
-        edges,
-        demandWindows,
-      });
-      const synchronized = syncVehicleTotals(withStation);
-      commit(synchronized);
-    } else if (selection.type === "edge") {
-      commit({ ...level, edges: level.edges.filter((edge) => edge.id !== selection.id) });
-    } else {
-      commit({
-        ...level,
-        decorations: (level.decorations ?? []).filter(
-          (decoration) => decoration.id !== selection.id,
-        ),
-      });
+
+      let next: LevelConfig = current;
+      if (stationIds.size > 0) {
+        const explicit = withExplicitVehicleAllocations(current);
+        const stations = explicit.stations.filter((station) => !stationIds.has(station.id));
+        const edges = explicit.edges
+          .filter((edge) => !stationIds.has(edge.from) && !stationIds.has(edge.to))
+          .map((edge) => ({
+            ...edge,
+            points: edge.points.filter(
+              (_, index) =>
+                index === 0 ||
+                index === edge.points.length - 1 ||
+                !edgePointKeys.has(`${edge.id}:${index}`),
+            ),
+          }));
+        const demandWindows = explicit.demandWindows.map((window) => {
+          let originWeights = window.originWeights;
+          let destinationWeights = window.destinationWeights;
+          for (const id of stationIds) {
+            if (originWeights) originWeights = updateWeightsAfterRemove(originWeights, id);
+            if (destinationWeights) destinationWeights = updateWeightsAfterRemove(destinationWeights, id);
+          }
+          return { ...window, originWeights, destinationWeights };
+        });
+        next = syncVehicleTotals(
+          normalizeDemand({
+            ...explicit,
+            stations,
+            edges,
+            decorations: (explicit.decorations ?? []).filter((decoration) => !decorationIds.has(decoration.id)),
+            demandWindows,
+          }),
+        );
+      } else {
+        next = {
+          ...current,
+          decorations: (current.decorations ?? []).filter((decoration) => !decorationIds.has(decoration.id)),
+          edges: current.edges.map((edge) => ({
+            ...edge,
+            points: edge.points.filter(
+              (_, index) =>
+                index === 0 ||
+                index === edge.points.length - 1 ||
+                !edgePointKeys.has(`${edge.id}:${index}`),
+            ),
+          })),
+        };
+      }
+      commit(next);
+      audioManager.playSfx("editorUndo");
+      setSelection(null);
+      setSelectedItems([]);
+      if (noticeText) showNotice(noticeText);
+      return;
     }
-    setSelection(null);
+
+    if (selection?.type === "edge") {
+      commit({ ...current, edges: current.edges.filter((edge) => edge.id !== selection.id) });
+      audioManager.playSfx("editorUndo");
+      setSelection(null);
+      setSelectedItems([]);
+      if (noticeText) showNotice(noticeText);
+    }
+  };
+
+  const deleteSelection = () => performDeleteSelection();
+
+  const cutSelection = () => {
+    if (!copySelection(true)) return;
+    performDeleteSelection("已剪切所选内容（Ctrl+V 粘贴）");
   };
 
   const undo = () => {
     const previous = pastRef.current.pop();
     if (!previous) return;
-    futureRef.current.push(cloneLevel(level));
+    futureRef.current.push(cloneLevel(latestLevelRef.current));
+    latestLevelRef.current = previous;
     setLevel(previous);
     setSelection(null);
+    setSelectedItems([]);
     setDirty(true);
     setHistoryTick((value) => value + 1);
+    audioManager.playSfx("editorUndo");
   };
 
   const redo = () => {
     const next = futureRef.current.pop();
     if (!next) return;
-    pastRef.current.push(cloneLevel(level));
+    pastRef.current.push(cloneLevel(latestLevelRef.current));
+    latestLevelRef.current = next;
     setLevel(next);
     setSelection(null);
+    setSelectedItems([]);
     setDirty(true);
     setHistoryTick((value) => value + 1);
+    audioManager.playSfx("select");
   };
 
   const saveNow = () => {
@@ -634,8 +861,10 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
       localStorage.setItem(DRAFT_KEY, JSON.stringify(level));
       setDirty(false);
       setSaveLabel("已保存");
+      audioManager.playSfx("arrive");
       showNotice("草稿已保存");
     } catch {
+      audioManager.playSfx("error");
       showNotice("保存失败");
     }
   };
@@ -656,6 +885,7 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
       const imported = parseLevelConfig(JSON.parse(await file.text()));
       commit(prepareEditorCanvas(normalizeDemand(imported)));
       setSelection(null);
+      setSelectedItems([]);
       showNotice("地图已导入");
     } catch (error) {
       showNotice(error instanceof Error ? error.message : "地图导入失败");
@@ -674,28 +904,78 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing) return;
       const target = event.target as HTMLElement | null;
       const editingText =
         target &&
         (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
           target.isContentEditable);
       if (editingText) return;
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+
+      const mod = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+      const code = event.code ?? "";
+      const hasTextSelection =
+        typeof window !== "undefined" &&
+        typeof window.getSelection === "function" &&
+        Boolean(window.getSelection()?.toString());
+
+      if (mod && (key === "z" || code === "KeyZ")) {
         event.preventDefault();
         if (event.shiftKey) redo();
         else undo();
-      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      } else if (mod && (key === "y" || code === "KeyY")) {
         event.preventDefault();
-        saveNow();
-      } else if (event.key === "Delete" || event.key === "Backspace") {
+        redo();
+      } else if (mod && (key === "c" || code === "KeyC")) {
+        if (hasTextSelection) return;
+        if (copySelection()) event.preventDefault();
+      } else if (mod && (key === "x" || code === "KeyX")) {
+        if (hasTextSelection) return;
+        if (resolveActiveItems().length > 0) {
+          event.preventDefault();
+          cutSelection();
+        }
+      } else if (mod && (key === "v" || code === "KeyV")) {
+        if (!clipboardRef.current) return;
         event.preventDefault();
-        deleteSelection();
-      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "d") {
+        pasteSelection();
+      } else if (mod && (key === "d" || code === "KeyD")) {
         event.preventDefault();
         duplicateSelection();
-      } else if (event.key === "Escape") {
+      } else if (mod && (key === "a" || code === "KeyA")) {
+        event.preventDefault();
+        selectAllItems();
+      } else if (mod && (key === "s" || code === "KeyS")) {
+        event.preventDefault();
+        saveNow();
+      } else if (!mod && !event.altKey && (event.key === "Delete" || event.key === "Backspace")) {
+        if (resolveActiveItems().length > 0 || selection) {
+          event.preventDefault();
+          deleteSelection();
+        }
+      } else if (!mod && !event.altKey && event.key === "Escape") {
         setRoadStartId(null);
         setSelection(null);
+        setSelectedItems([]);
+      } else if (!mod && !event.altKey && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) {
+        if (resolveActiveItems().length === 0) return;
+        event.preventDefault();
+        const step = event.shiftKey ? 20 : 2;
+        if (event.key === "ArrowUp") nudgeSelection(0, -step);
+        else if (event.key === "ArrowDown") nudgeSelection(0, step);
+        else if (event.key === "ArrowLeft") nudgeSelection(-step, 0);
+        else if (event.key === "ArrowRight") nudgeSelection(step, 0);
+      } else if (!mod && !event.altKey && (event.key === "[" || event.key === "]" || code === "BracketLeft" || code === "BracketRight")) {
+        if (resolveActiveItems().length === 0) return;
+        event.preventDefault();
+        const deg = event.shiftKey ? 5 : 15;
+        const dir = event.key === "[" || code === "BracketLeft" ? -1 : 1;
+        rotateSelectionBy((dir * deg * Math.PI) / 180);
+      } else if (!mod && !event.altKey && !event.shiftKey && (key === "v" || code === "KeyV")) {
+        setTool("select");
+      } else if (!mod && !event.altKey && !event.shiftKey && (key === "m" || code === "KeyM")) {
+        setTool("marquee");
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -801,41 +1081,46 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
   return (
     <div className={styles.screen}>
       <header className={styles.header}>
-        <button type="button" className={styles.backButton} onClick={onExit} aria-label="退出编辑器">
-          <Icon name="exit" size={19} />
+        <button type="button" className={styles.backButton} onClick={onExit} aria-label="退出编辑器" title="退出编辑器">
+          <Icon name="exit" size={18} />
         </button>
         <div className={styles.editorBrand}>
-          <span><Icon name="map" size={21} /></span>
-          <div><small>CREATIVE WORKSHOP</small><strong>创意工坊</strong></div>
+          <span><Icon name="map" size={19} /></span>
+          <div><small>MAP STUDIO</small><strong>地图编辑器</strong></div>
         </div>
         <input
           className={styles.mapName}
           value={level.name}
           onChange={(event) => commit({ ...level, name: event.target.value })}
           aria-label="地图名称"
+          placeholder="输入地图名称"
         />
         <span className={dirty ? styles.saveDirty : styles.saveState}>{saveLabel}</span>
         <div className={styles.headerActions}>
-          <button type="button" onClick={undo} disabled={pastRef.current.length === 0} aria-label="撤销">
-            <Icon name="undo" size={17} />
-          </button>
-          <button type="button" onClick={redo} disabled={futureRef.current.length === 0} aria-label="重做">
-            <Icon name="redo" size={17} />
-          </button>
-          <button type="button" onClick={duplicateSelection} disabled={!selectedItems.some((item) => item.type === "station" || item.type === "decoration") && selection?.type !== "decoration"} aria-label="复制所选内容" title="复制所选内容">
-            <Icon name="copy" size={17} />
-          </button>
-          <button type="button" onClick={saveNow}>
-            <Icon name="save" size={17} />保存
-          </button>
-          <button type="button" onClick={() => fileInputRef.current?.click()}>
-            <Icon name="upload" size={16} />导入
-          </button>
-          <button type="button" onClick={exportLevel}>
-            <Icon name="download" size={16} />导出
-          </button>
-          <button type="button" className={styles.playButton} onClick={playtest}>
-            <Icon name="play" size={16} />试玩
+          <div className={styles.actionGroup}>
+            <button type="button" data-sfx="none" onClick={undo} disabled={pastRef.current.length === 0} aria-label="撤销" title="撤销 (Ctrl+Z)">
+              <Icon name="undo" size={16} />
+            </button>
+            <button type="button" data-sfx="none" onClick={redo} disabled={futureRef.current.length === 0} aria-label="重做" title="重做 (Ctrl+Y / Ctrl+Shift+Z)">
+              <Icon name="redo" size={16} />
+            </button>
+            <button type="button" data-sfx="select" onClick={duplicateSelection} disabled={!selectedItems.some((item) => item.type === "station" || item.type === "decoration") && selection?.type !== "decoration" && selection?.type !== "station"} aria-label="复制所选内容" title="快速复制 (Ctrl+D) · 也可 Ctrl+C / Ctrl+V">
+              <Icon name="copy" size={16} />
+            </button>
+          </div>
+          <div className={styles.actionGroup}>
+            <button type="button" data-sfx="none" onClick={saveNow} title="保存草稿 (Ctrl+S)">
+              <Icon name="save" size={16} /><span>保存</span>
+            </button>
+            <button type="button" onClick={() => fileInputRef.current?.click()} title="导入 JSON 地图">
+              <Icon name="upload" size={15} /><span>导入</span>
+            </button>
+            <button type="button" data-sfx="arrive" onClick={exportLevel} title="导出 JSON 地图">
+              <Icon name="download" size={15} /><span>导出</span>
+            </button>
+          </div>
+          <button type="button" data-sfx="task" className={styles.playButton} onClick={playtest}>
+            <Icon name="play" size={15} /><span>试玩</span>
           </button>
         </div>
         <input
@@ -848,43 +1133,21 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
       </header>
 
       <main className={styles.workspace}>
-        <aside className={styles.toolbar}>
+        <aside className={styles.toolbar} aria-label="编辑工具栏">
           {(Object.keys(toolIcons) as EditorTool[]).map((item) => (
             <button
               type="button"
               key={item}
+              data-sfx="select"
               className={tool === item ? styles.toolActive : ""}
               onClick={() => setTool(item)}
               aria-label={editorToolLabels[item]}
               title={editorToolLabels[item]}
             >
-              <Icon name={toolIcons[item]} size={21} />
+              <Icon name={toolIcons[item]} size={19} />
               <span>{editorToolLabels[item]}</span>
             </button>
           ))}
-          {["water", "park", "building"].includes(tool) && (
-            <div className={styles.toolShape}>
-              <span>形状</span>
-              <div className={styles.shapeOptions} role="radiogroup" aria-label="选择图形">
-                {shapeOptions.map((shape) => {
-                  const shapeClass = styles["shape" + shape.className[0]!.toUpperCase() + shape.className.slice(1)];
-                  return <button type="button" key={shape.value} className={decorationShape === shape.value ? styles.shapeOptionActive : styles.shapeOption} onClick={() => setDecorationShape(shape.value)} aria-label={shape.label} title={shape.label}>
-                    <i className={styles.shapeSwatch + " " + shapeClass} />
-                    <span>{shape.label}</span>
-                  </button>;
-                })}
-              </div>
-            </div>
-          )}
-          {tool === "road" && (
-            <div className={styles.toolShape}>
-              <span>道路功能</span>
-              <div className={styles.roadModes} role="radiogroup" aria-label="道路功能">
-                <button type="button" className={roadMode === "connect" ? styles.modeActive : styles.modeButton} onClick={() => setRoadMode("connect")}>连接</button>
-                <button type="button" className={roadMode === "bend" ? styles.modeActive : styles.modeButton} onClick={() => setRoadMode("bend")}>加折点</button>
-              </div>
-            </div>
-          )}
         </aside>
 
         <section className={styles.canvasPanel}>
@@ -912,9 +1175,9 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
               setDragLevel(() => rotateSelectedItems(base, items, angle, pivot));
               setDirty(true);
             }}
-            onResizeSelected={(items, bounds, handle) => {
+            onResizeSelected={(items, bounds, handle, handleId, preserveAspect) => {
               const base = dragSnapshotRef.current ?? latestLevelRef.current;
-              setDragLevel(() => resizeSelectedItems(base, items, bounds, handle));
+              setDragLevel(() => resizeSelectedItems(base, items, bounds, handle, handleId, preserveAspect));
               setDirty(true);
             }}
             onResizeCanvas={resizeCanvas}
@@ -929,6 +1192,64 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
             <i />
             <span>{level.decorations?.length ?? 0} 装饰</span>
           </div>
+
+          {["water", "park", "building"].includes(tool) && (
+            <aside
+              className={styles.subToolbar}
+              style={{
+                "--subbar-top": tool === "water" ? "274px" : tool === "park" ? "332px" : "390px",
+              } as CSSProperties}
+              role="radiogroup"
+              aria-label="选择图形"
+            >
+              <span className={styles.subBarLabel}>{editorToolLabels[tool]}图形</span>
+              <div className={styles.subBarOptions}>
+                {shapeOptions.map((shape) => {
+                  const shapeClass = styles["shape" + shape.className[0]!.toUpperCase() + shape.className.slice(1)];
+                  return (
+                    <button
+                      type="button"
+                      key={shape.value}
+                      className={decorationShape === shape.value ? styles.subOptionActive : styles.subOption}
+                      onClick={() => setDecorationShape(shape.value)}
+                      aria-label={shape.label}
+                      title={shape.label}
+                    >
+                      <i className={`${styles.shapeSwatch} ${shapeClass}`} />
+                      <span>{shape.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </aside>
+          )}
+
+          {tool === "road" && (
+            <aside
+              className={styles.subToolbar}
+              style={{ "--subbar-top": "218px" } as CSSProperties}
+              role="radiogroup"
+              aria-label="道路功能"
+            >
+              <span className={styles.subBarLabel}>道路模式</span>
+              <div className={styles.subBarOptions}>
+                <button
+                  type="button"
+                  className={roadMode === "connect" ? styles.subOptionActive : styles.subOption}
+                  onClick={() => setRoadMode("connect")}
+                >
+                  连接站点
+                </button>
+                <button
+                  type="button"
+                  className={roadMode === "bend" ? styles.subOptionActive : styles.subOption}
+                  onClick={() => setRoadMode("bend")}
+                >
+                  添加折点
+                </button>
+              </div>
+            </aside>
+          )}
         </section>
 
         <aside className={styles.inspector}>

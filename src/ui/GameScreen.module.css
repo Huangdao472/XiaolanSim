@@ -4,7 +4,7 @@
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
-  padding: 10px;
+  padding: 0;
   background: var(--game-screen-bg, var(--screen-bg));
   color: var(--ink);
 }
@@ -14,10 +14,9 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
-  border: 1px solid var(--panel-border);
-  border-radius: var(--radius-sm);
+  border: 0;
+  border-radius: 0;
   background: var(--map-stage, var(--screen-bg));
-  box-shadow: var(--shadow-card);
   isolation: isolate;
 }
 
@@ -60,19 +59,27 @@
   width: 48px;
   height: 48px;
   place-items: center;
-  border: 0;
+  border: 1px solid var(--btn-surface-border);
   border-radius: 50%;
-  background: var(--surface);
+  background: var(--btn-surface-bg);
   color: var(--ink);
-  box-shadow: 0 2px 6px rgba(17, 69, 133, 0.1);
-  backdrop-filter: blur(12px);
+  box-shadow: var(--btn-surface-shadow-sm);
+  backdrop-filter: blur(14px);
   cursor: pointer;
+  transition: transform 170ms var(--ease-spring), background 150ms ease, color 150ms ease, box-shadow 150ms ease;
 }
 
 .roundButton:hover,
 .controlButton:hover {
-  background: var(--panel-strong);
+  background: var(--btn-surface-hover);
   color: var(--teal);
+  transform: translateY(-2px);
+}
+
+.roundButton:active,
+.controlButton:active {
+  transform: translateY(2px) scale(0.94);
+  box-shadow: 0 1px 0 rgba(17, 69, 133, 0.14);
 }
 
 .backIcon {
@@ -82,17 +89,27 @@
 .objectiveButton {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-height: 48px;
-  padding: 0 15px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--game-dock);
+  padding: 0 16px;
+  border: 1px solid rgba(168, 208, 252, 0.24);
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--game-dock), var(--game-dock-soft));
   color: var(--game-dock-text);
-  font-size: 18px;
-  font-weight: 750;
-  box-shadow: 0 3px 8px rgba(5, 51, 107, 0.14);
+  font-size: 16px;
+  font-weight: 800;
+  box-shadow: 0 3px 0 rgba(4, 24, 54, 0.42), 0 8px 18px rgba(5, 51, 107, 0.2);
   cursor: pointer;
+  transition: transform 170ms var(--ease-spring), filter 150ms ease;
+}
+
+.objectiveButton:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+}
+
+.objectiveButton:active {
+  transform: translateY(1px) scale(0.97);
 }
 
 .objectiveButton svg {
@@ -143,13 +160,33 @@
 
 .speedButton {
   width: 48px;
-  background: var(--teal);
+  border-color: transparent;
+  background: var(--btn-primary-bg);
   color: #fff;
+  box-shadow: var(--btn-primary-shadow-sm);
 }
 
 .speedButton:hover {
-  background: var(--teal-deep);
+  background: var(--btn-primary-hover);
   color: #fff;
+}
+
+.speedFast {
+  background: linear-gradient(145deg, #10a998, #087f74);
+  box-shadow: 0 3px 0 #065d55, 0 6px 14px rgba(16, 169, 152, 0.3);
+}
+
+.speedFast:hover {
+  background: linear-gradient(145deg, #16bca9, #087f74);
+}
+
+.speedOverdrive {
+  background: linear-gradient(145deg, #f8a735, #dc741c);
+  box-shadow: 0 3px 0 #a14d0c, 0 6px 16px rgba(235, 134, 34, 0.36);
+}
+
+.speedOverdrive:hover {
+  background: linear-gradient(145deg, #ffb448, #dc741c);
 }
 
 .badge {
@@ -311,11 +348,12 @@
   top: 0;
   right: auto;
   width: 236px;
-  padding: 10px;
+  padding: 12px;
   overflow: auto;
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
   transform-origin: 50% 100%;
-  animation: stationCardIn 150ms ease both;
+  animation: stationCardIn 220ms var(--ease-spring) both;
 }
 
 .stationPopover > header {
@@ -446,27 +484,49 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: 42px;
   flex: 1;
   border-radius: var(--radius-sm);
-  font-size: 16px;
-  font-weight: 750;
+  font-size: 15.5px;
+  font-weight: 800;
   cursor: pointer;
+  transition: transform 160ms var(--ease-spring), background 140ms ease, box-shadow 140ms ease;
 }
 
 .panelPrimary {
   border: 0;
-  background: var(--teal);
-  color: white;
+  background: var(--btn-primary-bg);
+  color: #ffffff;
+  box-shadow: var(--btn-primary-shadow-sm);
+}
+
+.panelPrimary:hover:not(:disabled) {
+  background: var(--btn-primary-hover);
+  transform: translateY(-1px);
+}
+
+.panelPrimary:active:not(:disabled) {
+  transform: translateY(2px) scale(0.97);
 }
 
 .panelSecondary {
-  border: 0;
-  background: var(--panel-soft);
-  color: var(--ink-soft);
+  border: 1px solid var(--btn-surface-border);
+  background: var(--btn-surface-bg);
+  color: var(--ink);
+  box-shadow: var(--btn-surface-shadow-sm);
 }
 
-.panelPrimary:disabled {
+.panelSecondary:hover:not(:disabled) {
+  background: var(--btn-surface-hover);
+  transform: translateY(-1px);
+}
+
+.panelSecondary:active:not(:disabled) {
+  transform: translateY(2px) scale(0.97);
+}
+
+.panelPrimary:disabled,
+.panelSecondary:disabled {
   opacity: 0.42;
   cursor: not-allowed;
 }
@@ -477,15 +537,26 @@
   justify-content: center;
   gap: 6px;
   width: 100%;
-  min-height: 38px;
+  min-height: 40px;
   margin-top: 12px;
   border: 0;
   border-radius: var(--radius-sm);
   background: var(--mint-pale);
   color: var(--teal-deep);
-  font-size: 16px;
-  font-weight: 750;
+  font-size: 15.5px;
+  font-weight: 800;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
   cursor: pointer;
+  transition: transform 160ms var(--ease-spring), filter 140ms ease;
+}
+
+.truckHere:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+}
+
+.truckHere:active {
+  transform: translateY(1px) scale(0.97);
 }
 
 .tutorialPopover {
@@ -981,14 +1052,42 @@
   gap: 16px;
   width: auto;
   min-height: 76px;
-  padding: 9px 10px 9px 16px;
-  border-radius: var(--radius-sm);
-  border-top: 2px solid #69bdff;
-  background: var(--game-dock);
+  padding: 10px 12px 10px 18px;
+  overflow: hidden;
+  border: 1px solid rgba(168, 208, 252, 0.24);
+  border-radius: var(--radius-md);
+  background: linear-gradient(155deg, rgba(8, 51, 105, 0.94), rgba(7, 37, 79, 0.97));
   color: var(--game-dock-text);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 4px 12px rgba(4, 36, 80, 0.18);
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 12px 28px rgba(4, 28, 64, 0.34);
+  backdrop-filter: blur(18px);
+  transition: border-color 220ms ease, box-shadow 220ms ease;
+}
+
+.statusDockDanger {
+  border-color: rgba(242, 106, 86, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 190, 180, 0.2),
+    0 0 0 2px rgba(235, 86, 66, 0.26),
+    0 12px 28px rgba(120, 24, 16, 0.35);
+}
+
+.shiftProgressBar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 3px;
+  background: rgba(168, 208, 252, 0.16);
+  pointer-events: none;
+}
+
+.shiftProgressBar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #5cc2ff, var(--yellow));
+  transition: width 260ms linear;
 }
 
 .phaseBlock,
@@ -1041,7 +1140,28 @@
   border-left: 1px solid rgba(163, 204, 247, 0.18);
   color: #eaf5ff;
   font: 850 21px/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  transition: color 200ms ease;
+}
+
+.statWarning {
+  color: #ffd46a !important;
+}
+
+.statDanger {
+  color: #ff8c7a !important;
+  animation: dangerPulse 1.1s ease-in-out infinite;
+}
+
+.dangerCountdown {
+  margin-left: 2px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(235, 86, 66, 0.9);
+  color: #ffffff;
+  font: 850 11px/1.1 var(--font-display);
+  font-style: normal;
 }
 
 .statusTruck,
@@ -1055,9 +1175,23 @@
   border: 0;
   margin-left: 18px;
   border-radius: 50%;
-  background: var(--teal);
+  background: var(--btn-primary-bg);
   color: #fff;
+  box-shadow: var(--btn-primary-shadow-sm);
   cursor: pointer;
+  transition: transform 170ms var(--ease-spring), box-shadow 150ms ease, filter 150ms ease;
+}
+
+.statusTruck:hover,
+.statusWorker:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.04);
+  filter: brightness(1.08);
+}
+
+.statusTruck:active,
+.statusWorker:active:not(:disabled) {
+  transform: translateY(2px) scale(0.94);
+  box-shadow: 0 1px 0 rgba(6, 36, 82, 0.65);
 }
 
 .statusTruck {
@@ -1066,7 +1200,12 @@
 
 .statusWorker {
   margin-left: 0;
-  background: #d98b2b;
+  background: linear-gradient(145deg, #f0a43a, #c7761a);
+}
+
+@keyframes dangerPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.62; }
 }
 
 .statusTruckActive,
@@ -1100,9 +1239,10 @@
   position: fixed;
   z-index: 30;
   width: min(370px, calc(100vw - 16px));
-  padding: 14px;
-  border-radius: var(--radius-sm);
-  animation: panelIn 180ms ease both;
+  padding: 15px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  animation: panelIn 220ms var(--ease-spring) both;
 }
 
 .truckPanel > header {
@@ -1244,66 +1384,96 @@
   display: grid;
   place-items: center;
   padding: 18px;
-  background: rgba(3, 20, 42, 0.42);
-  backdrop-filter: blur(7px);
+  background: rgba(3, 18, 38, 0.54);
+  backdrop-filter: blur(10px);
+  animation: exitFadeIn 220ms ease both;
+}
+
+.exitBackdropClosing {
+  animation: exitFadeOut 200ms ease both;
+  pointer-events: none;
 }
 
 .exitDialog {
   display: grid;
   justify-items: center;
-  width: min(330px, 100%);
-  padding: 25px;
-  border-radius: var(--radius-sm);
-  background: var(--panel-strong);
+  width: min(360px, 100%);
+  padding: 26px 24px 22px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  background: var(--glass-strong);
   color: var(--ink);
   text-align: center;
   box-shadow: var(--shadow-pop);
-  animation: panelIn 180ms ease both;
+  backdrop-filter: blur(20px);
+  animation: exitPopIn 320ms cubic-bezier(0.22, 1.14, 0.36, 1) both;
+}
+
+.exitDialogClosing {
+  animation: exitPopOut 200ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 
 .exitIcon {
   display: grid;
-  width: 46px;
-  height: 46px;
+  width: 52px;
+  height: 52px;
   place-items: center;
-  border-radius: var(--radius-sm);
-  background: rgba(227, 93, 79, 0.12);
+  border-radius: 16px;
+  background: rgba(227, 93, 79, 0.14);
   color: var(--red);
 }
 
 .exitDialog h2 {
-  margin: 13px 0 4px;
-  font: 800 20px/1.2 var(--font-display);
+  margin: 14px 0 6px;
+  font: 900 22px/1.15 var(--font-display);
 }
 
 .exitDialog p {
   margin: 0;
-  color: var(--ink-muted);
-  font-size: 16px;
+  color: var(--ink-soft);
+  font-size: 14.5px;
+  line-height: 1.5;
 }
 
 .exitDialog > div {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 7px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
   width: 100%;
-  margin-top: 18px;
+  margin-top: 20px;
 }
 
 .exitDialog button {
-  min-height: 39px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--panel-soft);
-  color: var(--ink-soft);
-  font-size: 16px;
-  font-weight: 750;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--btn-surface-border);
+  border-radius: var(--radius-md);
+  background: var(--btn-surface-bg);
+  color: var(--ink);
+  font: 850 15px/1 var(--font-display);
+  box-shadow: var(--btn-surface-shadow-sm);
   cursor: pointer;
+  transition: transform 170ms var(--ease-spring), background 150ms ease, box-shadow 140ms ease;
+}
+
+.exitDialog button:hover {
+  background: var(--btn-surface-hover);
+  transform: translateY(-2px);
+}
+
+.exitDialog button:active {
+  transform: translateY(2px) scale(0.97);
 }
 
 .exitDialog button:last-child {
-  background: var(--red);
-  color: #fff;
+  border-color: transparent;
+  background: var(--btn-danger-bg);
+  color: #ffffff;
+  box-shadow: var(--btn-danger-shadow);
+}
+
+.exitDialog button:last-child:hover {
+  background: var(--btn-danger-hover);
 }
 
 @keyframes selectionPulse {
@@ -1313,6 +1483,26 @@
 @keyframes toastIn {
   from { opacity: 0; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes exitFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes exitFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes exitPopIn {
+  from { opacity: 0; transform: translateY(16px) scale(0.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes exitPopOut {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(12px) scale(0.95); }
 }
 
 @keyframes panelIn {
@@ -1344,11 +1534,11 @@
 
 @media (max-width: 760px) {
   .screen {
-    padding: 6px;
+    padding: 0;
   }
 
   .mapStage {
-    border-radius: var(--radius-sm);
+    border-radius: 0;
   }
 
   .topHud {
@@ -1516,11 +1706,11 @@
 
 @media (max-width: 390px) {
   .screen {
-    padding: 4px;
+    padding: 0;
   }
 
   .mapStage {
-    border-radius: var(--radius-sm);
+    border-radius: 0;
   }
 
   .topHud {
@@ -1939,30 +2129,37 @@
     left: 6px;
     right: 6px;
     bottom: max(6px, env(safe-area-inset-bottom));
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) max-content max-content;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
     min-height: 54px;
-    gap: 4px;
-    padding: 5px 7px;
+    gap: 8px;
+    padding: 6px 10px;
     overflow: visible;
   }
 
   .phaseBlock {
+    flex: 0 1 auto;
     min-width: 0;
   }
 
   .phaseBlock small,
   .timeBlock small {
-    font-size: 12px;
+    font-size: 11px;
+    white-space: nowrap;
   }
 
   .phaseBlock strong {
-    font-size: 16px;
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .timeBlock {
+    flex: 0 0 auto;
     min-width: 0;
-    padding-left: 4px;
+    padding-left: 8px;
   }
 
   .timeBlock strong {
@@ -1973,23 +2170,27 @@
   }
 
   .statusStats {
-    justify-content: flex-end;
-    gap: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex: 0 1 auto;
+    min-width: 0;
+    gap: 2px;
     font-variant-numeric: tabular-nums;
   }
 
   .statusStats span {
     display: flex;
     min-height: 32px;
-    gap: 2px;
-    padding: 0 3px;
+    gap: 3px;
+    padding: 0 5px;
     color: var(--game-dock-text);
-    font-size: 15px;
+    font-size: 14.5px;
   }
 
   .statusStats svg {
-    width: 15px;
-    height: 15px;
+    width: 14px;
+    height: 14px;
     flex: 0 0 auto;
   }
 
@@ -2176,18 +2377,22 @@
 
 @media (max-width: 360px) {
   .statusDock {
-    grid-template-columns: minmax(0, 1fr) max-content;
-    row-gap: 3px;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    row-gap: 4px;
   }
 
   .statusStats {
-    grid-column: 1 / -1;
-    justify-content: space-between;
-    border-top: 1px solid var(--game-dock-muted);
+    width: 100%;
+    justify-content: flex-start;
+    gap: 8px;
+    padding-top: 3px;
+    border-top: 1px solid rgba(163, 204, 247, 0.22);
   }
 
   .statusStats span {
-    min-height: 28px;
+    min-height: 26px;
+    padding: 0 2px;
     border-left: 0;
   }
 

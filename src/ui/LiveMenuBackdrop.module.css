@@ -1,0 +1,49 @@
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: var(--map-gradient);
+  pointer-events: none;
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transition: filter 420ms ease;
+}
+
+.blurred .canvas {
+  filter: blur(4px) saturate(1.06);
+  transform: scale(1.02);
+}
+
+.vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 64% 46%, rgba(235, 246, 255, 0.08) 0%, rgba(210, 232, 255, 0.42) 62%, rgba(196, 224, 252, 0.72) 100%),
+    linear-gradient(100deg, rgba(226, 241, 255, 0.78) 0%, rgba(226, 241, 255, 0.32) 38%, rgba(226, 241, 255, 0.04) 68%, rgba(210, 233, 255, 0.38) 100%);
+}
+
+[data-theme="dark"] .vignette {
+  background:
+    radial-gradient(circle at 64% 46%, rgba(8, 26, 48, 0.08) 0%, rgba(5, 18, 36, 0.48) 64%, rgba(4, 13, 28, 0.8) 100%),
+    linear-gradient(100deg, rgba(5, 17, 34, 0.82) 0%, rgba(5, 17, 34, 0.36) 38%, rgba(5, 17, 34, 0.06) 68%, rgba(4, 15, 31, 0.46) 100%);
+}
+
+.gridOverlay {
+  position: absolute;
+  inset: 0;
+  opacity: 0.24;
+  background-image:
+    radial-gradient(circle at 1px 1px, rgba(25, 118, 242, 0.26) 1px, transparent 0);
+  background-size: 28px 28px;
+}
+
+[data-theme="dark"] .gridOverlay {
+  opacity: 0.16;
+  background-image:
+    radial-gradient(circle at 1px 1px, rgba(130, 190, 255, 0.3) 1px, transparent 0);
+}

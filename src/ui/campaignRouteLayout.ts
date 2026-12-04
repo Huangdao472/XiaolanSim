@@ -1,0 +1,111 @@
+export interface RouteWaypoint {
+  index: number;
+  x: number;
+  y: number;
+  mx: number;
+  my: number;
+  chapter: string;
+}
+
+export const DESKTOP_ROUTE_VIEWBOX = { width: 1000, height: 560 };
+export const MOBILE_ROUTE_VIEWBOX = { width: 400, height: 1060 };
+
+/**
+ * Scenic S-curve waypoints across the campus route (01-09).
+ * Desktop uses a wide 1000x560 panorama; mobile uses a vertical 400x1060 winding trail.
+ */
+export const CAMPAIGN_WAYPOINTS: RouteWaypoint[] = [
+  { index: 1, x: 118, y: 146, mx: 112, my: 88, chapter: "启航区" },
+  { index: 2, x: 360, y: 98, mx: 288, my: 196, chapter: "启航区" },
+  { index: 3, x: 632, y: 112, mx: 112, my: 306, chapter: "启航区" },
+  { index: 4, x: 874, y: 162, mx: 288, my: 418, chapter: "核心动脉" },
+  { index: 5, x: 742, y: 312, mx: 112, my: 530, chapter: "核心动脉" },
+  { index: 6, x: 468, y: 288, mx: 288, my: 642, chapter: "核心动脉" },
+  { index: 7, x: 166, y: 312, mx: 112, my: 754, chapter: "进阶海岸" },
+  { index: 8, x: 376, y: 454, mx: 288, my: 866, chapter: "进阶海岸" },
+  { index: 9, x: 736, y: 448, mx: 200, my: 974, chapter: "进阶海岸" },
+];
+
+export function waypointForLevel(levelIndex: number): RouteWaypoint {
+  return (
+    CAMPAIGN_WAYPOINTS.find((point) => point.index === levelIndex) ??
+    CAMPAIGN_WAYPOINTS[Math.max(0, Math.min(CAMPAIGN_WAYPOINTS.length - 1, levelIndex - 1))]!
+  );
+}
+
+export interface RouteSegmentPath {
+  fromIndex: number;
+  toIndex: number;
+  d: string;
+}
+
+/**
+ * Unit tangent & incoming/outgoing handle lengths at each desktop waypoint so
+ * consecutive cubic Beziers join with exact C1 tangent continuity (zero kinks).
+ */
+const DESKTOP_TANGENTS: Array<{ tx: number; ty: number; inLen: number; outLen: number }> = [
+  { tx: 0.96, ty: -0.28, inLen: 0, outLen: 98 },
+  { tx: 1, ty: 0, inLen: 102, outLen: 112 },
+  { tx: 0.98, ty: 0.2, inLen: 106, outLen: 96 },
+  { tx: 0.82, ty: 0.57, inLen: 84, outLen: 96 },
+  { tx: -0.99, ty: -0.14, inLen: 146, outLen: 108 },
+  { tx: -1, ty: 0, inLen: 110, outLen: 118 },
+  { tx: -0.92, ty: 0.39, inLen: 86, outLen: 114 },
+  { tx: 0.99, ty: -0.14, inLen: 152, outLen: 132 },
+  { tx: 0.99, ty: 0.14, inLen: 132, outLen: 0 },
+];
+
+function fmt(value: number) {
+  return Math.round(value * 10) / 10;
+}
+
+/**
+ * Builds C1-continuous cubic Bezier road segments connecting consecutive waypoints,
+ * with wide scenic hairpin turns on row reversals for desktop and gentle S-bends on mobile.
+ */
+export function buildCampaignRouteSegments(
+  waypoints: RouteWaypoint[],
+  mode: "desktop" | "mobile",
+): RouteSegmentPath[] {
+  const segments: RouteSegmentPath[] = [];
+  const pts = waypoints.map((item) => ({
+    index: item.index,
+    x: mode === "desktop" ? item.x : item.mx,
+    y: mode === "desktop" ? item.y : item.my,
+  }));
+
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const a = pts[i]!;
+    const b = pts[i + 1]!;
+    let d: string;
+
+    if (mode === "desktop") {
+      const ta = DESKTOP_TANGENTS[i];
+      const tb = DESKTOP_TANGENTS[i + 1];
+      if (ta && tb) {
+        const c1x = a.x + ta.tx * ta.outLen;
+        const c1y = a.y + ta.ty * ta.outLen;
+        const c2x = b.x - tb.tx * tb.inLen;
+        const c2y = b.y - tb.ty * tb.inLen;
+        d = `M ${a.x} ${a.y} C ${fmt(c1x)} ${fmt(c1y)}, ${fmt(c2x)} ${fmt(c2y)}, ${b.x} ${b.y}`;
+      } else {
+        const dx = (b.x - a.x) * 0.44;
+        d = `M ${a.x} ${a.y} C ${fmt(a.x + dx)} ${a.y}, ${fmt(b.x - dx)} ${b.y}, ${b.x} ${b.y}`;
+      }
+    } else {
+      const dy = (b.y - a.y) * 0.55;
+      d = `M ${a.x} ${a.y} C ${a.x} ${fmt(a.y + dy)}, ${b.x} ${fmt(b.y - dy)}, ${b.x} ${b.y}`;
+    }
+
+    segments.push({ fromIndex: a.index, toIndex: b.index, d });
+  }
+
+  return segments;
+}
+
+export function combineRoutePath(segments: RouteSegmentPath[]): string {
+  if (segments.length === 0) return "";
+  return segments
+    .map((segment, index) => (index === 0 ? segment.d : segment.d.replace(/^M\s+[\d.-]+\s+[\d.-]+\s*/, "")))
+    .join(" ");
+}

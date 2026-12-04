@@ -1,0 +1,211 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  display: grid;
+  place-items: center;
+  padding:
+    max(18px, env(safe-area-inset-top))
+    max(18px, env(safe-area-inset-right))
+    max(18px, env(safe-area-inset-bottom))
+    max(18px, env(safe-area-inset-left));
+  background: rgba(3, 18, 38, 0.48);
+  backdrop-filter: blur(8px);
+  animation: backdropIn 240ms ease both;
+}
+
+.backdropClosing {
+  animation: backdropOut 200ms ease both;
+  pointer-events: none;
+}
+
+.modal {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(520px, 100%);
+  max-height: min(84dvh, 740px);
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  background: var(--glass-strong);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+  backdrop-filter: blur(20px);
+  animation: modalIn 360ms cubic-bezier(0.22, 1.14, 0.36, 1) both;
+}
+
+.modalClosing {
+  animation: modalOut 200ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.modalLg {
+  width: min(680px, 100%);
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 24px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.header > div {
+  display: grid;
+  gap: 4px;
+}
+
+.header span {
+  color: var(--teal);
+  font: 850 13px/1 var(--font-display);
+  letter-spacing: 0.16em;
+}
+
+.header h2 {
+  margin: 0;
+  font: 900 25px/1.15 var(--font-display);
+  letter-spacing: -0.03em;
+}
+
+.closeBtn {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--panel-soft);
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: transform 160ms var(--ease-spring), background 140ms ease, color 140ms ease;
+}
+
+.closeBtn:hover {
+  background: var(--mint-pale);
+  color: var(--teal-deep);
+  transform: rotate(90deg);
+}
+
+.closeBtn:active {
+  transform: scale(0.92);
+}
+
+.body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.loadingBody {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 220px;
+  padding: 28px 24px;
+  color: var(--ink-muted);
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--line-strong);
+  border-top-color: var(--teal);
+  border-radius: 50%;
+  animation: spin 720ms linear infinite;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 24px 20px;
+  border-top: 1px solid var(--line);
+}
+
+.footer p {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.footer button {
+  min-height: 42px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--btn-primary-bg);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 850;
+  box-shadow: var(--btn-primary-shadow-sm);
+  cursor: pointer;
+  transition: transform 160ms var(--ease-spring), background 140ms ease;
+}
+
+.footer button:hover {
+  background: var(--btn-primary-hover);
+  transform: translateY(-2px);
+}
+
+.footer button:active {
+  transform: translateY(2px) scale(0.97);
+}
+
+@keyframes backdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes backdropOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes modalIn {
+  from { opacity: 0; transform: translateY(18px) scale(0.95); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes modalOut {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(12px) scale(0.96); }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 560px) {
+  .backdrop {
+    padding:
+      max(10px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left));
+  }
+
+  .modal {
+    max-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+
+  .header {
+    padding: 16px 18px 14px;
+  }
+
+  .header h2 {
+    font-size: 21px;
+  }
+
+  .footer {
+    padding: 14px 18px 16px;
+  }
+}

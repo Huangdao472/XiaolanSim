@@ -1,0 +1,293 @@
+.scene {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.vehicleOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.terrainLand {
+  fill: #e7f4ff;
+}
+
+[data-theme="dark"] .terrainLand {
+  fill: #0d2744;
+}
+
+.parkPatch {
+  fill: #cdebc9;
+  opacity: 0.9;
+}
+
+.parkPatchAlt {
+  fill: #bfe3d9;
+  opacity: 0.85;
+}
+
+[data-theme="dark"] .parkPatch {
+  fill: #133b44;
+  opacity: 0.9;
+}
+
+[data-theme="dark"] .parkPatchAlt {
+  fill: #163e52;
+  opacity: 0.85;
+}
+
+.seaWater {
+  fill: #b6dcff;
+}
+
+.seaFoam {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.72);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-dasharray: 16 14;
+  animation: waveDrift 10s linear infinite;
+}
+
+[data-theme="dark"] .seaWater {
+  fill: #09203a;
+}
+
+[data-theme="dark"] .seaFoam {
+  stroke: rgba(126, 188, 255, 0.28);
+}
+
+.buildingShadow {
+  fill: rgba(18, 60, 114, 0.14);
+}
+
+.buildingSide {
+  fill: #b9d2eb;
+}
+
+.buildingRoof {
+  fill: #f4f9ff;
+  stroke: rgba(45, 96, 156, 0.16);
+  stroke-width: 1.2;
+}
+
+.buildingAccentRoof {
+  fill: #dcecff;
+  stroke: rgba(25, 118, 242, 0.24);
+  stroke-width: 1.2;
+}
+
+[data-theme="dark"] .buildingShadow {
+  fill: rgba(0, 6, 16, 0.42);
+}
+
+[data-theme="dark"] .buildingSide {
+  fill: #173b61;
+}
+
+[data-theme="dark"] .buildingRoof {
+  fill: #24507b;
+  stroke: rgba(140, 190, 246, 0.2);
+}
+
+[data-theme="dark"] .buildingAccentRoof {
+  fill: #1c4673;
+  stroke: rgba(105, 174, 255, 0.28);
+}
+
+.treeCrown {
+  fill: #78c58a;
+}
+
+.treeShadow {
+  fill: rgba(18, 60, 114, 0.12);
+}
+
+[data-theme="dark"] .treeCrown {
+  fill: #236c63;
+}
+
+.trackOval {
+  fill: #e7b89c;
+  stroke: rgba(255, 255, 255, 0.72);
+  stroke-width: 2;
+}
+
+.trackInner {
+  fill: #b6e0b4;
+}
+
+[data-theme="dark"] .trackOval {
+  fill: #4f3b47;
+  stroke: rgba(170, 200, 232, 0.3);
+}
+
+[data-theme="dark"] .trackInner {
+  fill: #1a4749;
+}
+
+.bridgeDeck {
+  fill: none;
+  stroke: rgba(124, 163, 204, 0.36);
+  stroke-width: 32;
+  stroke-linecap: round;
+}
+
+[data-theme="dark"] .bridgeDeck {
+  stroke: rgba(68, 122, 180, 0.38);
+}
+
+.roadShadow {
+  fill: none;
+  stroke: rgba(15, 58, 112, 0.16);
+  stroke-width: 28;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+[data-theme="dark"] .roadShadow {
+  stroke: rgba(0, 6, 18, 0.44);
+}
+
+.roadLockedBase {
+  fill: none;
+  stroke: rgba(112, 152, 196, 0.34);
+  stroke-width: 18;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.roadLockedDash {
+  fill: none;
+  stroke: rgba(96, 138, 184, 0.65);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 7 9;
+}
+
+.roadUnlockedEdge {
+  fill: none;
+  stroke: #6f9bc7;
+  stroke-width: 22;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.roadUnlockedFill {
+  fill: none;
+  stroke: #f7fbff;
+  stroke-width: 15;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.roadUnlockedFlow {
+  fill: none;
+  stroke: #2482ff;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-dasharray: 9 13;
+  animation: roadFlow 1.6s linear infinite;
+}
+
+[data-theme="dark"] .roadUnlockedEdge {
+  stroke: #3f6f9f;
+}
+
+[data-theme="dark"] .roadUnlockedFill {
+  stroke: #16385e;
+}
+
+[data-theme="dark"] .roadUnlockedFlow {
+  stroke: #66b2ff;
+}
+
+.ambientBikeGlow {
+  fill: rgba(31, 124, 255, 0.25);
+}
+
+.ambientBikeDot {
+  fill: #1976f2;
+  stroke: #ffffff;
+  stroke-width: 1.5;
+}
+
+[data-theme="dark"] .ambientBikeDot {
+  fill: #64b4ff;
+  stroke: #0a1f38;
+}
+
+.vehicleGroup {
+  will-change: transform;
+}
+
+.vehicleShadow {
+  fill: rgba(7, 34, 72, 0.28);
+}
+
+.truckBed {
+  fill: #1574f2;
+  stroke: #ffffff;
+  stroke-width: 1.8;
+}
+
+.truckCab {
+  fill: #0d54b8;
+  stroke: #ffffff;
+  stroke-width: 1.6;
+}
+
+.truckWindshield {
+  fill: #d8eeff;
+}
+
+.truckBeacon {
+  fill: #ffe05a;
+  filter: drop-shadow(0 0 3px rgba(255, 224, 90, 0.85));
+}
+
+.truckCargo {
+  fill: none;
+  stroke: #7ee8ff;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.truckWheel {
+  fill: #132c4c;
+  stroke: #ffffff;
+  stroke-width: 1;
+}
+
+.coneBody {
+  fill: #f08832;
+  stroke: #ffffff;
+  stroke-width: 1.2;
+}
+
+@keyframes roadFlow {
+  from { stroke-dashoffset: 22; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes waveDrift {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -60; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roadUnlockedFlow,
+  .seaFoam {
+    animation: none;
+  }
+}

@@ -1,4 +1,5 @@
 import { formatCurrency } from "../lib/format";
+import { useAnimatedNumber } from "../lib/useAnimatedNumber";
 import type { GameState } from "../types/game";
 import { Icon } from "./Icons";
 import styles from "./ReportModal.module.css";
@@ -23,6 +24,7 @@ export function ReportModal({
   hasNext,
 }: ReportModalProps) {
   const passed = missionComplete && state.funds > state.level.bankruptcyLine;
+  const animatedScore = useAnimatedNumber(state.score, 760, 0);
   const topIssues = [...state.issues]
     .sort(
       (left, right) =>
@@ -33,16 +35,30 @@ export function ReportModal({
   return (
     <div className={styles.backdrop} role="dialog" aria-modal="true" aria-label="关卡结算">
       <div className={styles.modal}>
-        <section className={styles.resultPanel}>
+        <section className={`${styles.resultPanel} ${passed ? styles.resultPassed : styles.resultFailed}`}>
+          {passed && (
+            <div className={styles.confetti} aria-hidden="true">
+              {Array.from({ length: 10 }, (_, idx) => (
+                <i key={idx} />
+              ))}
+            </div>
+          )}
           <span className={styles.eyebrow}>{levelNumber > 0 ? `第 ${levelNumber} 关 · 结算` : "自定义地图 · 结算"}</span>
           <div className={styles.stars} aria-label={`${state.stars} 颗星`}>
             {Array.from({ length: 5 }, (_, index) => (
               <span key={index} className={index < state.stars ? styles.starEarned : styles.starEmpty}>★</span>
             ))}
           </div>
-          <span className={styles.scoreBadge}>
-            <b>{state.score.toLocaleString("zh-CN")}</b>
-          </span>
+          <div className={styles.ratingRow}>
+            {state.grade && (
+              <span className={styles.gradeStamp} aria-label={`评级 ${state.grade}`}>
+                {state.grade}
+              </span>
+            )}
+            <span className={styles.scoreBadge}>
+              <b>{Math.round(animatedScore).toLocaleString("zh-CN")}</b>
+            </span>
+          </div>
           <h2>{passed ? "任务完成" : "本次运营中止"}</h2>
           <p>
             {passed

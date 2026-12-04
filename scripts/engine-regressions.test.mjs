@@ -172,9 +172,13 @@ test('campaign progress sanitizes numbers, stars and storage failures with fresh
   try {
     const key = 'xiaolan-campaign-progress-v2';
     for (const unlocked of [null, 'bad', 'Infinity', {}, []]) {
-      storage.setItem(key, JSON.stringify({ unlocked, stars: { 1: 5, 2: -1, 3: 2.5, 4: '3', 7: 5, '01': 2 } }));
-      assert.deepEqual(loadCampaignProgress(), { unlocked: 1, stars: { 1: 5 } });
+      storage.setItem(key, JSON.stringify({ unlocked, stars: { 1: 5, 2: -1, 3: 2.5, 4: '3', 7: 4, 9: 5, 10: 5, '01': 2 } }));
+      assert.deepEqual(loadCampaignProgress(), { unlocked: 1, stars: { 1: 5, 7: 4, 9: 5 } });
     }
+    assert.equal(saveCampaignProgress({ unlocked: 9, stars: { 1: 5, 7: 4, 8: 3, 9: 5, 10: 5 } }), true);
+    assert.deepEqual(loadCampaignProgress(), { unlocked: 9, stars: { 1: 5, 7: 4, 8: 3, 9: 5 } });
+    assert.equal(saveCampaignProgress({ unlocked: 99, stars: { 9: 5 } }), true);
+    assert.deepEqual(loadCampaignProgress(), { unlocked: 9, stars: { 9: 5 } });
     assert.equal(saveCampaignProgress({ unlocked: NaN, stars: { 1: Infinity, 2: 4 } }), true);
     assert.deepEqual(loadCampaignProgress(), { unlocked: 1, stars: { 2: 4 } });
     globalThis.localStorage = { getItem() { throw Error(); }, setItem() { throw Error(); } };

@@ -69,6 +69,7 @@ export interface DecorationConfig {
 export interface TimedRouteSegment {
   points: Point[];
   minutes: number;
+  arterial?: boolean;
 }
 
 export type StationKindWeights = Partial<Record<StationKind, number>>;

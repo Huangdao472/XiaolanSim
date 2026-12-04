@@ -1,6 +1,177 @@
 import type { DecorationConfig, LevelConfig, Point } from "../types/game";
 import type { EditorItemSelection } from "./editorTypes";
 
+export type ResizeHandleId = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
+
+export interface SelectionBounds {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  center: Point;
+  width: number;
+  height: number;
+  angle: number;
+}
+
+export interface ResizeStartBounds {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  center?: Point;
+  width?: number;
+  height?: number;
+  angle?: number;
+}
+
+const QUARTER_TURN = Math.PI / 2;
+const FULL_TURN = Math.PI * 2;
+
+function positiveModulo(value: number, divisor: number) {
+  return ((value % divisor) + divisor) % divisor;
+}
+
+function anglesCloseModulo(a: number, b: number, period: number, epsilon = 1e-3) {
+  const diff = positiveModulo(a - b, period);
+  return Math.min(diff, period - diff) <= epsilon;
+}
+
+function normalizeToPrincipalQuarter(angle: number) {
+  let normalized = positiveModulo(angle, QUARTER_TURN);
+  if (normalized > QUARTER_TURN / 2) normalized -= QUARTER_TURN;
+  return Math.abs(normalized) < 1e-6 ? 0 : normalized;
+}
+
+export function selectionFrameToWorld(
+  frame: Pick<SelectionBounds, "center" | "angle">,
+  local: Point,
+): Point {
+  const cos = Math.cos(frame.angle);
+  const sin = Math.sin(frame.angle);
+  return {
+    x: frame.center.x + local.x * cos - local.y * sin,
+    y: frame.center.y + local.x * sin + local.y * cos,
+  };
+}
+
+export function selectionFrameToLocal(
+  frame: Pick<SelectionBounds, "center" | "angle">,
+  world: Point,
+): Point {
+  const cos = Math.cos(frame.angle);
+  const sin = Math.sin(frame.angle);
+  const dx = world.x - frame.center.x;
+  const dy = world.y - frame.center.y;
+  return {
+    x: dx * cos + dy * sin,
+    y: -dx * sin + dy * cos,
+  };
+}
+
+export function inferSelectionAngle(level: LevelConfig, items: EditorItemSelection[]): number {
+  if (!items.length) return 0;
+  if (items.length === 1 && items[0]!.type === "decoration") {
+    const decoration = level.decorations?.find((candidate) => candidate.id === items[0]!.id);
+    return decoration?.rotation ?? 0;
+  }
+  if (!items.every((item) => item.type === "decoration")) return 0;
+  const decorations = items
+    .map((item) => level.decorations?.find((candidate) => candidate.id === item.id))
+    .filter((item): item is DecorationConfig => Boolean(item));
+  if (!decorations.length) return 0;
+  const firstAngle = decorations[0]!.rotation ?? 0;
+  if (decorations.every((decoration) => anglesCloseModulo(decoration.rotation ?? 0, firstAngle, FULL_TURN))) {
+    return firstAngle;
+  }
+  if (decorations.every((decoration) => anglesCloseModulo(decoration.rotation ?? 0, firstAngle, QUARTER_TURN))) {
+    return normalizeToPrincipalQuarter(firstAngle);
+  }
+  return 0;
+}
+
+export function getOrientedSelectionBounds(
+  level: LevelConfig,
+  items: EditorItemSelection[],
+  explicitAngle?: number,
+): SelectionBounds | null {
+  if (!items.length) return null;
+  const angle = explicitAngle ?? inferSelectionAngle(level, items);
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  let minU = Number.POSITIVE_INFINITY;
+  let maxU = Number.NEGATIVE_INFINITY;
+  let minV = Number.POSITIVE_INFINITY;
+  let maxV = Number.NEGATIVE_INFINITY;
+
+  const includePoint = (point: Point, radius = 0) => {
+    const u = point.x * cos + point.y * sin;
+    const v = -point.x * sin + point.y * cos;
+    if (u - radius < minU) minU = u - radius;
+    if (u + radius > maxU) maxU = u + radius;
+    if (v - radius < minV) minV = v - radius;
+    if (v + radius > maxV) maxV = v + radius;
+  };
+
+  for (const item of items) {
+    if (item.type === "station") {
+      const station = level.stations.find((candidate) => candidate.id === item.id);
+      if (station) includePoint(station.position, 30);
+    } else if (item.type === "decoration") {
+      const decoration = level.decorations?.find((candidate) => candidate.id === item.id);
+      if (!decoration) continue;
+      const centered = decoration.type === "water" || decoration.rotationOrigin === "center";
+      const left = centered ? -decoration.width / 2 : 0;
+      const top = centered ? -decoration.height / 2 : 0;
+      includePoint(decorationToWorld(decoration, { x: left, y: top }));
+      includePoint(decorationToWorld(decoration, { x: left + decoration.width, y: top }));
+      includePoint(decorationToWorld(decoration, { x: left + decoration.width, y: top + decoration.height }));
+      includePoint(decorationToWorld(decoration, { x: left, y: top + decoration.height }));
+    } else {
+      const edge = level.edges.find((candidate) => candidate.id === item.id);
+      const point = edge?.points[item.index];
+      if (point) includePoint(point, 8);
+    }
+  }
+
+  if (!Number.isFinite(minU) || !Number.isFinite(minV)) return null;
+  const width = Math.max(1, maxU - minU);
+  const height = Math.max(1, maxV - minV);
+  const centerU = (minU + maxU) / 2;
+  const centerV = (minV + maxV) / 2;
+  const center: Point = {
+    x: centerU * cos - centerV * sin,
+    y: centerU * sin + centerV * cos,
+  };
+  const corners = [
+    selectionFrameToWorld({ center, angle }, { x: -width / 2, y: -height / 2 }),
+    selectionFrameToWorld({ center, angle }, { x: width / 2, y: -height / 2 }),
+    selectionFrameToWorld({ center, angle }, { x: width / 2, y: height / 2 }),
+    selectionFrameToWorld({ center, angle }, { x: -width / 2, y: height / 2 }),
+  ];
+  return {
+    left: Math.min(...corners.map((point) => point.x)),
+    right: Math.max(...corners.map((point) => point.x)),
+    top: Math.min(...corners.map((point) => point.y)),
+    bottom: Math.max(...corners.map((point) => point.y)),
+    center,
+    width,
+    height,
+    angle,
+  };
+}
+
+const RESIZE_HANDLE_SIGNS: Record<ResizeHandleId, { hx: -1 | 0 | 1; hy: -1 | 0 | 1 }> = {
+  nw: { hx: -1, hy: -1 },
+  n: { hx: 0, hy: -1 },
+  ne: { hx: 1, hy: -1 },
+  e: { hx: 1, hy: 0 },
+  se: { hx: 1, hy: 1 },
+  s: { hx: 0, hy: 1 },
+  sw: { hx: -1, hy: 1 },
+  w: { hx: -1, hy: 0 },
+};
+
 export function decorationOrigin(decoration: DecorationConfig): Point {
   return decoration.type === "water" || decoration.rotationOrigin === "center"
     ? { x: decoration.x + decoration.width / 2, y: decoration.y + decoration.height / 2 }
@@ -206,31 +377,83 @@ export function rotateSelectedItems(level: LevelConfig, items: EditorItemSelecti
   };
 }
 
-export function resizeSelectedItems(level: LevelConfig, items: EditorItemSelection[], start: { left: number; top: number; right: number; bottom: number }, handle: Point): LevelConfig {
-  const width = Math.max(1, start.right - start.left);
-  const height = Math.max(1, start.bottom - start.top);
-  const scaleX = Math.max(0.02, (handle.x - start.left) / width);
-  const scaleY = Math.max(0.02, (handle.y - start.top) / height);
+export function resizeSelectedItems(
+  level: LevelConfig,
+  items: EditorItemSelection[],
+  start: ResizeStartBounds,
+  handle: Point,
+  handleId: ResizeHandleId = "se",
+  preserveAspect = false,
+): LevelConfig {
+  const angle = start.angle ?? 0;
+  const width = Math.max(1, start.width ?? start.right - start.left);
+  const height = Math.max(1, start.height ?? start.bottom - start.top);
+  const center = start.center ?? {
+    x: (start.left + start.right) / 2,
+    y: (start.top + start.bottom) / 2,
+  };
+  const frame = { center, angle };
+  const { hx, hy } = RESIZE_HANDLE_SIGNS[handleId];
+  const anchorLocal: Point = {
+    x: -hx * (width / 2),
+    y: -hy * (height / 2),
+  };
+  const localHandle = selectionFrameToLocal(frame, handle);
+  let scaleX = hx === 0 ? 1 : Math.max(0.02, (hx * (localHandle.x - anchorLocal.x)) / width);
+  let scaleY = hy === 0 ? 1 : Math.max(0.02, (hy * (localHandle.y - anchorLocal.y)) / height);
+  if (preserveAspect && hx !== 0 && hy !== 0) {
+    const uniform = Math.max(0.02, Math.max(scaleX, scaleY));
+    scaleX = uniform;
+    scaleY = uniform;
+  }
   const stationIds = new Set(items.filter((item) => item.type === "station").map((item) => item.id));
   const decorationIds = new Set(items.filter((item) => item.type === "decoration").map((item) => item.id));
   const edgePoints = new Set(items.filter((item) => item.type === "edgePoint").map((item) => `${item.id}:${item.index}`));
-  const scalePoint = (point: Point) => ({ x: start.left + (point.x - start.left) * scaleX, y: start.top + (point.y - start.top) * scaleY });
-  const stations = level.stations.map((station) => stationIds.has(station.id) ? { ...station, position: scalePoint(station.position) } : station);
-  const movedStations = new Map(stations.filter((station) => stationIds.has(station.id)).map((station) => [station.id, station.position]));
+  const scalePoint = (point: Point) => {
+    const local = selectionFrameToLocal(frame, point);
+    return selectionFrameToWorld(frame, {
+      x: anchorLocal.x + (local.x - anchorLocal.x) * scaleX,
+      y: anchorLocal.y + (local.y - anchorLocal.y) * scaleY,
+    });
+  };
+  const stations = level.stations.map((station) =>
+    stationIds.has(station.id) ? { ...station, position: scalePoint(station.position) } : station,
+  );
+  const movedStations = new Map(
+    stations.filter((station) => stationIds.has(station.id)).map((station) => [station.id, station.position]),
+  );
   return {
     ...level,
     stations,
     decorations: (level.decorations ?? []).map((decoration) => {
       if (!decorationIds.has(decoration.id)) return decoration;
-      const center = scalePoint(decorationVisualCenter(decoration));
-      const nextWidth = Math.max(1, decoration.width * scaleX);
-      const nextHeight = Math.max(1, decoration.height * scaleY);
-      return { ...decoration, x: center.x - nextWidth / 2, y: center.y - nextHeight / 2, width: nextWidth, height: nextHeight, rotationOrigin: "center" };
+      const nextCenter = scalePoint(decorationVisualCenter(decoration));
+      const relativeAngle = (decoration.rotation ?? 0) - angle;
+      const cosRel = Math.cos(relativeAngle);
+      const sinRel = Math.sin(relativeAngle);
+      const widthFactor = Math.hypot(scaleX * cosRel, scaleY * sinRel);
+      const heightFactor = Math.hypot(scaleX * sinRel, scaleY * cosRel);
+      const nextWidth = Math.max(1, Math.round(decoration.width * widthFactor * 100) / 100);
+      const nextHeight = Math.max(1, Math.round(decoration.height * heightFactor * 100) / 100);
+      return {
+        ...decoration,
+        x: nextCenter.x - nextWidth / 2,
+        y: nextCenter.y - nextHeight / 2,
+        width: nextWidth,
+        height: nextHeight,
+        rotationOrigin: "center",
+      };
     }),
     edges: level.edges.map((edge) => ({
       ...edge,
       points: edge.points.map((point, index) => {
-        if ((edge.from && movedStations.has(edge.from) && index === 0) || (edge.to && movedStations.has(edge.to) && index === edge.points.length - 1) || edgePoints.has(`${edge.id}:${index}`)) return scalePoint(point);
+        if (
+          (edge.from && movedStations.has(edge.from) && index === 0) ||
+          (edge.to && movedStations.has(edge.to) && index === edge.points.length - 1) ||
+          edgePoints.has(`${edge.id}:${index}`)
+        ) {
+          return scalePoint(point);
+        }
         return point;
       }),
     })),

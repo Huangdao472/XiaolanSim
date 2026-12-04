@@ -65,16 +65,26 @@ test('workshop SVG preview uses original road points and renderer-compatible dec
     decorations: [
       { id: 'water', type: 'water', x: 10, y: 20, width: 80, height: 40, rotation: Math.PI / 2 },
       { id: 'park', type: 'park', x: 100, y: 200, width: 60, height: 50, rotation: Math.PI },
+      { id: 'building-centered', type: 'building', x: 300, y: 100, width: 80, height: 40, rotation: Math.PI / 2, rotationOrigin: 'center' },
+      { id: 'park-ellipse-corner', type: 'park', shape: 'ellipse', x: 400, y: 200, width: 60, height: 40, rotation: Math.PI / 2 },
+      { id: 'park-triangle-centered', type: 'park', shape: 'triangle', x: 500, y: 200, width: 60, height: 40, rotation: Math.PI / 2, rotationOrigin: 'center' },
     ],
     edges: [{ id: 'edge', points: [{ x: 1, y: 2 }, { x: 3, y: 4 }, { x: 5, y: 6 }], arterial: true }],
     stations: [{ id: 'station', name: 'A', position: { x: 1, y: 2 } }],
   };
   const tree = WorkshopMapPreview({ level });
-  const water = nodes(tree, n => n.type === 'ellipse')[0];
+  const ellipses = nodes(tree, n => n.type === 'ellipse');
+  const water = ellipses[0];
   assert.equal(water.props.cx, 50); assert.equal(water.props.cy, 40);
   assert.equal(water.props.transform, 'rotate(90 50 40)');
+  const parkEllipseCorner = ellipses[1];
+  assert.equal(parkEllipseCorner.props.transform, 'rotate(90 400 200)');
   const park = nodes(tree, n => n.type === 'rect' && n.props.x === 100)[0];
   assert.equal(park.props.y, 200); assert.equal(park.props.transform, 'rotate(180 100 200)');
+  const centeredBuilding = nodes(tree, n => n.type === 'rect' && n.props.x === 300)[0];
+  assert.equal(centeredBuilding.props.transform, 'rotate(90 340 120)');
+  const centeredTriangle = nodes(tree, n => n.type === 'polygon')[0];
+  assert.equal(centeredTriangle.props.transform, 'rotate(90 530 220)');
   assert.equal(nodes(tree, n => n.type === 'polyline')[0].props.points, '1,2 3,4 5,6');
   assert.ok(WorkshopMapPreview({ level, className: 'menu-preview' }).props.className.includes('menu-preview'));
 });

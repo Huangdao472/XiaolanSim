@@ -2,7 +2,7 @@ import { pointAlongPath, pointAlongPathRightOffset, pointAlongTimedPath, pointAl
 import { stationBikeLimit, stationOccupancy } from "../sim/GameEngine";
 import { stationGlyph, supplyColor } from "../lib/stationVisuals";
 import { stationGlyphPaths } from "../lib/stationGlyphs";
-import type { EdgeConfig, GameState, LevelConfig, Point, StationGlyph, StationState } from "../types/game";
+import type { EdgeConfig, GameState, LevelConfig, Point, StationConfig, StationGlyph, StationState } from "../types/game";
 
 const WORLD_WIDTH = 1200;
 const WORLD_HEIGHT = 720;
@@ -98,15 +98,15 @@ const palettes: Record<MapTheme, MapPalette> = {
     backdropEnd: "#e5f1ff",
     glow: "rgba(109, 177, 255, 0.2)",
     grid: "rgba(52, 107, 174, 0.09)",
-    water: "#c7e5ff",
-    waterLine: "rgba(255, 255, 255, 0.74)",
-    park: "#dceecf",
-    parkAlt: "#cfe7ec",
-    building: "#eff5f8",
-    buildingLine: "rgba(72, 120, 171, 0.12)",
-    roadEdge: "#83a5c6",
-    roadFill: "#f5f9ff",
-    roadDash: "#638cb9",
+    water: "#9ed1ff",
+    waterLine: "rgba(255, 255, 255, 0.78)",
+    park: "#c4e8b7",
+    parkAlt: "#b8e2d0",
+    building: "#ffffff",
+    buildingLine: "rgba(54, 102, 158, 0.24)",
+    roadEdge: "#7c9ec2",
+    roadFill: "#e6eef7",
+    roadDash: "#5f88b5",
     peakLine: "rgba(239, 153, 54, 0.34)",
     label: "rgba(255, 255, 255, 0.94)",
     labelText: "#16375c",
@@ -157,6 +157,7 @@ export interface MapDrawOptions {
   showGrid: boolean;
   showRoutes: boolean;
   timeSeconds: number;
+  staticAtmosphere?: boolean;
 }
 
 interface ViewState {
@@ -189,13 +190,104 @@ function roundedRect(
   context.closePath();
 }
 
+const WORKER_WRENCH_PATH_DATA =
+  "M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z";
+
+interface SkyKeyframe {
+  minute: number;
+  start: [number, number, number];
+  mid: [number, number, number];
+  end: [number, number, number];
+  glow: [number, number, number, number];
+  glowX: number;
+  glowY: number;
+}
+
+const LIGHT_SKY_KEYFRAMES: SkyKeyframe[] = [
+  // Deep night / pre-dawn
+  { minute: 0, start: [122, 154, 198], mid: [138, 168, 210], end: [108, 140, 186], glow: [170, 206, 255, 0.26], glowX: 0.78, glowY: 0.18 },
+  { minute: 330, start: [148, 174, 212], mid: [176, 192, 224], end: [152, 178, 214], glow: [255, 194, 132, 0.24], glowX: 0.2, glowY: 0.22 },
+  // Warm golden-peach dawn (06:30 - 07:45)
+  { minute: 420, start: [255, 219, 172], mid: [255, 236, 212], end: [236, 222, 240], glow: [255, 182, 82, 0.42], glowX: 0.16, glowY: 0.18 },
+  // Fresh morning brightening (08:45)
+  { minute: 525, start: [224, 240, 255], mid: [240, 248, 255], end: [218, 238, 255], glow: [255, 234, 168, 0.26], glowX: 0.28, glowY: 0.14 },
+  // Bright coastal midday (11:30 - 15:30)
+  { minute: 720, start: [198, 230, 255], mid: [226, 244, 255], end: [204, 234, 255], glow: [132, 206, 255, 0.28], glowX: 0.52, glowY: 0.14 },
+  { minute: 930, start: [206, 234, 255], mid: [232, 246, 255], end: [216, 238, 255], glow: [255, 226, 162, 0.22], glowX: 0.74, glowY: 0.18 },
+  // Vivid coastal golden-orange sunset (17:45 - 18:45)
+  { minute: 1095, start: [255, 190, 138], mid: [255, 218, 182], end: [216, 198, 238], glow: [255, 124, 66, 0.44], glowX: 0.84, glowY: 0.22 },
+  // Cool blue-violet dusk (19:30)
+  { minute: 1170, start: [164, 180, 222], mid: [184, 194, 230], end: [142, 168, 212], glow: [220, 152, 186, 0.28], glowX: 0.86, glowY: 0.26 },
+  // Evening nightfall (20:30 - 24:00)
+  { minute: 1245, start: [122, 154, 198], mid: [138, 168, 210], end: [108, 140, 186], glow: [170, 206, 255, 0.26], glowX: 0.78, glowY: 0.18 },
+  { minute: 1440, start: [122, 154, 198], mid: [138, 168, 210], end: [108, 140, 186], glow: [170, 206, 255, 0.26], glowX: 0.78, glowY: 0.18 },
+];
+
+const DARK_SKY_KEYFRAMES: SkyKeyframe[] = [
+  { minute: 0, start: [6, 17, 34], mid: [10, 27, 52], end: [5, 13, 28], glow: [78, 144, 228, 0.18], glowX: 0.76, glowY: 0.18 },
+  { minute: 345, start: [16, 28, 56], mid: [24, 38, 70], end: [12, 23, 48], glow: [232, 148, 86, 0.18], glowX: 0.18, glowY: 0.22 },
+  // Dawn amber-indigo
+  { minute: 420, start: [46, 44, 78], mid: [62, 52, 86], end: [28, 39, 72], glow: [255, 158, 78, 0.34], glowX: 0.16, glowY: 0.18 },
+  // Crisp cyan-blue daytime dark mode
+  { minute: 540, start: [16, 52, 92], mid: [25, 72, 118], end: [14, 44, 80], glow: [82, 178, 255, 0.26], glowX: 0.45, glowY: 0.16 },
+  { minute: 930, start: [18, 54, 94], mid: [28, 74, 120], end: [16, 46, 82], glow: [104, 184, 255, 0.22], glowX: 0.7, glowY: 0.18 },
+  // Sunset plum-amber
+  { minute: 1095, start: [62, 36, 76], mid: [82, 48, 84], end: [36, 32, 68], glow: [255, 118, 66, 0.38], glowX: 0.84, glowY: 0.22 },
+  // Dusk transition
+  { minute: 1180, start: [22, 30, 60], mid: [30, 42, 76], end: [15, 24, 50], glow: [168, 124, 224, 0.22], glowX: 0.82, glowY: 0.22 },
+  // Midnight deep blue
+  { minute: 1260, start: [6, 17, 34], mid: [10, 27, 52], end: [5, 13, 28], glow: [78, 144, 228, 0.18], glowX: 0.76, glowY: 0.18 },
+  { minute: 1440, start: [6, 17, 34], mid: [10, 27, 52], end: [5, 13, 28], glow: [78, 144, 228, 0.18], glowX: 0.76, glowY: 0.18 },
+];
+
+function lerpChannel(a: number, b: number, t: number) {
+  return Math.round(a + (b - a) * t);
+}
+
+function sampleSkyAtmosphere(renderMinute: number, theme: MapTheme) {
+  const minute = ((renderMinute % 1440) + 1440) % 1440;
+  const frames = theme === "dark" ? DARK_SKY_KEYFRAMES : LIGHT_SKY_KEYFRAMES;
+  let prev = frames[0]!;
+  let next = frames[frames.length - 1]!;
+  for (let i = 1; i < frames.length; i += 1) {
+    const candidate = frames[i]!;
+    if (minute <= candidate.minute) {
+      prev = frames[i - 1]!;
+      next = candidate;
+      break;
+    }
+  }
+  const span = Math.max(1, next.minute - prev.minute);
+  const t = Math.max(0, Math.min(1, (minute - prev.minute) / span));
+  const rgb = (a: [number, number, number], b: [number, number, number]) =>
+    `rgb(${lerpChannel(a[0], b[0], t)}, ${lerpChannel(a[1], b[1], t)}, ${lerpChannel(a[2], b[2], t)})`;
+  const glowAlpha = prev.glow[3] + (next.glow[3] - prev.glow[3]) * t;
+  return {
+    start: rgb(prev.start, next.start),
+    mid: rgb(prev.mid, next.mid),
+    end: rgb(prev.end, next.end),
+    glow: `rgba(${lerpChannel(prev.glow[0], next.glow[0], t)}, ${lerpChannel(prev.glow[1], next.glow[1], t)}, ${lerpChannel(prev.glow[2], next.glow[2], t)}, ${glowAlpha.toFixed(3)})`,
+    glowZero: `rgba(${lerpChannel(prev.glow[0], next.glow[0], t)}, ${lerpChannel(prev.glow[1], next.glow[1], t)}, ${lerpChannel(prev.glow[2], next.glow[2], t)}, 0)`,
+    glowX: prev.glowX + (next.glowX - prev.glowX) * t,
+    glowY: prev.glowY + (next.glowY - prev.glowY) * t,
+  };
+}
+
 export class MapRenderer {
   private canvas: HTMLCanvasElement;
   private context: CanvasRenderingContext2D;
   private baseCanvas = document.createElement("canvas");
   private baseContext: CanvasRenderingContext2D;
+  private layerCanvas = document.createElement("canvas");
+  private layerContext: CanvasRenderingContext2D | null;
   private baseLayerKey = "";
   private baseLevel: GameState["level"] | null = null;
+  private cachedLevel: LevelConfig | null = null;
+  private stationConfigMap = new Map<string, StationConfig>();
+  private stationMinNeighborDist = new Map<string, number>();
+  private cachedViewBounds: { x: number; y: number; width: number; height: number } | null = null;
+  private glyphPathCache = new Map<StationGlyph, Path2D>();
+  private workerWrenchPath: Path2D | null = null;
   private baseResolution = 2;
   private cssWidth = 1;
   private cssHeight = 1;
@@ -218,18 +310,21 @@ export class MapRenderer {
     if (!context || !baseContext) throw new Error("当前浏览器不支持 Canvas 2D");
     this.context = context;
     this.baseContext = baseContext;
+    this.layerContext = this.layerCanvas.getContext("2d");
     this.baseCanvas.width = WORLD_WIDTH * this.baseResolution;
     this.baseCanvas.height = WORLD_HEIGHT * this.baseResolution;
+    this.layerCanvas.width = WORLD_WIDTH * this.baseResolution;
+    this.layerCanvas.height = WORLD_HEIGHT * this.baseResolution;
   }
 
   resize(width: number, height: number, dpr: number) {
     this.cssWidth = Math.max(1, width);
     this.cssHeight = Math.max(1, height);
     this.dpr = dpr;
-    this.canvas.width = Math.round(this.cssWidth * dpr);
-    this.canvas.height = Math.round(this.cssHeight * dpr);
-    this.canvas.style.width = `${this.cssWidth}px`;
-    this.canvas.style.height = `${this.cssHeight}px`;
+    this.canvas.width = Math.max(1, Math.ceil(this.cssWidth * dpr));
+    this.canvas.height = Math.max(1, Math.ceil(this.cssHeight * dpr));
+    this.canvas.style.width = "100%";
+    this.canvas.style.height = "100%";
   }
 
   resetView() {
@@ -268,8 +363,40 @@ export class MapRenderer {
     return { width: this.cssWidth, height: this.cssHeight };
   }
 
+  getViewSignature() {
+    return `${this.view.zoom.toFixed(3)}|${this.view.panX.toFixed(1)}|${this.view.panY.toFixed(1)}|${this.cssWidth}x${this.cssHeight}`;
+  }
+
+  private ensureLevelCache(level: LevelConfig) {
+    if (this.cachedLevel === level) return;
+    this.cachedLevel = level;
+    this.stationConfigMap.clear();
+    this.stationMinNeighborDist.clear();
+    const operational: StationConfig[] = [];
+    for (const station of level.stations) {
+      this.stationConfigMap.set(station.id, station);
+      if (!station.isIntersection) operational.push(station);
+    }
+    for (let i = 0; i < operational.length; i += 1) {
+      const current = operational[i]!;
+      let minDist = Number.POSITIVE_INFINITY;
+      for (let j = 0; j < operational.length; j += 1) {
+        if (i === j) continue;
+        const other = operational[j]!;
+        const dist = Math.hypot(
+          current.position.x - other.position.x,
+          current.position.y - other.position.y,
+        );
+        if (dist < minDist) minDist = dist;
+      }
+      this.stationMinNeighborDist.set(current.id, minDist);
+    }
+    this.cachedViewBounds = null;
+  }
+
   getStationScreenPosition(stationId: string, state: GameState) {
-    const config = state.level.stations.find((station) => station.id === stationId);
+    this.ensureLevelCache(state.level);
+    const config = this.stationConfigMap.get(stationId);
     return config ? this.stationScreenPoint(config.position) : null;
   }
 
@@ -282,14 +409,16 @@ export class MapRenderer {
   }
 
   hitTest(screenX: number, screenY: number, state: GameState) {
+    this.ensureLevelCache(state.level);
+    const transform = this.getTransform();
     let closest: StationState | null = null;
     let closestDistance = Number.POSITIVE_INFINITY;
     for (const station of state.stations) {
-      const config = state.level.stations.find((item) => item.id === station.id);
+      const config = this.stationConfigMap.get(station.id);
       if (!config || config.isIntersection) continue;
-      const position = this.stationScreenPoint(config.position);
+      const position = this.stationScreenPoint(config.position, transform);
       const distance = Math.hypot(screenX - position.x, screenY - position.y);
-      const hitRadius = this.isCompactStation(station, state) ? 17 : 31;
+      const hitRadius = this.isCompactStation(station, state, transform.scale) ? 17 : 31;
       if (distance <= hitRadius && distance < closestDistance) {
         closest = station;
         closestDistance = distance;
@@ -305,12 +434,14 @@ export class MapRenderer {
     theme: MapTheme,
   ) {
     this.updateAnimation();
+    this.ensureLevelCache(state.level);
     this.configureWorld(state);
     this.configureViewBounds(state);
     const context = this.context;
     const palette = palettes[theme];
     context.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    context.clearRect(0, 0, this.cssWidth, this.cssHeight);
+    context.clearRect(0, 0, this.cssWidth + 2, this.cssHeight + 2);
+    this.drawBackdropAtmosphere(context, options.staticAtmosphere ? 720 : renderMinute, theme);
     const transform = this.getTransform();
     this.renderBaseLayer(state, options, palette, theme);
 
@@ -332,13 +463,46 @@ export class MapRenderer {
     this.drawRouteOverlay(context, state, options, palette);
     context.restore();
 
-    if (options.showRoutes) this.drawRouteTimes(context, state, palette);
-    this.drawTrips(context, state, renderMinute, palette);
-    this.drawTrucks(context, state, renderMinute, options, palette);
-    this.drawWorkers(context, state, renderMinute);
+    if (options.showRoutes) this.drawRouteTimes(context, state, palette, transform);
+    this.drawTrips(context, state, renderMinute, palette, transform);
+    this.drawTrucks(context, state, renderMinute, options, palette, transform);
+    this.drawWorkers(context, state, renderMinute, transform);
     for (const station of state.stations) {
-      this.drawStation(context, state, station, options, palette);
+      this.drawStation(context, state, station, options, palette, transform);
     }
+  }
+
+  private drawBackdropAtmosphere(
+    context: CanvasRenderingContext2D,
+    renderMinute: number,
+    theme: MapTheme,
+  ) {
+    const sky = sampleSkyAtmosphere(renderMinute, theme);
+    const fillW = Math.ceil(this.cssWidth) + 2;
+    const fillH = Math.ceil(this.cssHeight) + 2;
+    context.save();
+    if (typeof context.createLinearGradient === "function") {
+      const gradient = context.createLinearGradient(0, 0, fillW, fillH);
+      gradient.addColorStop(0, sky.start);
+      gradient.addColorStop(0.52, sky.mid);
+      gradient.addColorStop(1, sky.end);
+      context.fillStyle = gradient;
+    } else {
+      context.fillStyle = sky.mid;
+    }
+    context.fillRect(0, 0, fillW, fillH);
+
+    if (typeof context.createRadialGradient === "function") {
+      const cx = fillW * sky.glowX;
+      const cy = fillH * sky.glowY;
+      const radius = Math.max(fillW, fillH) * 0.78;
+      const sunGlow = context.createRadialGradient(cx, cy, 0, cx, cy, radius);
+      sunGlow.addColorStop(0, sky.glow);
+      sunGlow.addColorStop(1, sky.glowZero);
+      context.fillStyle = sunGlow;
+      context.fillRect(0, 0, fillW, fillH);
+    }
+    context.restore();
   }
 
   private renderBaseLayer(
@@ -352,7 +516,65 @@ export class MapRenderer {
     const context = this.baseContext;
     context.setTransform(this.baseResolution, 0, 0, this.baseResolution, 0, 0);
     context.clearRect(0, 0, this.worldWidth, this.worldHeight);
-    this.drawCampusTexture(context, state, palette);
+    if (this.layerContext && typeof context.drawImage === "function") {
+      // Composite each decoration category via an opaque offscreen group buffer so
+      // overlapping editor shapes fuse into one seamless silhouette without double-alpha seams,
+      // while still letting the underlying time-of-day sky tint them naturally.
+      const groups: Array<{
+        type: "water" | "park" | "building";
+        alpha: number;
+        carve: boolean;
+      }> = theme === "light"
+        ? [
+            { type: "water", alpha: 0.72, carve: false },
+            { type: "park", alpha: 0.62, carve: true },
+            { type: "building", alpha: 0.5, carve: true },
+          ]
+        : [
+            { type: "water", alpha: 0.86, carve: false },
+            { type: "park", alpha: 0.84, carve: true },
+            { type: "building", alpha: 0.86, carve: true },
+          ];
+      for (const group of groups) {
+        const hasAny = (state.level.decorations ?? []).some((item) => item.type === group.type);
+        if (!hasAny) continue;
+        this.layerContext.setTransform(this.baseResolution, 0, 0, this.baseResolution, 0, 0);
+        this.layerContext.clearRect(0, 0, this.worldWidth, this.worldHeight);
+        this.drawCampusTexture(this.layerContext, state, palette, group.type);
+        context.save();
+        if (group.carve) {
+          context.globalCompositeOperation = "destination-out";
+          context.globalAlpha = 1;
+          context.drawImage(
+            this.layerCanvas,
+            0,
+            0,
+            this.layerCanvas.width,
+            this.layerCanvas.height,
+            0,
+            0,
+            this.worldWidth,
+            this.worldHeight,
+          );
+          context.globalCompositeOperation = "source-over";
+        }
+        context.globalAlpha = group.alpha;
+        context.drawImage(
+          this.layerCanvas,
+          0,
+          0,
+          this.layerCanvas.width,
+          this.layerCanvas.height,
+          0,
+          0,
+          this.worldWidth,
+          this.worldHeight,
+        );
+        context.restore();
+      }
+    } else {
+      this.drawCampusTexture(context, state, palette);
+    }
     this.drawEdges(context, state, options, palette);
     this.baseLayerKey = key;
     this.baseLevel = state.level;
@@ -403,13 +625,14 @@ export class MapRenderer {
     this.baseResolution = width * height > 4_000_000 ? 1 : 2;
     this.baseCanvas.width = Math.round(width * this.baseResolution);
     this.baseCanvas.height = Math.round(height * this.baseResolution);
+    this.layerCanvas.width = this.baseCanvas.width;
+    this.layerCanvas.height = this.baseCanvas.height;
     this.baseLayerKey = "";
     this.baseLevel = null;
     this.resetView();
   }
 
-  private stationScreenPoint(point: Point) {
-    const transform = this.getTransform();
+  private stationScreenPoint(point: Point, transform = this.getTransform()) {
     return {
       x: transform.offsetX + point.x * transform.scale,
       y: transform.offsetY + point.y * transform.scale,
@@ -417,7 +640,7 @@ export class MapRenderer {
   }
 
   private configureViewBounds(state: GameState) {
-    const bounds = contentViewBounds(state);
+    const bounds = this.cachedViewBounds ?? (this.cachedViewBounds = contentViewBounds(state));
     if (
       bounds.x === this.viewOriginX &&
       bounds.y === this.viewOriginY &&
@@ -433,68 +656,97 @@ export class MapRenderer {
     this.resetView();
   }
 
-  private isCompactStation(station: StationState, state: GameState) {
-    if (state.level.stations.find((item) => item.id === station.id)?.isIntersection) return false;
+  private isCompactStation(station: StationState, state: GameState, scale = this.getTransform().scale) {
+    this.ensureLevelCache(state.level);
+    const config = this.stationConfigMap.get(station.id);
+    if (!config || config.isIntersection) return false;
     if (this.view.zoom <= 0.8) return true;
-    const point = this.stationScreenPoint(
-      state.level.stations.find((item) => item.id === station.id)?.position ?? { x: 0, y: 0 },
-    );
-    return state.stations.some((other) => {
-      if (other.id === station.id) return false;
-      const config = state.level.stations.find((item) => item.id === other.id);
-      if (!config || config.isIntersection) return false;
-      const otherPoint = this.stationScreenPoint(config.position);
-      return Math.hypot(point.x - otherPoint.x, point.y - otherPoint.y) < 88;
-    });
+    return (this.stationMinNeighborDist.get(station.id) ?? Number.POSITIVE_INFINITY) * scale < 88;
   }
 
-  private isOverviewStation(station: StationState, state: GameState) {
-    if (state.level.stations.find((item) => item.id === station.id)?.isIntersection) return false;
+  private isOverviewStation(station: StationState, state: GameState, scale = this.getTransform().scale) {
+    this.ensureLevelCache(state.level);
+    const config = this.stationConfigMap.get(station.id);
+    if (!config || config.isIntersection) return false;
     if (this.view.zoom <= 0.65) return true;
-    const config = state.level.stations.find((item) => item.id === station.id);
-    if (!config) return false;
-    const point = this.stationScreenPoint(config.position);
-    return state.stations.some((other) => {
-      if (other.id === station.id) return false;
-      const otherConfig = state.level.stations.find((item) => item.id === other.id);
-      if (!otherConfig || otherConfig.isIntersection) return false;
-      const otherPoint = this.stationScreenPoint(otherConfig.position);
-      return Math.hypot(point.x - otherPoint.x, point.y - otherPoint.y) < 52;
-    });
+    return (this.stationMinNeighborDist.get(station.id) ?? Number.POSITIVE_INFINITY) * scale < 52;
   }
 
   private drawCampusTexture(
     context: CanvasRenderingContext2D,
     state: GameState,
     palette: MapPalette,
+    filterType?: "water" | "park" | "building",
   ) {
+    const decorations = filterType
+      ? (state.level.decorations ?? []).filter((item) => item.type === filterType)
+      : (state.level.decorations ?? []);
+    const traceShape = (
+      shape: "rectangle" | "ellipse" | "triangle",
+      type: "water" | "park" | "building",
+      offsetX: number,
+      offsetY: number,
+      width: number,
+      height: number,
+    ) => {
+      context.beginPath();
+      if (shape === "ellipse") {
+        context.ellipse(offsetX + width / 2, offsetY + height / 2, width / 2, height / 2, 0, 0, Math.PI * 2);
+      } else if (shape === "triangle") {
+        context.moveTo(offsetX + width / 2, offsetY);
+        context.lineTo(offsetX + width, offsetY + height);
+        context.lineTo(offsetX, offsetY + height);
+        context.closePath();
+      } else {
+        roundedRect(context, offsetX, offsetY, width, height, type === "building" ? 3 : 16);
+      }
+    };
+
+    // When rendering the fused building group layer, stroke perimeters first and fill all
+    // shapes opaque second so overlapping shapes merge cleanly with zero internal seams.
+    if (filterType === "building") {
+      for (const decoration of decorations) {
+        const { x, y, width, height } = decoration;
+        const shape = decoration.shape ?? "rectangle";
+        const centered = decoration.rotationOrigin === "center";
+        context.save();
+        context.translate(centered ? x + width / 2 : x, centered ? y + height / 2 : y);
+        context.rotate(decoration.rotation ?? 0);
+        traceShape(shape, "building", centered ? -width / 2 : 0, centered ? -height / 2 : 0, width, height);
+        context.strokeStyle = palette.buildingLine;
+        context.lineWidth = 2.6;
+        context.stroke();
+        context.restore();
+      }
+      for (const decoration of decorations) {
+        const { x, y, width, height } = decoration;
+        const shape = decoration.shape ?? "rectangle";
+        const centered = decoration.rotationOrigin === "center";
+        context.save();
+        context.translate(centered ? x + width / 2 : x, centered ? y + height / 2 : y);
+        context.rotate(decoration.rotation ?? 0);
+        traceShape(shape, "building", centered ? -width / 2 : 0, centered ? -height / 2 : 0, width, height);
+        context.fillStyle = palette.building;
+        context.fill();
+        context.restore();
+      }
+      return;
+    }
+
     let parkIndex = 0;
-    for (const decoration of state.level.decorations ?? []) {
+    for (const decoration of decorations) {
       const x = decoration.x;
       const y = decoration.y;
       const width = decoration.width;
       const height = decoration.height;
       const shape = decoration.shape ?? (decoration.type === "water" ? "ellipse" : "rectangle");
-      const drawShape = (offsetX: number, offsetY: number) => {
-        context.beginPath();
-        if (shape === "ellipse") {
-          context.ellipse(offsetX + width / 2, offsetY + height / 2, width / 2, height / 2, 0, 0, Math.PI * 2);
-        } else if (shape === "triangle") {
-          context.moveTo(offsetX + width / 2, offsetY);
-          context.lineTo(offsetX + width, offsetY + height);
-          context.lineTo(offsetX, offsetY + height);
-          context.closePath();
-        } else {
-          roundedRect(context, offsetX, offsetY, width, height, decoration.type === "building" ? 3 : 16);
-        }
-        context.fill();
-      };
       if (decoration.type === "water") {
         context.save();
         context.translate(x + width / 2, y + height / 2);
         context.rotate(decoration.rotation ?? 0);
         context.fillStyle = palette.water;
-        drawShape(-width / 2, -height / 2);
+        traceShape(shape, "water", -width / 2, -height / 2, width, height);
+        context.fill();
         context.strokeStyle = palette.waterLine;
         context.lineWidth = 2;
         const rings = decoration.rings ?? 4;
@@ -517,8 +769,9 @@ export class MapRenderer {
         const centered = decoration.rotationOrigin === "center";
         context.translate(centered ? x + width / 2 : x, centered ? y + height / 2 : y);
         context.rotate(decoration.rotation ?? 0);
-        context.fillStyle = parkIndex % 2 === 0 ? palette.park : palette.parkAlt;
-        drawShape(centered ? -width / 2 : 0, centered ? -height / 2 : 0);
+        context.fillStyle = filterType === "park" ? palette.park : parkIndex % 2 === 0 ? palette.park : palette.parkAlt;
+        traceShape(shape, "park", centered ? -width / 2 : 0, centered ? -height / 2 : 0, width, height);
+        context.fill();
         context.restore();
         parkIndex += 1;
       } else {
@@ -527,14 +780,14 @@ export class MapRenderer {
         context.translate(centered ? x + width / 2 : x, centered ? y + height / 2 : y);
         context.rotate(decoration.rotation ?? 0);
         context.fillStyle = palette.building;
-        drawShape(centered ? -width / 2 : 0, centered ? -height / 2 : 0);
+        traceShape(shape, "building", centered ? -width / 2 : 0, centered ? -height / 2 : 0, width, height);
+        context.fill();
         context.strokeStyle = palette.buildingLine;
         context.lineWidth = 1.4;
         context.stroke();
         context.restore();
       }
     }
-
   }
 
   private drawGrid(context: CanvasRenderingContext2D, palette: MapPalette) {
@@ -580,36 +833,299 @@ export class MapRenderer {
   private drawEdges(
     context: CanvasRenderingContext2D,
     state: GameState,
-    options: MapDrawOptions,
+    _options: MapDrawOptions,
     palette: MapPalette,
   ) {
     const coordinateScale = 1;
+    const edgeData = state.level.edges.map((edge) => ({
+      edge,
+      points: this.worldEdgePoints(edge),
+      outerWidth: (edge.arterial ? 19 : 15) * coordinateScale,
+      innerWidth: (edge.arterial ? 13 : 10) * coordinateScale,
+    }));
+
+    interface IntersectionArm {
+      edgeKey: string;
+      dir: Point;
+      angle: number;
+      segLen: number;
+      outerHalf: number;
+      innerHalf: number;
+      clearDist: number;
+    }
+
+    interface CornerFillet {
+      center: Point;
+      aAxis: Point;
+      bAxis: Point;
+      aOuter: Point;
+      cOuter: Point;
+      bOuter: Point;
+      aInner: Point;
+      cInner: Point;
+      bInner: Point;
+    }
+
+    const intersectionStations = state.level.stations.filter((station) => station.isIntersection);
+    const intersectionIds = new Set(intersectionStations.map((station) => station.id));
+    const armsByIntersection = new Map<string, IntersectionArm[]>();
+    for (const station of intersectionStations) {
+      armsByIntersection.set(station.id, []);
+    }
+
+    const pushArm = (
+      intersectionId: string,
+      edgeKey: string,
+      points: Point[],
+      fromStart: boolean,
+      outerHalf: number,
+      innerHalf: number,
+    ) => {
+      const list = armsByIntersection.get(intersectionId);
+      if (!list || points.length < 2) return;
+      const anchor = fromStart ? points[0]! : points[points.length - 1]!;
+      let target: Point | null = null;
+      if (fromStart) {
+        for (let i = 1; i < points.length; i += 1) {
+          if (Math.hypot(points[i]!.x - anchor.x, points[i]!.y - anchor.y) > 0.5) {
+            target = points[i]!;
+            break;
+          }
+        }
+      } else {
+        for (let i = points.length - 2; i >= 0; i -= 1) {
+          if (Math.hypot(points[i]!.x - anchor.x, points[i]!.y - anchor.y) > 0.5) {
+            target = points[i]!;
+            break;
+          }
+        }
+      }
+      if (!target) return;
+      const dx = target.x - anchor.x;
+      const dy = target.y - anchor.y;
+      const segLen = Math.hypot(dx, dy);
+      if (segLen <= 0.5) return;
+      list.push({
+        edgeKey,
+        dir: { x: dx / segLen, y: dy / segLen },
+        angle: Math.atan2(dy, dx),
+        segLen,
+        outerHalf,
+        innerHalf,
+        clearDist: 0,
+      });
+    };
+
+    for (const item of edgeData) {
+      if (intersectionIds.has(item.edge.from)) {
+        pushArm(
+          item.edge.from,
+          `${item.edge.id}:from`,
+          item.points,
+          true,
+          item.outerWidth / 2,
+          item.innerWidth / 2,
+        );
+      }
+      if (intersectionIds.has(item.edge.to)) {
+        pushArm(
+          item.edge.to,
+          `${item.edge.id}:to`,
+          item.points,
+          false,
+          item.outerWidth / 2,
+          item.innerWidth / 2,
+        );
+      }
+    }
+
+    const fillets: CornerFillet[] = [];
+    const dashTrimByArm = new Map<string, number>();
+    const isolatedIntersections: Point[] = [];
+
+    for (const station of intersectionStations) {
+      const arms = armsByIntersection.get(station.id) ?? [];
+      if (arms.length === 0) {
+        isolatedIntersections.push(station.position);
+        continue;
+      }
+      arms.sort((a, b) => a.angle - b.angle);
+      const maxOuterHalf = Math.max(...arms.map((arm) => arm.outerHalf));
+      const baseClear = arms.length >= 3 ? maxOuterHalf + 3 : 0;
+      for (const arm of arms) arm.clearDist = baseClear;
+
+      if (arms.length >= 2) {
+        for (let i = 0; i < arms.length; i += 1) {
+          const armA = arms[i]!;
+          const armB = arms[(i + 1) % arms.length]!;
+          const delta =
+            i + 1 < arms.length ? armB.angle - armA.angle : armB.angle + Math.PI * 2 - armA.angle;
+          if (delta <= 0.55 || delta >= 2.65) continue;
+          const sinD = Math.sin(delta);
+          const cosD = Math.cos(delta);
+          const tOut = (armB.outerHalf + armA.outerHalf * cosD) / sinD;
+          const sOut = (armA.outerHalf + armB.outerHalf * cosD) / sinD;
+          const tIn = (armB.innerHalf + armA.innerHalf * cosD) / sinD;
+          const sIn = (armA.innerHalf + armB.innerHalf * cosD) / sinD;
+          if (tOut < 0 || sOut < 0 || tIn < 0 || sIn < 0) continue;
+
+          const maxAlongA = Math.min(armA.segLen * 0.48, 30 * coordinateScale);
+          const maxAlongB = Math.min(armB.segLen * 0.48, 30 * coordinateScale);
+          const availF = Math.min(maxAlongA - tOut, maxAlongB - sOut);
+          if (availF <= 0.5) continue;
+
+          const desiredRadius = 6 * coordinateScale;
+          const fOut = Math.min(desiredRadius / Math.max(0.25, Math.tan(delta / 2)), availF);
+          const distA = tOut + fOut;
+          const distB = sOut + fOut;
+          const nAcw = { x: -armA.dir.y, y: armA.dir.x };
+          const nBccw = { x: armB.dir.y, y: -armB.dir.x };
+          const center = station.position;
+          const aAxis = { x: center.x + distA * armA.dir.x, y: center.y + distA * armA.dir.y };
+          const bAxis = { x: center.x + distB * armB.dir.x, y: center.y + distB * armB.dir.y };
+
+          fillets.push({
+            center,
+            aAxis,
+            bAxis,
+            aOuter: { x: aAxis.x + armA.outerHalf * nAcw.x, y: aAxis.y + armA.outerHalf * nAcw.y },
+            cOuter: {
+              x: center.x + tOut * armA.dir.x + armA.outerHalf * nAcw.x,
+              y: center.y + tOut * armA.dir.y + armA.outerHalf * nAcw.y,
+            },
+            bOuter: { x: bAxis.x + armB.outerHalf * nBccw.x, y: bAxis.y + armB.outerHalf * nBccw.y },
+            aInner: { x: aAxis.x + armA.innerHalf * nAcw.x, y: aAxis.y + armA.innerHalf * nAcw.y },
+            cInner: {
+              x: center.x + tIn * armA.dir.x + armA.innerHalf * nAcw.x,
+              y: center.y + tIn * armA.dir.y + armA.innerHalf * nAcw.y,
+            },
+            bInner: { x: bAxis.x + armB.innerHalf * nBccw.x, y: bAxis.y + armB.innerHalf * nBccw.y },
+          });
+
+          armA.clearDist = Math.max(armA.clearDist, Math.min(20 * coordinateScale, distA * 0.85));
+          armB.clearDist = Math.max(armB.clearDist, Math.min(20 * coordinateScale, distB * 0.85));
+        }
+      }
+
+      for (const arm of arms) {
+        dashTrimByArm.set(arm.edgeKey, arm.clearDist);
+      }
+    }
+
+    const trimPolylineEnds = (points: Point[], trimStart: number, trimEnd: number): Point[] => {
+      if (points.length < 2) return [];
+      const trimFront = (pts: Point[], amount: number): Point[] => {
+        if (amount <= 0) return pts;
+        let remaining = amount;
+        for (let i = 0; i < pts.length - 1; i += 1) {
+          const a = pts[i]!;
+          const b = pts[i + 1]!;
+          const len = Math.hypot(b.x - a.x, b.y - a.y);
+          if (len <= 1e-6) continue;
+          if (remaining < len) {
+            const ratio = remaining / len;
+            return [{ x: a.x + (b.x - a.x) * ratio, y: a.y + (b.y - a.y) * ratio }, ...pts.slice(i + 1)];
+          }
+          remaining -= len;
+        }
+        return [];
+      };
+      const afterStart = trimFront(points, trimStart);
+      if (afterStart.length < 2) return [];
+      const afterEnd = trimFront([...afterStart].reverse(), trimEnd);
+      return afterEnd.length >= 2 ? afterEnd.reverse() : [];
+    };
+
+    const fillCornerWedge = (
+      center: Point,
+      aAxis: Point,
+      aEdge: Point,
+      corner: Point,
+      bEdge: Point,
+      bAxis: Point,
+    ) => {
+      context.beginPath();
+      context.moveTo(center.x, center.y);
+      context.lineTo(aAxis.x, aAxis.y);
+      context.lineTo(aEdge.x, aEdge.y);
+      context.quadraticCurveTo(corner.x, corner.y, bEdge.x, bEdge.y);
+      context.lineTo(bAxis.x, bAxis.y);
+      context.closePath();
+      context.fill();
+    };
+
     context.save();
     context.lineCap = "round";
     context.lineJoin = "round";
-    for (const edge of state.level.edges) {
-      const points = this.worldEdgePoints(edge);
-      const outerWidth = (edge.arterial ? 19 : 15) * coordinateScale;
-      const innerWidth = (edge.arterial ? 13 : 10) * coordinateScale;
 
-      this.tracePoints(context, points);
-      context.strokeStyle = palette.roadEdge;
-      context.lineWidth = outerWidth;
+    // Pass 1: unified road outer curb + smooth concave intersection corner fillets
+    context.strokeStyle = palette.roadEdge;
+    context.fillStyle = palette.roadEdge;
+    for (const item of edgeData) {
+      this.tracePoints(context, item.points);
+      context.lineWidth = item.outerWidth;
       context.stroke();
-
-      this.tracePoints(context, points);
-      context.strokeStyle = palette.roadFill;
-      context.lineWidth = innerWidth;
-      context.stroke();
-
-      this.tracePoints(context, points);
-      context.strokeStyle = palette.roadDash;
-      context.lineWidth = (edge.arterial ? 1.7 : 1.3) * coordinateScale;
-      context.setLineDash(edge.arterial ? [12 * coordinateScale, 10 * coordinateScale] : [7 * coordinateScale, 9 * coordinateScale]);
-      context.stroke();
-      context.setLineDash([]);
-
     }
+    for (const fillet of fillets) {
+      fillCornerWedge(
+        fillet.center,
+        fillet.aAxis,
+        fillet.aOuter,
+        fillet.cOuter,
+        fillet.bOuter,
+        fillet.bAxis,
+      );
+    }
+    for (const point of isolatedIntersections) {
+      context.beginPath();
+      context.arc(point.x, point.y, 7.5 * coordinateScale, 0, Math.PI * 2);
+      context.fill();
+    }
+
+    // Pass 2: unified inner road asphalt so intersections fuse seamlessly with an open interior
+    context.strokeStyle = palette.roadFill;
+    context.fillStyle = palette.roadFill;
+    for (const item of edgeData) {
+      this.tracePoints(context, item.points);
+      context.lineWidth = item.innerWidth;
+      context.stroke();
+    }
+    for (const fillet of fillets) {
+      fillCornerWedge(
+        fillet.center,
+        fillet.aAxis,
+        fillet.aInner,
+        fillet.cInner,
+        fillet.bInner,
+        fillet.bAxis,
+      );
+    }
+    for (const point of isolatedIntersections) {
+      context.beginPath();
+      context.arc(point.x, point.y, 5 * coordinateScale, 0, Math.PI * 2);
+      context.fill();
+    }
+
+    // Pass 3: center dashed lane lines, stopping cleanly before open intersections
+    context.strokeStyle = palette.roadDash;
+    for (const item of edgeData) {
+      const trimStart = dashTrimByArm.get(`${item.edge.id}:from`) ?? 0;
+      const trimEnd = dashTrimByArm.get(`${item.edge.id}:to`) ?? 0;
+      const dashPoints =
+        trimStart > 0 || trimEnd > 0
+          ? trimPolylineEnds(item.points, trimStart, trimEnd)
+          : item.points;
+      if (dashPoints.length < 2) continue;
+      this.tracePoints(context, dashPoints);
+      context.lineWidth = (item.edge.arterial ? 1.7 : 1.3) * coordinateScale;
+      context.setLineDash(
+        item.edge.arterial
+          ? [12 * coordinateScale, 10 * coordinateScale]
+          : [7 * coordinateScale, 9 * coordinateScale],
+      );
+      context.stroke();
+    }
+    context.setLineDash([]);
     context.restore();
   }
 
@@ -617,19 +1133,16 @@ export class MapRenderer {
     context: CanvasRenderingContext2D,
     state: GameState,
     palette: MapPalette,
+    transform: Transform,
   ) {
     context.save();
     context.font = '750 16px "DIN Alternate", "Microsoft YaHei", sans-serif';
     context.textAlign = "center";
     context.textBaseline = "middle";
     for (const edge of state.level.edges) {
-      const points = this.worldEdgePoints(edge);
-      const midpoint = points[Math.floor(points.length / 2)];
+      const midpoint = edge.points[Math.floor(edge.points.length / 2)];
       if (!midpoint) continue;
-      const screen = this.stationScreenPoint({
-        x: midpoint.x,
-        y: midpoint.y,
-      });
+      const screen = this.stationScreenPoint(midpoint, transform);
       context.lineWidth = 4;
       context.strokeStyle = palette.nodeShell;
       context.strokeText(`${edge.minutes.toFixed(1)} min`, screen.x, screen.y - 12);
@@ -681,25 +1194,55 @@ export class MapRenderer {
     state: GameState,
     renderMinute: number,
     palette: MapPalette,
+    transform: Transform,
   ) {
+    const laneOffsetForSegment = (segment: { arterial?: boolean }) =>
+      (segment.arterial ? 19 : 15) / 4;
     for (const trip of state.trips) {
       const duration = Math.max(0.1, trip.arrivesAt - trip.startedAt);
       const progress = (renderMinute - trip.startedAt) / duration;
       const elapsed = Math.max(0, renderMinute - trip.startedAt);
-      const routePoint = trip.routeSegments?.length
-        ? pointAlongTimedPath(trip.routeSegments, elapsed) ?? pointAlongPath(trip.route, progress)
-        : pointAlongPath(trip.route, progress);
-      const laneOffset = nearestRoadLaneOffset(state.level, routePoint);
-      const routePosition = trip.routeSegments?.length
-        ? pointAlongTimedPathRightOffset(trip.routeSegments, elapsed, laneOffset) ?? routePoint
-        : pointAlongPathRightOffset(trip.route, progress, laneOffset);
-      const point = this.stationScreenPoint(routePosition);
+      let routePosition: Point;
+      if (trip.routeSegments?.length && trip.routeSegments.every((segment) => segment.arterial !== undefined)) {
+        routePosition =
+          pointAlongTimedPathRightOffset(trip.routeSegments, elapsed, laneOffsetForSegment) ??
+          pointAlongPath(trip.route, progress);
+      } else {
+        const routePoint = trip.routeSegments?.length
+          ? pointAlongTimedPath(trip.routeSegments, elapsed) ?? pointAlongPath(trip.route, progress)
+          : pointAlongPath(trip.route, progress);
+        const laneOffset = nearestRoadLaneOffset(state.level, routePoint);
+        routePosition = trip.routeSegments?.length
+          ? pointAlongTimedPathRightOffset(trip.routeSegments, elapsed, laneOffset) ?? routePoint
+          : pointAlongPathRightOffset(trip.route, progress, laneOffset);
+      }
+      const point = this.stationScreenPoint(routePosition, transform);
+      const trailElapsed = Math.max(0, elapsed - 0.13);
+      if (trailElapsed < elapsed) {
+        const trailProgress = Math.max(0, (renderMinute - 0.13 - trip.startedAt) / duration);
+        const trailWorld =
+          trip.routeSegments?.length && trip.routeSegments.every((segment) => segment.arterial !== undefined)
+            ? pointAlongTimedPathRightOffset(trip.routeSegments, trailElapsed, laneOffsetForSegment)
+            : pointAlongPath(trip.route, trailProgress);
+        if (trailWorld) {
+          const trailPoint = this.stationScreenPoint(trailWorld, transform);
+          if (Math.hypot(point.x - trailPoint.x, point.y - trailPoint.y) >= 1.5) {
+            context.beginPath();
+            context.moveTo(trailPoint.x, trailPoint.y);
+            context.lineTo(point.x, point.y);
+            context.strokeStyle = palette.tripGlow;
+            context.lineWidth = 5.4;
+            context.lineCap = "round";
+            context.stroke();
+          }
+        }
+      }
       context.beginPath();
-      context.arc(point.x, point.y, 12, 0, Math.PI * 2);
+      context.arc(point.x, point.y, 11.5, 0, Math.PI * 2);
       context.fillStyle = palette.tripGlow;
       context.fill();
       context.beginPath();
-      context.arc(point.x, point.y, 5.2, 0, Math.PI * 2);
+      context.arc(point.x, point.y, 5, 0, Math.PI * 2);
       context.fillStyle = palette.trip;
       context.fill();
     }
@@ -711,13 +1254,14 @@ export class MapRenderer {
     renderMinute: number,
     options: MapDrawOptions,
     palette: MapPalette,
+    transform: Transform,
   ) {
     state.units.forEach((unit, index) => {
       let point: Point | null = null;
       const task = unit.task;
       if (task) {
         if (task.phase === "loading") {
-          point = state.level.stations.find((station) => station.id === task.sourceId)?.position ?? null;
+          point = this.stationConfigMap.get(task.sourceId)?.position ?? null;
         } else if (task.phase === "moving") {
           const interpolatedRemaining = Math.max(
             0,
@@ -729,14 +1273,14 @@ export class MapRenderer {
             ? pointAlongTimedPath(task.routeSegments, elapsed) ?? pointAlongPath(task.route, progress)
             : pointAlongPath(task.route, progress);
         } else {
-          point = state.level.stations.find((station) => station.id === task.targetId)?.position ?? null;
+          point = this.stationConfigMap.get(task.targetId)?.position ?? null;
         }
       } else {
-        point = state.level.stations.find((station) => station.id === unit.stationId)?.position ?? null;
+        point = this.stationConfigMap.get(unit.stationId)?.position ?? null;
       }
       if (!point) return;
 
-      const position = this.stationScreenPoint(point);
+      const position = this.stationScreenPoint(point, transform);
       const offsetY = -38 - (index % 3) * 17;
       const offsetX = (index % 2 === 0 ? -1 : 1) * (index > 1 ? 5 : 0);
       context.save();
@@ -764,6 +1308,14 @@ export class MapRenderer {
       context.textAlign = "center";
       context.textBaseline = "middle";
       context.fillText(String(index + 1).padStart(2, "0"), 1, -20.5);
+      if (task && task.kind === "transfer" && task.loadedCount > 0) {
+        roundedRect(context, -16, 14, 34, 17, 7);
+        context.fillStyle = "#f7c438";
+        context.fill();
+        context.fillStyle = "#123257";
+        context.font = '850 11px "DIN Alternate", "Microsoft YaHei", sans-serif';
+        context.fillText(`+${task.loadedCount}`, 1, 22.8);
+      }
       context.restore();
     });
   }
@@ -772,6 +1324,7 @@ export class MapRenderer {
     context: CanvasRenderingContext2D,
     state: GameState,
     renderMinute: number,
+    transform: Transform,
   ) {
     state.workers.forEach((worker, index) => {
       let point: Point | null = null;
@@ -787,10 +1340,10 @@ export class MapRenderer {
           : pointAlongPath(worker.task.route, progress);
       } else {
         const stationId = worker.task?.targetId ?? worker.stationId;
-        point = state.level.stations.find((station) => station.id === stationId)?.position ?? null;
+        point = this.stationConfigMap.get(stationId)?.position ?? null;
       }
       if (!point) return;
-      const position = this.stationScreenPoint(point);
+      const position = this.stationScreenPoint(point, transform);
       context.save();
       context.translate(
         position.x + 42 + (index % 2) * 30,
@@ -805,9 +1358,10 @@ export class MapRenderer {
       context.fillStyle = "#ffffff";
       context.save();
       context.translate(-12, -12);
-      context.fill(new Path2D(
-        "M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z",
-      ));
+      if (typeof Path2D !== "undefined") {
+        if (!this.workerWrenchPath) this.workerWrenchPath = new Path2D(WORKER_WRENCH_PATH_DATA);
+        context.fill(this.workerWrenchPath);
+      }
       context.restore();
       context.restore();
     });
@@ -817,7 +1371,12 @@ export class MapRenderer {
     context: CanvasRenderingContext2D,
     glyph: StationGlyph,
   ) {
-    const path = new Path2D(stationGlyphPaths[glyph]);
+    if (typeof Path2D === "undefined") return;
+    let path = this.glyphPathCache.get(glyph);
+    if (!path) {
+      path = new Path2D(stationGlyphPaths[glyph]);
+      this.glyphPathCache.set(glyph, path);
+    }
     context.save();
     context.translate(-12, -12);
     context.strokeStyle = "#ffffff";
@@ -834,25 +1393,19 @@ export class MapRenderer {
     station: StationState,
     options: MapDrawOptions,
     palette: MapPalette,
+    transform: Transform,
   ) {
-    const config = state.level.stations.find((item) => item.id === station.id);
+    const config = this.stationConfigMap.get(station.id);
     if (!config) return;
-    const point = this.stationScreenPoint(config.position);
+    const point = this.stationScreenPoint(config.position, transform);
     if (config.isIntersection) {
-      context.beginPath();
-      context.arc(point.x, point.y, 8, 0, Math.PI * 2);
-      context.fillStyle = palette.nodeShell;
-      context.fill();
-      context.strokeStyle = palette.roadEdge;
-      context.lineWidth = 2;
-      context.stroke();
       return;
     }
     const bikeLimit = stationBikeLimit(state.level, config.id);
     const color = supplyColor(station.availableBikes, bikeLimit);
     const glyph = stationGlyph(config);
-    const compact = this.isCompactStation(station, state);
-    const overview = this.isOverviewStation(station, state);
+    const compact = this.isCompactStation(station, state, transform.scale);
+    const overview = this.isOverviewStation(station, state, transform.scale);
     const occupancy = stationOccupancy(station);
     const occupancyRatio = Math.min(1, occupancy / Math.max(1, bikeLimit));
     const urgency = Math.max(
@@ -873,12 +1426,37 @@ export class MapRenderer {
       context.fill();
     }
 
+    if (options.dispatchSourceId && !isSource && !compact) {
+      context.save();
+      context.beginPath();
+      context.arc(0, 0, 34 + Math.sin(options.timeSeconds * 5) * 2, 0, Math.PI * 2);
+      context.strokeStyle = "rgba(31, 124, 255, 0.55)";
+      context.lineWidth = 2;
+      context.setLineDash([5, 5]);
+      context.stroke();
+      context.restore();
+    }
+
     if (urgency > 0.1 && !compact) {
       context.beginPath();
       context.arc(0, 0, 31 + Math.sin(options.timeSeconds * 4) * 2, 0, Math.PI * 2);
       context.strokeStyle = station.waitingStudents >= 10 ? "#ee6c52" : "#f0a43b";
       context.lineWidth = 2;
       context.stroke();
+
+      if (urgency > 0.35) {
+        const wave = (options.timeSeconds * 0.85) % 1;
+        const radius = 27 + wave * 20;
+        const alpha = (1 - wave) * 0.45;
+        context.beginPath();
+        context.arc(0, 0, radius, 0, Math.PI * 2);
+        context.strokeStyle =
+          station.waitingStudents >= 10
+            ? `rgba(238, 108, 82, ${alpha.toFixed(3)})`
+            : `rgba(240, 164, 59, ${alpha.toFixed(3)})`;
+        context.lineWidth = 2.2;
+        context.stroke();
+      }
     }
 
     if (compact) {
