@@ -4,6 +4,7 @@ import { audioManager } from "../audio/audioManager";
 import { mainMenuMap, type CampaignLevel } from "../content/campaign";
 import type { CampaignProgress } from "../content/campaignProgress";
 import { appVersion } from "../content/siteContent";
+import { registerBackHandler } from "../lib/nativeBridge";
 import type { MapTheme } from "../render/MapRenderer";
 import { CampaignRoadScene } from "./CampaignRoadScene";
 import {
@@ -76,6 +77,7 @@ export function StartMenu({
   const [hoveredLevelIndex, setHoveredLevelIndex] = useState<number | null>(null);
   const levelSheetRef = useRef<HTMLElement>(null);
   const levelCloseTimerRef = useRef<number | null>(null);
+  const backHandlerRef = useRef<() => boolean>(() => false);
 
   const closeLevelMenu = () => {
     if (levelMenuClosing) return;
@@ -99,6 +101,20 @@ export function StartMenu({
       }
     };
   }, []);
+
+  backHandlerRef.current = () => {
+    if (settingsOpen) {
+      setSettingsOpen(false);
+      return true;
+    }
+    if (levelMenuOpen) {
+      closeLevelMenu();
+      return true;
+    }
+    return false;
+  };
+
+  useEffect(() => registerBackHandler(() => backHandlerRef.current(), 40), []);
 
   useEffect(() => {
     if (initialLevelMenuOpen) {

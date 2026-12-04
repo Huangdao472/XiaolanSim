@@ -23,3 +23,4 @@ export * from '../src/sim/GameEngine';
 export * from '../src/editor/mapEdits';
 export * from '../src/render/MapRenderer';
 export * from '../src/content/workshop';
+export * from '../src/lib/nativeBridge';

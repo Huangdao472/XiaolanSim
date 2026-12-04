@@ -5,6 +5,7 @@ import { MapCanvas } from "../components/MapCanvas";
 import { parseLevelConfig } from "../content/loadLevel";
 import { clearRunSnapshot, loadRunSnapshot, saveRunSnapshot } from "../content/runSave";
 import { formatGameTime } from "../lib/format";
+import { registerBackHandler, subscribeAppActive } from "../lib/nativeBridge";
 import { useAnimatedNumber } from "../lib/useAnimatedNumber";
 import type { MapRenderer, MapTheme } from "../render/MapRenderer";
 import { GameEngine, MAX_TRANSFER_QUANTITY, stationBikeLimit } from "../sim/GameEngine";
@@ -128,6 +129,8 @@ export function GameScreen({
   const completedRef = useRef(false);
   const saveEnabledRef = useRef(true);
   const settingsPausedGameRef = useRef(false);
+  const backgroundPausedRef = useRef(false);
+  const backHandlerRef = useRef<() => boolean>(() => false);
 
   const state = engine.getState();
   const selectedStation = state.stations.find((station) => station.id === selectedStationId);
@@ -255,9 +258,25 @@ export function GameScreen({
     const handlePageHide = () => persist(true);
     const timer = window.setInterval(() => persist(false), 4000);
     window.addEventListener("pagehide", handlePageHide);
+    const unsubscribeActive = subscribeAppActive((isActive) => {
+      if (!isActive) {
+        persist(true);
+        const current = engine.getState();
+        if (current.status === "playing" && !current.paused) {
+          engine.setPaused(true);
+          backgroundPausedRef.current = true;
+          refresh((value) => value + 1);
+        }
+      } else if (backgroundPausedRef.current) {
+        backgroundPausedRef.current = false;
+        setToast({ text: "切回游戏，已自动暂停", tone: "info" });
+        refresh((value) => value + 1);
+      }
+    });
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("pagehide", handlePageHide);
+      unsubscribeActive();
       persist(true);
     };
   }, [engine, level, state.status]);
@@ -663,6 +682,27 @@ export function GameScreen({
       if (exitCloseTimerRef.current !== null) window.clearTimeout(exitCloseTimerRef.current);
     };
   }, []);
+
+  backHandlerRef.current = () => {
+    if (exitConfirmOpen) closeExitConfirm();
+    else if (settingsOpen) closeSettings();
+    else if (debugOpen) setDebugOpen(false);
+    else if (logsOpen) setLogsOpen(false);
+    else if (latestLogVisible) setLatestLogVisible(false);
+    else if (voiceOpen) closeVoices();
+    else if (voiceToastVisible) setVoiceToastVisible(false);
+    else if (tutorialOpen) setTutorialOpen(false);
+    else if (missionOpen) setMissionOpen(false);
+    else if (workerPanelOpen) setWorkerPanelOpen(false);
+    else if (truckPanelOpen) setTruckPanelOpen(false);
+    else if (dispatchMode !== "idle" || maintenanceTarget) cancelDispatch();
+    else if (selectedStationId) setSelectedStationId(null);
+    else if (state.status === "finished") onExit();
+    else openExitConfirm();
+    return true;
+  };
+
+  useEffect(() => registerBackHandler(() => backHandlerRef.current(), 50), []);
 
   const cycleSpeed = () => {
     const nextSpeed: GameSpeed = state.speed === 1 ? 2 : state.speed === 2 ? 4 : 1;

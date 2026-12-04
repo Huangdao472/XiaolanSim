@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { formatGameTime } from "../lib/format";
+import { exportJsonFileNative, exportJsonFileWeb, isNativeApp } from "../lib/nativeBridge";
 import type { GameEngine } from "../sim/GameEngine";
 import { Icon } from "./Icons";
 import styles from "./DebugDrawer.module.css";
@@ -57,15 +58,16 @@ export function DebugDrawer({
   };
 
   const exportMap = () => {
-    const blob = new Blob([JSON.stringify(state.level, null, 2)], {
-      type: "application/json",
+    const json = JSON.stringify(state.level, null, 2);
+    const filename = `${state.level.id}.json`;
+    if (!isNativeApp()) {
+      exportJsonFileWeb(filename, json);
+      return;
+    }
+    setImportError(null);
+    void exportJsonFileNative(filename, json).catch(() => {
+      setImportError("导出地图失败，请检查存储权限后重试");
     });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${state.level.id}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
   };
 
   const importFile = async (file: File | undefined) => {
@@ -174,9 +176,13 @@ export function DebugDrawer({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".json,application/json"
+                accept={isNativeApp() ? ".json,application/json,text/plain,*/*" : ".json,application/json"}
                 hidden
-                onChange={(event) => void importFile(event.target.files?.[0])}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  void importFile(file);
+                }}
               />
             </div>
             {importError && <p className={styles.error}>{importError}</p>}

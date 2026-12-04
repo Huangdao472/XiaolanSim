@@ -2,6 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { audioManager } from "../audio/audioManager";
 import { loadWorkshopActivity, officialWorkshopMaps, recordWorkshopDownload, toggleWorkshopFavorite, WORKSHOP_STORAGE_KEY, type WorkshopActivity, type WorkshopMap } from "../content/workshop";
 import { formatGameTime } from "../lib/format";
+import {
+  exportJsonFileNative,
+  exportJsonFileWeb,
+  isNativeApp,
+  registerBackHandler,
+} from "../lib/nativeBridge";
 import type { LevelConfig } from "../types/game";
 import { Icon } from "./Icons";
 import { WorkshopMapPreview } from "./WorkshopMapPreview";
@@ -27,6 +33,7 @@ export function WorkshopScreen({ onBack, onOpenEditor, onPlaytest }: {
   const cardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const previousSelection = useRef<string | null>(null);
   const timerRef = useRef<number | null>(null);
+  const backHandlerRef = useRef<() => boolean>(() => false);
 
   const hasAnimationClock = () =>
     typeof window !== "undefined" && typeof window.requestAnimationFrame === "function";
@@ -67,6 +74,17 @@ export function WorkshopScreen({ onBack, onOpenEditor, onPlaytest }: {
     };
   }, []);
 
+  backHandlerRef.current = () => {
+    if (selected) {
+      closeDetail();
+      return true;
+    }
+    exitWorkshop();
+    return true;
+  };
+
+  useEffect(() => registerBackHandler(() => backHandlerRef.current(), 50), []);
+
   useEffect(() => {
     if (selected) {
       previousSelection.current = selected.id;
@@ -91,20 +109,34 @@ export function WorkshopScreen({ onBack, onOpenEditor, onPlaytest }: {
   };
 
   const download = (map: WorkshopMap) => {
-    let url: string | undefined;
-    try {
-      url = URL.createObjectURL(new Blob([JSON.stringify(map.level, null, 2) + "\n"], { type: "application/json" }));
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `${map.level.name}.json`;
-      document.body.append(anchor);
-      anchor.click();
-      anchor.remove();
-      audioManager.playSfx("arrive");
-      setNotice("已发起 JSON 下载，下载次数仅记录本机操作。");
-      commit(recordWorkshopDownload(activity, map.id));
-    } catch { setNotice("无法发起下载，请稍后重试。"); }
-    finally { if (url) setTimeout(() => URL.revokeObjectURL(url!), 1000); }
+    const json = JSON.stringify(map.level, null, 2) + "\n";
+    const filename = `${map.level.name}.json`;
+    if (!isNativeApp()) {
+      try {
+        exportJsonFileWeb(filename, json);
+        audioManager.playSfx("arrive");
+        setNotice("已发起 JSON 下载，下载次数仅记录本机操作。");
+        commit(recordWorkshopDownload(activity, map.id));
+      } catch {
+        setNotice("无法发起下载，请稍后重试。");
+      }
+      return;
+    }
+    void exportJsonFileNative(filename, json)
+      .then((result) => {
+        if (result.mode === "cancelled") {
+          setNotice("已取消导出。");
+          return;
+        }
+        audioManager.playSfx("arrive");
+        setNotice(
+          result.mode === "saved" && result.path
+            ? `已保存至 ${result.path}，下载次数仅记录本机操作。`
+            : "已调起系统分享/保存 JSON，下载次数仅记录本机操作。",
+        );
+        commit(recordWorkshopDownload(activity, map.id));
+      })
+      .catch(() => setNotice("无法导出 JSON，请检查存储权限后重试。"));
   };
 
   const stats = (map: WorkshopMap) => <div className={styles.stats}>

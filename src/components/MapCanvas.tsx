@@ -91,7 +91,7 @@ export function MapCanvas({
     let frame = 0;
     let lastTime = performance.now();
     const render = (now: number) => {
-      const elapsed = (now - lastTime) / 1000;
+      const elapsed = Math.min(0.1, Math.max(0, (now - lastTime) / 1000));
       lastTime = now;
       engine.advanceReal(elapsed);
       renderer.draw(

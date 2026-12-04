@@ -8,6 +8,15 @@ import {
 } from "./content/campaignProgress";
 import { clearRunSnapshot, loadRunSnapshot } from "./content/runSave";
 import { appVersion, changelogReleases, creditGroups, privacyPolicy } from "./content/siteContent";
+import {
+  exitNativeApp,
+  hideNativeSplash,
+  initNativeLifecycle,
+  isNativeApp,
+  openExternalUrl,
+  registerBackHandler,
+  syncNativeTheme,
+} from "./lib/nativeBridge";
 import type { MapTheme } from "./render/MapRenderer";
 import type { LevelConfig } from "./types/game";
 import { GameModal, ModalLoadingBody } from "./ui/GameModal";
@@ -64,7 +73,10 @@ export default function App() {
   const [gameReady, setGameReady] = useState(false);
   const [campaignLoading, setCampaignLoading] = useState(false);
   const [campaignLoadError, setCampaignLoadError] = useState("");
+  const [exitHint, setExitHint] = useState(false);
   const campaignLoadRequest = useRef(0);
+  const lastRootBackRef = useRef(0);
+  const exitHintTimerRef = useRef<number | null>(null);
   const [theme, setTheme] = useState<MapTheme>(() => {
     const saved = localStorage.getItem("xiaolan-theme");
     return saved === "dark" ? "dark" : "light";
@@ -82,7 +94,57 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("xiaolan-theme", theme);
+    syncNativeTheme(theme);
   }, [theme]);
+
+  useEffect(() => {
+    hideNativeSplash();
+    const cleanup = initNativeLifecycle({
+      onActiveChange: (isActive) => {
+        if (!isActive) audioManager.suspendForBackground();
+        else audioManager.resumeFromBackground();
+      },
+      onRootBack: () => {
+        const now = Date.now();
+        if (now - lastRootBackRef.current <= 2000) {
+          exitNativeApp();
+          return;
+        }
+        lastRootBackRef.current = now;
+        audioManager.playSfx("select");
+        setExitHint(true);
+        if (exitHintTimerRef.current !== null) {
+          window.clearTimeout(exitHintTimerRef.current);
+        }
+        exitHintTimerRef.current = window.setTimeout(() => {
+          setExitHint(false);
+          exitHintTimerRef.current = null;
+        }, 2000);
+      },
+    });
+    return () => {
+      cleanup();
+      if (exitHintTimerRef.current !== null) {
+        window.clearTimeout(exitHintTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (infoModal === null) return;
+    return registerBackHandler(() => {
+      setInfoModal(null);
+      return true;
+    }, 100);
+  }, [infoModal]);
+
+  useEffect(() => {
+    if (!briefingOpen) return;
+    return registerBackHandler(() => {
+      setBriefingOpen(false);
+      return true;
+    }, 80);
+  }, [briefingOpen]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -331,6 +393,15 @@ export default function App() {
       onClick={(event) => {
         const target = event.target;
         if (!(target instanceof Element)) return;
+        const anchor = target.closest("a[href]");
+        if (anchor instanceof HTMLAnchorElement && isNativeApp()) {
+          const href = anchor.getAttribute("href") ?? "";
+          if (/^https?:\/\//i.test(href)) {
+            event.preventDefault();
+            void openExternalUrl(href);
+            return;
+          }
+        }
         const button = target.closest("button");
         if (button && !button.hasAttribute("disabled")) {
           const requested = button.dataset.sfx;
@@ -365,6 +436,7 @@ export default function App() {
       </GameModal>
       {campaignLoading && <div className={styles.loadingNotice} role="status">正在载入关卡地图…</div>}
       {campaignLoadError && <div className={styles.loadingError} role="alert">{campaignLoadError}</div>}
+      {exitHint && <div className={styles.exitToast} role="status">再按一次退出小蓝调度员</div>}
     </div>
   );
 }

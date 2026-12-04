@@ -63,6 +63,8 @@ class AudioManager {
   private lastHoverAt = 0;
   private fadeFrames = new Map<HTMLAudioElement, number>();
   private musicTransition = 0;
+  private backgroundSuspended = false;
+  private resumeMusicOnForeground = false;
 
   constructor() {
     if (typeof window === "undefined" || typeof Audio === "undefined") return;
@@ -156,7 +158,7 @@ class AudioManager {
   private async playCurrentTrack() {
     const active = this.activeTrack();
     const inactive = this.inactiveTrack();
-    if (!active || !inactive) return;
+    if (!active || !inactive || this.backgroundSuspended) return;
     active.preload = "auto";
     inactive.pause();
     try {
@@ -192,7 +194,12 @@ class AudioManager {
     this.musicEnabled = enabled;
     if (!this.tracks) return;
     if (!enabled) {
+      this.resumeMusicOnForeground = false;
       for (const track of Object.values(this.tracks)) this.fadeTrack(track, 0);
+      return;
+    }
+    if (this.backgroundSuspended) {
+      this.resumeMusicOnForeground = this.unlocked;
       return;
     }
     if (this.unlocked) void this.playCurrentTrack();
@@ -200,6 +207,40 @@ class AudioManager {
 
   setSoundEnabled(enabled: boolean) {
     this.soundEnabled = enabled;
+  }
+
+  suspendForBackground() {
+    if (this.backgroundSuspended) return;
+    this.backgroundSuspended = true;
+    for (const frame of this.fadeFrames.values()) {
+      cancelAnimationFrame(frame);
+    }
+    this.fadeFrames.clear();
+    const active = this.activeTrack();
+    this.resumeMusicOnForeground = Boolean(
+      active && !active.paused && this.musicEnabled && this.unlocked,
+    );
+    if (this.tracks) {
+      for (const track of Object.values(this.tracks)) {
+        track.pause();
+      }
+    }
+    if (this.ctx && this.ctx.state === "running") {
+      void this.ctx.suspend().catch(() => {});
+    }
+  }
+
+  resumeFromBackground() {
+    if (!this.backgroundSuspended) return;
+    this.backgroundSuspended = false;
+    if (this.ctx && this.ctx.state === "suspended") {
+      void this.ctx.resume().catch(() => {});
+    }
+    const shouldResume = this.resumeMusicOnForeground;
+    this.resumeMusicOnForeground = false;
+    if (shouldResume && this.musicEnabled && this.unlocked) {
+      void this.playCurrentTrack();
+    }
   }
 
   setScene(scene: MusicScene) {
@@ -213,7 +254,7 @@ class AudioManager {
     next.preload = "auto";
     next.currentTime = 0;
     next.volume = 0;
-    if (!this.musicEnabled || !this.unlocked || !this.tracks) return;
+    if (!this.musicEnabled || !this.unlocked || !this.tracks || this.backgroundSuspended) return;
 
     for (const track of Object.values(this.tracks)) {
       if (track !== next) this.fadeTrack(track, 0);

@@ -15,6 +15,12 @@ import type {
   StationKindWeights,
 } from "../types/game";
 import { Icon } from "../ui/Icons";
+import {
+  exportJsonFileNative,
+  exportJsonFileWeb,
+  isNativeApp,
+  registerBackHandler,
+} from "../lib/nativeBridge";
 import type { MapTheme } from "../render/MapRenderer";
 import { EditorCanvas } from "./EditorCanvas";
 import {
@@ -285,6 +291,9 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
   const fileInputRef = useRef<HTMLInputElement>(null);
   const latestLevelRef = useRef(level);
   latestLevelRef.current = level;
+  const backHandlerRef = useRef<() => boolean>(() => false);
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
 
   // Continuous pointer updates may still be batched when cancellation ends the edit.
   const setDragLevel = (update: (current: LevelConfig) => LevelConfig) => {
@@ -330,6 +339,20 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
   useEffect(() => {
     setRoadStartId(null);
   }, [tool]);
+
+  backHandlerRef.current = () => {
+    if (dirtyRef.current) {
+      try {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(latestLevelRef.current));
+      } catch {
+        // Ignore storage failure while exiting via hardware back.
+      }
+    }
+    onExit();
+    return true;
+  };
+
+  useEffect(() => registerBackHandler(() => backHandlerRef.current(), 50), []);
 
   const updateStation = (id: string, patch: Partial<StationConfig>, recordHistory = true) => {
     const current = patch.position ? moveStationWithRoads(level, id, patch.position) : level;
@@ -870,13 +893,25 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
   };
 
   const exportLevel = () => {
-    const blob = new Blob([JSON.stringify(level, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${level.name || "custom-map"}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
+    const json = JSON.stringify(level, null, 2);
+    const filename = `${level.name || "custom-map"}.json`;
+    if (!isNativeApp()) {
+      exportJsonFileWeb(filename, json);
+      return;
+    }
+    void exportJsonFileNative(filename, json)
+      .then((result) => {
+        if (result.mode === "cancelled") return;
+        showNotice(
+          result.mode === "saved" && result.path
+            ? `地图已保存至 ${result.path}`
+            : "已调起系统分享/保存地图 JSON",
+        );
+      })
+      .catch(() => {
+        audioManager.playSfx("error");
+        showNotice("地图导出失败");
+      });
   };
 
   const importLevel = async (file: File | undefined) => {
@@ -1126,9 +1161,13 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
         <input
           ref={fileInputRef}
           type="file"
-          accept=".json,application/json"
+          accept={isNativeApp() ? ".json,application/json,text/plain,*/*" : ".json,application/json"}
           hidden
-          onChange={(event) => void importLevel(event.target.files?.[0])}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            void importLevel(file);
+          }}
         />
       </header>
 
