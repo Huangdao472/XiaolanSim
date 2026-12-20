@@ -23,13 +23,13 @@ function createShowcaseLevel(level: LevelConfig): LevelConfig {
         label: "校园巡游",
         startMinute: clone.startMinute,
         endMinute: clone.endMinute,
-        baseRate: 2.8,
+        baseRate: 3.4,
       },
     ];
   } else {
     clone.demandWindows = clone.demandWindows.map((window) => ({
       ...window,
-      baseRate: Math.max(1.8, Math.min(3.6, window.baseRate)),
+      baseRate: Math.max(2.6, Math.min(4.4, window.baseRate * 1.2)),
     }));
   }
   return clone;
@@ -57,92 +57,41 @@ export function LiveMenuBackdrop({ level, theme, blurred = false }: LiveMenuBack
     const engine = new GameEngine(showcaseLevel, 2026);
     engine.setSpeed(1);
     engine.setPaused(false);
-    // Pre-warm a few minutes so campus bikes are already cruising on first frame.
-    engine.advanceGameMinutes(4);
 
     const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     const operationalIds = showcaseLevel.stations
       .filter((station) => !station.isIntersection)
       .map((station) => station.id);
 
-    const resize = () => {
-      const rect = container.getBoundingClientRect();
-      renderer.resize(
-        Math.max(1, rect.width),
-        Math.max(1, rect.height),
-        Math.min(window.devicePixelRatio || 1, 2),
-      );
+    let patrolIndex = 2;
+    const dispatchScenicPatrol = () => {
+      if (operationalIds.length < 2) return;
+      const idleTruck = engine.getState().units.find((unit) => unit.status === "idle");
+      if (!idleTruck) return;
+      for (let attempt = 0; attempt < operationalIds.length; attempt += 1) {
+        patrolIndex = (patrolIndex + 3) % operationalIds.length;
+        const targetId = operationalIds[patrolIndex];
+        if (!targetId || targetId === idleTruck.stationId) continue;
+        const source = engine.getStation(idleTruck.stationId);
+        const result =
+          source && source.availableBikes >= 8
+            ? engine.issueTruckDispatch(idleTruck.stationId, targetId, 6, idleTruck.id)
+            : engine.issueEmptyMove(targetId, idleTruck.id);
+        if (result.ok) break;
+      }
     };
-    resize();
 
-    const resizeObserver =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
-    resizeObserver?.observe(container);
-    window.addEventListener("resize", resize);
+    // Pre-warm campus traffic & launch autonomous truck patrols so frame 1 is immediately lively.
+    engine.advanceGameMinutes(6);
+    dispatchScenicPatrol();
+    engine.advanceGameMinutes(1.5);
+    dispatchScenicPatrol();
 
-    const handlePointerMove = (event: PointerEvent) => {
-      const nx = (event.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
-      const ny = (event.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
-      pointerOffsetRef.current = { x: -nx * 18, y: -ny * 12 };
-    };
-    if (!reducedMotion) {
-      window.addEventListener("pointermove", handlePointerMove, { passive: true });
-    }
-
-    let frame = 0;
-    let lastTime = performance.now();
-    let lastPatrolMinute = engine.getState().gameMinute;
     let lastCameraX = 0;
     let lastCameraY = 0;
-    let patrolIndex = 0;
+    let isPortraitView = false;
 
-    // Slight scenic zoom-in so the campus fills the background dramatically.
-    renderer.zoomAt(container.clientWidth * 0.58, container.clientHeight * 0.5, 1.16);
-
-    const drawFrame = (now: number) => {
-      const elapsed = Math.min(0.1, (now - lastTime) / 1000);
-      lastTime = now;
-
-      if (!reducedMotion) {
-        engine.advanceReal(elapsed * 0.85);
-        const state = engine.getState();
-
-        // Loop showcase cleanly if it ever approaches closing time.
-        if (state.gameMinute >= state.level.endMinute - 10) {
-          state.gameMinute = state.level.startMinute + 30;
-        }
-
-        // Send scenic autonomous truck patrols so flatbed trucks roam the live background.
-        if (
-          operationalIds.length >= 2 &&
-          state.gameMinute - lastPatrolMinute >= 12
-        ) {
-          lastPatrolMinute = state.gameMinute;
-          const idleTruck = state.units.find((unit) => unit.status === "idle");
-          if (idleTruck) {
-            patrolIndex = (patrolIndex + 1) % operationalIds.length;
-            const targetId = operationalIds[patrolIndex];
-            if (targetId && targetId !== idleTruck.stationId) {
-              const source = engine.getStation(idleTruck.stationId);
-              if (source && source.availableBikes >= 8) {
-                engine.issueTruckDispatch(idleTruck.stationId, targetId, 6, idleTruck.id);
-              } else {
-                engine.issueEmptyMove(targetId, idleTruck.id);
-              }
-            }
-          }
-        }
-
-        const t = now / 1000;
-        const desiredX = Math.sin(t * 0.14) * 22 + pointerOffsetRef.current.x;
-        const desiredY = Math.cos(t * 0.11) * 14 + pointerOffsetRef.current.y;
-        const dx = (desiredX - lastCameraX) * 0.06;
-        const dy = (desiredY - lastCameraY) * 0.06;
-        lastCameraX += dx;
-        lastCameraY += dy;
-        renderer.panBy(dx, dy);
-      }
-
+    const drawShowcaseFrame = (timeSeconds: number) => {
       renderer.draw(
         engine.getState(),
         {
@@ -153,12 +102,101 @@ export function LiveMenuBackdrop({ level, theme, blurred = false }: LiveMenuBack
           dispatchSourceId: null,
           showGrid: false,
           showRoutes: false,
-          timeSeconds: now / 1000,
+          timeSeconds,
           staticAtmosphere: true,
         },
         engine.getRenderMinute(),
         theme,
       );
+    };
+
+    const applyShowcaseCamera = () => {
+      const rect = container.getBoundingClientRect();
+      const width = Math.max(1, rect.width);
+      const height = Math.max(1, rect.height);
+      renderer.resize(width, height, Math.min(window.devicePixelRatio || 1, 2));
+      isPortraitView = height > width * 1.05;
+
+      // Ensure view bounds are computed for this level before setting zoom & downward stagger.
+      drawShowcaseFrame(0);
+
+      renderer.setFitMode("contain");
+      renderer.resetView();
+      renderer.snapView();
+
+      if (isPortraitView) {
+        // Miniature diorama scale on portrait: smaller than gameplay zoom so it feels like a lively backdrop.
+        renderer.zoomAt(width * 0.5, height * 0.5, 1.48);
+      } else {
+        // Pull back slightly on desktop so the entire campus sits gracefully as a subtle miniature backdrop.
+        renderer.zoomAt(width * 0.5, height * 0.5, 0.94);
+      }
+      renderer.snapView();
+
+      // Stagger the live automated campus downward so it shines cleanly below the elevated title
+      // in the open middle-lower window above the bottom dock.
+      const verticalStagger = isPortraitView ? height * 0.08 : height * 0.075;
+      renderer.panBy(0, verticalStagger);
+      lastCameraX = 0;
+      lastCameraY = 0;
+    };
+
+    applyShowcaseCamera();
+
+    const resizeObserver =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(applyShowcaseCamera);
+    resizeObserver?.observe(container);
+    window.addEventListener("resize", applyShowcaseCamera);
+
+    const handlePointerMove = (event: PointerEvent) => {
+      const nx = (event.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+      const ny = (event.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
+      pointerOffsetRef.current = { x: -nx * 16, y: -ny * 10 };
+    };
+    if (!reducedMotion) {
+      window.addEventListener("pointermove", handlePointerMove, { passive: true });
+    }
+
+    let frame = 0;
+    let lastTime = performance.now();
+    let lastPatrolMinute = engine.getState().gameMinute;
+
+    const drawFrame = (now: number) => {
+      const elapsed = Math.min(0.1, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (!reducedMotion) {
+        engine.advanceReal(elapsed * 0.92);
+        const state = engine.getState();
+
+        // Loop showcase cleanly if it ever approaches closing time.
+        if (state.gameMinute >= state.level.endMinute - 10) {
+          state.gameMinute = state.level.startMinute + 30;
+          lastPatrolMinute = state.gameMinute;
+        }
+
+        // Keep flatbed trucks autonomously patrolling the live campus background.
+        if (
+          operationalIds.length >= 2 &&
+          state.gameMinute - lastPatrolMinute >= 7
+        ) {
+          lastPatrolMinute = state.gameMinute;
+          dispatchScenicPatrol();
+        }
+
+        const t = now / 1000;
+        const panRangeX = isPortraitView ? 46 : 20;
+        const panRangeY = isPortraitView ? 10 : 8;
+        const desiredX = Math.sin(t * 0.13) * panRangeX + pointerOffsetRef.current.x;
+        const desiredY = Math.cos(t * 0.11) * panRangeY + pointerOffsetRef.current.y;
+        const dx = (desiredX - lastCameraX) * 0.05;
+        const dy = (desiredY - lastCameraY) * 0.05;
+        lastCameraX += dx;
+        lastCameraY += dy;
+        renderer.panBy(dx, dy);
+      }
+
+      drawShowcaseFrame(now / 1000);
 
       if (!reducedMotion) {
         frame = requestAnimationFrame(drawFrame);
@@ -170,7 +208,7 @@ export function LiveMenuBackdrop({ level, theme, blurred = false }: LiveMenuBack
     return () => {
       cancelAnimationFrame(frame);
       resizeObserver?.disconnect();
-      window.removeEventListener("resize", resize);
+      window.removeEventListener("resize", applyShowcaseCamera);
       window.removeEventListener("pointermove", handlePointerMove);
     };
   }, [level, theme]);

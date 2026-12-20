@@ -1,0 +1,202 @@
+/*
+ * 小蓝调度员 · 蓝白扁平 / 轻拟态小程序基础组件与动效库
+ * 严控色相：纯白、浅灰蓝、小蓝主色，无按钮渐变。
+ */
+
+.mg-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1.5px solid transparent;
+  border-radius: var(--mg-r-md);
+  background: var(--mg-blue);
+  color: #ffffff;
+  font: 700 15px/1 var(--mg-font);
+  letter-spacing: 0.02em;
+  box-shadow: var(--mg-neu-btn-blue);
+  cursor: pointer;
+  transform: translateY(0) scale(1);
+  transition:
+    transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 140ms ease,
+    background 140ms ease,
+    border-color 140ms ease;
+  -webkit-tap-highlight-color: transparent;
+  white-space: nowrap;
+}
+
+.mg-btn:hover:not(:disabled) {
+  background: var(--mg-blue-hover);
+  transform: translateY(-1px);
+}
+
+.mg-btn:active:not(:disabled) {
+  transform: translateY(1.5px) scale(0.985);
+  box-shadow: 0 2px 6px rgba(30, 123, 255, 0.2), 0 0.5px 0 #1055be;
+}
+
+.mg-btn:disabled {
+  background: var(--mg-panel-sunk);
+  color: var(--mg-ink-faint);
+  border-color: var(--mg-panel-line);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* 白色轻拟态按钮 */
+.mg-btn--white {
+  border-color: var(--mg-panel-edge);
+  background: var(--mg-panel);
+  color: var(--mg-ink);
+  box-shadow: var(--mg-neu-btn);
+}
+
+.mg-btn--white:hover:not(:disabled) {
+  background: var(--mg-panel-soft);
+  border-color: var(--mg-blue);
+  color: var(--mg-blue-deep);
+}
+
+.mg-btn--white:active:not(:disabled) {
+  transform: translateY(1.5px) scale(0.985);
+  box-shadow: 0 1px 3px rgba(20, 62, 122, 0.08);
+}
+
+/* 浅蓝柔和按钮 */
+.mg-btn--tint {
+  border-color: var(--mg-blue-tint-strong);
+  background: var(--mg-blue-tint);
+  color: var(--mg-blue-deep);
+  box-shadow: none;
+}
+
+.mg-btn--tint:hover:not(:disabled) {
+  background: var(--mg-blue-tint-strong);
+}
+
+.mg-btn--danger {
+  background: var(--mg-red);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(229, 78, 66, 0.26), 0 2px 0 #b83328;
+}
+
+.mg-btn--lg {
+  min-height: 54px;
+  padding: 0 24px;
+  border-radius: var(--mg-r-lg);
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.mg-btn--sm {
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: var(--mg-r-sm);
+  font-size: 13.5px;
+}
+
+.mg-btn--block {
+  width: 100%;
+}
+
+/* ---------- 丰富微动效库 ---------- */
+@keyframes mg-pop-in {
+  0% { opacity: 0; transform: scale(0.92) translateY(10px); }
+  70% { opacity: 1; transform: scale(1.015) translateY(-1px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes mg-pop-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.94) translateY(6px); }
+}
+
+@keyframes mg-spring-up {
+  0% { opacity: 0; transform: translateY(18px) scale(0.96); }
+  65% { opacity: 1; transform: translateY(-2px) scale(1.01); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes mg-sheet-up {
+  from { opacity: 0.4; transform: translateY(100%); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes mg-sheet-down {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(100%); }
+}
+
+@keyframes mg-drop-in {
+  0% { opacity: 0; transform: translateY(-10px) scale(0.96); }
+  70% { opacity: 1; transform: translateY(1px) scale(1.01); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes mg-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes mg-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes mg-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes mg-bob {
+  0%, 100% { transform: translate(-50%, -2px) rotate(0deg); }
+  50% { transform: translate(-50%, -5px) rotate(-3deg); }
+}
+
+@keyframes mg-pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgba(30, 123, 255, 0.48); }
+  100% { box-shadow: 0 0 0 14px rgba(30, 123, 255, 0); }
+}
+
+@keyframes mg-badge-pop {
+  0%, 100% { transform: scale(1); }
+  40% { transform: scale(1.18); }
+  70% { transform: scale(0.95); }
+}
+
+@keyframes mg-sheen {
+  0% { transform: translateX(-140%) skewX(-22deg); }
+  45%, 100% { transform: translateX(280%) skewX(-22deg); }
+}
+
+@keyframes mg-wheel-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes mg-dash {
+  to { stroke-dashoffset: -40; }
+}
+
+@keyframes mg-stripe-move {
+  from { background-position: 0 0; }
+  to { background-position: 28px 0; }
+}
+
+@keyframes mg-tap-pop {
+  0% { transform: scale(0.86); }
+  65% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+/* 全站按钮轻弹性点击微动效 */
+button:not(:disabled) {
+  transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+button:active:not(:disabled) {
+  filter: brightness(0.98);
+}

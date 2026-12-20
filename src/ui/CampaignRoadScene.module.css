@@ -18,150 +18,86 @@
   overflow: visible;
 }
 
-.terrainLand {
-  fill: #e7f4ff;
-}
+/* 清新有色彩层次的校园地形：蓝湾、薄荷草坪、暖陶土操场与绿树 */
+.terrainLand { fill: #e9f5ff; }
+[data-theme="dark"] .terrainLand { fill: #0d213a; }
 
-[data-theme="dark"] .terrainLand {
-  fill: #0d2744;
-}
+.parkPatch { fill: #ccefd0; opacity: 0.92; }
+.parkPatchAlt { fill: #c1ece0; opacity: 0.88; }
+[data-theme="dark"] .parkPatch { fill: #153c46; opacity: 0.9; }
+[data-theme="dark"] .parkPatchAlt { fill: #174054; opacity: 0.86; }
 
-.parkPatch {
-  fill: #cdebc9;
-  opacity: 0.9;
-}
-
-.parkPatchAlt {
-  fill: #bfe3d9;
-  opacity: 0.85;
-}
-
-[data-theme="dark"] .parkPatch {
-  fill: #133b44;
-  opacity: 0.9;
-}
-
-[data-theme="dark"] .parkPatchAlt {
-  fill: #163e52;
-  opacity: 0.85;
-}
-
-.seaWater {
-  fill: #b6dcff;
-}
-
+.seaWater { fill: #aedbff; }
 .seaFoam {
   fill: none;
-  stroke: rgba(255, 255, 255, 0.72);
+  stroke: rgba(255, 255, 255, 0.82);
   stroke-width: 2.6;
   stroke-linecap: round;
-  stroke-dasharray: 16 14;
-  animation: waveDrift 10s linear infinite;
+  stroke-dasharray: 14 14;
+  animation: waveDrift 9.5s linear infinite;
+}
+[data-theme="dark"] .seaWater { fill: #091d36; }
+[data-theme="dark"] .seaFoam { stroke: rgba(118, 186, 255, 0.28); }
+
+.zonePill {
+  fill: rgba(255, 255, 255, 0.94);
+  stroke: #cde0f5;
+  stroke-width: 1.5;
 }
 
-[data-theme="dark"] .seaWater {
-  fill: #09203a;
+.zoneText {
+  fill: #1258c4;
+  font-family: var(--mg-font);
+  font-size: 11px;
+  font-weight: 800;
 }
 
-[data-theme="dark"] .seaFoam {
-  stroke: rgba(126, 188, 255, 0.28);
+[data-theme="dark"] .zonePill {
+  fill: rgba(19, 39, 68, 0.94);
+  stroke: #284c7c;
 }
 
-.buildingShadow {
-  fill: rgba(18, 60, 114, 0.14);
+[data-theme="dark"] .zoneText {
+  fill: #a2ceff;
 }
 
-.buildingSide {
-  fill: #b9d2eb;
-}
+.buildingShadow { fill: rgba(20, 62, 122, 0.1); }
+.buildingSide { fill: #c3d8ee; }
+.buildingRoof { fill: #ffffff; stroke: #d3e4f5; stroke-width: 1.2; }
+.buildingAccentRoof { fill: #e2f0ff; stroke: #b8d6f6; stroke-width: 1.2; }
 
-.buildingRoof {
-  fill: #f4f9ff;
-  stroke: rgba(45, 96, 156, 0.16);
-  stroke-width: 1.2;
-}
+[data-theme="dark"] .buildingShadow { fill: rgba(0, 6, 16, 0.42); }
+[data-theme="dark"] .buildingSide { fill: #17375c; }
+[data-theme="dark"] .buildingRoof { fill: #234b78; stroke: #315f91; }
+[data-theme="dark"] .buildingAccentRoof { fill: #1c426e; stroke: #2c5b8f; }
 
-.buildingAccentRoof {
-  fill: #dcecff;
-  stroke: rgba(25, 118, 242, 0.24);
-  stroke-width: 1.2;
-}
+.treeCrown { fill: #6bc98a; }
+.treeShadow { fill: rgba(20, 62, 122, 0.1); }
+[data-theme="dark"] .treeCrown { fill: #237464; }
 
-[data-theme="dark"] .buildingShadow {
-  fill: rgba(0, 6, 16, 0.42);
-}
-
-[data-theme="dark"] .buildingSide {
-  fill: #173b61;
-}
-
-[data-theme="dark"] .buildingRoof {
-  fill: #24507b;
-  stroke: rgba(140, 190, 246, 0.2);
-}
-
-[data-theme="dark"] .buildingAccentRoof {
-  fill: #1c4673;
-  stroke: rgba(105, 174, 255, 0.28);
-}
-
-.treeCrown {
-  fill: #78c58a;
-}
-
-.treeShadow {
-  fill: rgba(18, 60, 114, 0.12);
-}
-
-[data-theme="dark"] .treeCrown {
-  fill: #236c63;
-}
-
-.trackOval {
-  fill: #e7b89c;
-  stroke: rgba(255, 255, 255, 0.72);
-  stroke-width: 2;
-}
-
-.trackInner {
-  fill: #b6e0b4;
-}
-
-[data-theme="dark"] .trackOval {
-  fill: #4f3b47;
-  stroke: rgba(170, 200, 232, 0.3);
-}
-
-[data-theme="dark"] .trackInner {
-  fill: #1a4749;
-}
+.trackOval { fill: #f0bfa0; stroke: #ffffff; stroke-width: 2; }
+.trackInner { fill: #a9e0ab; }
+[data-theme="dark"] .trackOval { fill: #583e49; stroke: #315780; }
+[data-theme="dark"] .trackInner { fill: #1c4c4f; }
 
 .bridgeDeck {
   fill: none;
-  stroke: rgba(124, 163, 204, 0.36);
+  stroke: rgba(130, 168, 208, 0.36);
   stroke-width: 32;
   stroke-linecap: round;
 }
 
-[data-theme="dark"] .bridgeDeck {
-  stroke: rgba(68, 122, 180, 0.38);
-}
-
 .roadShadow {
   fill: none;
-  stroke: rgba(15, 58, 112, 0.16);
-  stroke-width: 28;
+  stroke: rgba(18, 60, 118, 0.13);
+  stroke-width: 26;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-[data-theme="dark"] .roadShadow {
-  stroke: rgba(0, 6, 18, 0.44);
-}
-
 .roadLockedBase {
   fill: none;
-  stroke: rgba(112, 152, 196, 0.34);
+  stroke: #ceddeb;
   stroke-width: 18;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -169,15 +105,18 @@
 
 .roadLockedDash {
   fill: none;
-  stroke: rgba(96, 138, 184, 0.65);
-  stroke-width: 2.5;
+  stroke: #95afc9;
+  stroke-width: 2.6;
   stroke-linecap: round;
   stroke-dasharray: 7 9;
 }
 
+[data-theme="dark"] .roadLockedBase { stroke: #1a3556; }
+[data-theme="dark"] .roadLockedDash { stroke: #476c98; }
+
 .roadUnlockedEdge {
   fill: none;
-  stroke: #6f9bc7;
+  stroke: #8bbcf5;
   stroke-width: 22;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -185,7 +124,7 @@
 
 .roadUnlockedFill {
   fill: none;
-  stroke: #f7fbff;
+  stroke: #ffffff;
   stroke-width: 15;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -193,87 +132,30 @@
 
 .roadUnlockedFlow {
   fill: none;
-  stroke: #2482ff;
-  stroke-width: 3.4;
+  stroke: #1e7bff;
+  stroke-width: 3.6;
   stroke-linecap: round;
   stroke-dasharray: 9 13;
-  animation: roadFlow 1.6s linear infinite;
+  animation: roadFlow 1.5s linear infinite;
 }
 
-[data-theme="dark"] .roadUnlockedEdge {
-  stroke: #3f6f9f;
-}
+[data-theme="dark"] .roadUnlockedEdge { stroke: #2f65a6; }
+[data-theme="dark"] .roadUnlockedFill { stroke: #153358; }
+[data-theme="dark"] .roadUnlockedFlow { stroke: #58a9ff; }
 
-[data-theme="dark"] .roadUnlockedFill {
-  stroke: #16385e;
-}
+.ambientBikeGlow { fill: rgba(30, 123, 255, 0.24); }
+.ambientBikeDot { fill: #1e7bff; stroke: #ffffff; stroke-width: 1.6; }
+[data-theme="dark"] .ambientBikeDot { fill: #58a9ff; stroke: #0d213a; }
 
-[data-theme="dark"] .roadUnlockedFlow {
-  stroke: #66b2ff;
-}
-
-.ambientBikeGlow {
-  fill: rgba(31, 124, 255, 0.25);
-}
-
-.ambientBikeDot {
-  fill: #1976f2;
-  stroke: #ffffff;
-  stroke-width: 1.5;
-}
-
-[data-theme="dark"] .ambientBikeDot {
-  fill: #64b4ff;
-  stroke: #0a1f38;
-}
-
-.vehicleGroup {
-  will-change: transform;
-}
-
-.vehicleShadow {
-  fill: rgba(7, 34, 72, 0.28);
-}
-
-.truckBed {
-  fill: #1574f2;
-  stroke: #ffffff;
-  stroke-width: 1.8;
-}
-
-.truckCab {
-  fill: #0d54b8;
-  stroke: #ffffff;
-  stroke-width: 1.6;
-}
-
-.truckWindshield {
-  fill: #d8eeff;
-}
-
-.truckBeacon {
-  fill: #ffe05a;
-  filter: drop-shadow(0 0 3px rgba(255, 224, 90, 0.85));
-}
-
-.truckCargo {
-  fill: none;
-  stroke: #7ee8ff;
-  stroke-width: 2.2;
-  stroke-linecap: round;
-}
-
-.truckWheel {
-  fill: #132c4c;
-  stroke: #ffffff;
-  stroke-width: 1;
-}
-
-.coneBody {
-  fill: #f08832;
-  stroke: #ffffff;
-  stroke-width: 1.2;
-}
+.vehicleGroup { will-change: transform; }
+.vehicleShadow { fill: rgba(14, 42, 86, 0.22); }
+.truckBed { fill: #1e7bff; stroke: #ffffff; stroke-width: 1.8; }
+.truckCab { fill: #1258c4; stroke: #ffffff; stroke-width: 1.6; }
+.truckWindshield { fill: #eaf4ff; }
+.truckBeacon { fill: #f2aa1d; }
+.truckCargo { fill: none; stroke: #9be8ff; stroke-width: 2.2; stroke-linecap: round; }
+.truckWheel { fill: #1a345c; stroke: #ffffff; stroke-width: 1.1; }
+.coneBody { fill: #f08a24; stroke: #ffffff; stroke-width: 1.3; }
 
 @keyframes roadFlow {
   from { stroke-dashoffset: 22; }
@@ -282,7 +164,7 @@
 
 @keyframes waveDrift {
   from { stroke-dashoffset: 0; }
-  to { stroke-dashoffset: -60; }
+  to { stroke-dashoffset: -56; }
 }
 
 @media (prefers-reduced-motion: reduce) {

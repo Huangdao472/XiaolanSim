@@ -4,8 +4,10 @@ import { Icon } from "./Icons";
 import styles from "./TutorialOverlay.module.css";
 
 export interface TutorialTourStep {
+  eyebrow?: string;
   title: string;
   description?: string;
+  highlights?: Array<{ label: string; text: string }>;
   detail?: string;
   placement?: "auto" | "top" | "bottom" | "center";
   target?: () => HTMLElement | null;
@@ -82,14 +84,14 @@ export function TutorialOverlay({
 
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
-  const popoverWidth = Math.min(390, viewportWidth - 28);
+  const popoverWidth = Math.min(368, viewportWidth - 28);
   const resolvedPlacement =
     !targetRect
       ? "center"
       : step.placement === "auto"
         ? targetRect.height > viewportHeight * 0.5
           ? "center"
-          : targetRect.top + targetRect.height + 290 < viewportHeight
+          : targetRect.top + targetRect.height + 270 < viewportHeight
             ? "bottom"
             : "top"
         : step.placement ?? "auto";
@@ -97,18 +99,18 @@ export function TutorialOverlay({
   const centered = resolvedPlacement === "center";
   const popoverTop = targetRect && !centered
     ? below
-      ? Math.min(viewportHeight - 250, targetRect.top + targetRect.height + 18)
+      ? Math.max(60, Math.min(viewportHeight - 270, targetRect.top + targetRect.height + 16))
       : undefined
-    : viewportHeight / 2 - 130;
+    : undefined;
   const popoverBottom =
     targetRect && resolvedPlacement === "top"
-      ? Math.max(16, viewportHeight - targetRect.top + 18)
+      ? Math.max(16, Math.min(viewportHeight - 280, viewportHeight - targetRect.top + 16))
       : undefined;
-  const popoverLeft = targetRect
+  const popoverLeft = targetRect && !centered
     ? Math.max(14, Math.min(viewportWidth - popoverWidth - 14, targetRect.left + targetRect.width / 2 - popoverWidth / 2))
-    : viewportWidth / 2 - popoverWidth / 2;
+    : (viewportWidth - popoverWidth) / 2;
   const arrowLeft = targetRect
-    ? Math.max(18, Math.min(popoverWidth - 18, targetRect.left + targetRect.width / 2 - popoverLeft))
+    ? Math.max(20, Math.min(popoverWidth - 20, targetRect.left + targetRect.width / 2 - popoverLeft))
     : popoverWidth / 2;
 
   return (
@@ -123,42 +125,66 @@ export function TutorialOverlay({
             height: Math.max(20, targetRect.height + 14),
           }}
         />
-      ) : <div className={styles.plainBackdrop} />}
-
-      <header className={styles.topBar}>
-        <button
-          type="button"
-          onClick={() => {
-            audioManager.playSfx("select");
-            onSkip();
-          }}
-        >
-          跳过教学
-        </button>
-      </header>
+      ) : (
+        <div className={styles.plainBackdrop} />
+      )}
 
       <section
         className={`${styles.popover} ${centered ? styles.center : below ? styles.below : styles.above}`}
-        style={{
-          left: popoverLeft,
-          top: popoverTop,
-          bottom: popoverBottom,
-          width: popoverWidth,
-        }}
+        style={
+          centered
+            ? { width: popoverWidth }
+            : {
+                left: popoverLeft,
+                top: popoverTop,
+                bottom: popoverBottom,
+                width: popoverWidth,
+              }
+        }
       >
         {!centered ? <span className={styles.arrow} style={{ left: arrowLeft - 9 }} /> : null}
-        <small>功能说明 {currentStep + 1}</small>
-        <h2>{step.title}</h2>
-        {step.description ? <p>{step.description}</p> : null}
-        {step.detail ? <div className={styles.detail}>{step.detail}</div> : null}
-        <div className={styles.progress}>
-          <div><i style={{ width: `${((currentStep + 1) / steps.length) * 100}%` }} /></div>
-          <span>{currentStep + 1} / {steps.length}</span>
+
+        <div className={styles.coachHead}>
+          <span className={styles.coachOrb}><Icon name="bike" size={18} /></span>
+          <div className={styles.coachTitleWrap}>
+            <small>{step.eyebrow ?? "调度新手指引"} · {currentStep + 1}/{steps.length}</small>
+            <h2>{step.title}</h2>
+          </div>
+          <button
+            type="button"
+            className={styles.skipBtn}
+            onClick={() => {
+              audioManager.playSfx("select");
+              onSkip();
+            }}
+          >
+            跳过教学
+          </button>
         </div>
+
+        {step.description ? <p>{step.description}</p> : null}
+        {step.highlights && step.highlights.length > 0 ? (
+          <ul className={styles.highlights}>
+            {step.highlights.map((item) => (
+              <li key={item.label}>
+                <span className={styles.highlightBadge}>{item.label}</span>
+                <span>{item.text}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {step.detail ? <div className={styles.detail}>{step.detail}</div> : null}
+
+        <div className={styles.dots} aria-hidden="true">
+          {steps.map((item, idx) => (
+            <i key={item.title} className={idx === currentStep ? styles.dotActive : idx < currentStep ? styles.dotDone : ""} />
+          ))}
+        </div>
+
         <footer>
           <button
             type="button"
-            className={styles.back}
+            className="mg-btn mg-btn--white mg-btn--sm"
             disabled={currentStep === 0}
             onClick={() => onStepChange(Math.max(0, currentStep - 1))}
           >
@@ -166,7 +192,7 @@ export function TutorialOverlay({
           </button>
           <button
             type="button"
-            className={styles.next}
+            className="mg-btn mg-btn--sm"
             onClick={() => {
               audioManager.playSfx(currentStep === steps.length - 1 ? "task" : "select");
               if (currentStep === steps.length - 1) onFinish();
@@ -174,7 +200,7 @@ export function TutorialOverlay({
             }}
           >
             {currentStep === steps.length - 1 ? "开始运营" : "下一步"}
-            <Icon name={currentStep === steps.length - 1 ? "play" : "arrow"} size={18} />
+            <Icon name={currentStep === steps.length - 1 ? "play" : "arrow"} size={16} />
           </button>
         </footer>
       </section>

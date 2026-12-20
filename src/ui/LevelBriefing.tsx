@@ -18,7 +18,7 @@ interface LevelBriefingProps {
 }
 
 const BRIEFING_ROUTE_D =
-  "M 56 154 C 108 154, 118 72, 184 72 C 244 72, 256 154, 314 154 C 350 154, 366 112, 392 98";
+  "M 56 154 C 108 154, 118 72, 184 72 C 244 72, 256 154, 314 154 C 346 154, 360 110, 384 96";
 
 function smoothstep(edge0: number, edge1: number, x: number) {
   const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(1e-5, edge1 - edge0)));
@@ -282,11 +282,11 @@ function BriefingRouteScene() {
         </g>
 
         {/* Station 3: Deficit Delivery */}
-        <g transform="translate(392, 98)">
+        <g transform="translate(384, 96)">
           <circle ref={deliverPulseRef} r="13" opacity="0" className={styles.deliverPulse} />
           <circle r="13" className={styles.pinDeficit} />
           <circle r="4.5" className={styles.pinCore} />
-          <text y="30" textAnchor="middle" className={styles.pinLabel}>缺车 · 补给</text>
+          <text y="34" textAnchor="middle" className={styles.pinLabel}>缺车 · 补给</text>
         </g>
 
         {/* Hero Xiaolan Dispatch Truck (same craft as CampaignRoadScene, above pins) */}
@@ -501,8 +501,11 @@ export function LevelBriefing({
               </div>
             </div>
 
-            <details className={styles.tipsDetails} open>
-              <summary>调度要点（{level.tutorial.steps.length} 条）</summary>
+            <details className={styles.tipsDetails}>
+              <summary>
+                <span><Icon name="lightbulb" size={15} />调度要点（{level.tutorial.steps.length} 条）</span>
+                <Icon name="chevron" size={16} className={styles.summaryChevron} />
+              </summary>
               <ol className={styles.tipList}>
                 {level.tutorial.steps.map((tip) => <li key={tip}>{tip}</li>)}
               </ol>
@@ -525,11 +528,11 @@ export function LevelBriefing({
           </div>
 
           <div className={styles.footerActions}>
-            <button type="button" data-sfx="none" className={styles.backBtn} onClick={requestClose}>
+            <button type="button" data-sfx="none" className={`mg-btn mg-btn--white ${styles.backBtn}`} onClick={requestClose}>
               {backLabel}
             </button>
-            <button type="button" className={styles.startBtn} data-sfx="task" onClick={onStart}>
-              <Icon name="play" size={20} />
+            <button type="button" className={`mg-btn ${styles.startBtn}`} data-sfx="task" onClick={onStart}>
+              <Icon name="play" size={18} />
               <span>{savedGameMinute !== null ? "继续运营" : "开始运营"}</span>
             </button>
           </div>

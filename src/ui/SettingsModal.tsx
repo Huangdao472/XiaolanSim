@@ -1,3 +1,5 @@
+import { useRef } from "react";
+import type { CSSProperties } from "react";
 import { audioManager } from "../audio/audioManager";
 import type { MapTheme } from "../render/MapRenderer";
 import { GameModal } from "./GameModal";
@@ -9,11 +11,16 @@ interface SettingsModalProps {
   theme: MapTheme;
   musicEnabled: boolean;
   soundEnabled: boolean;
+  musicVolume?: number;
+  soundVolume?: number;
   debugEnabled: boolean;
   onThemeChange: (theme: MapTheme) => void;
   onMusicChange: (enabled: boolean) => void;
   onSoundChange: (enabled: boolean) => void;
+  onMusicVolumeChange?: (volume: number) => void;
+  onSoundVolumeChange?: (volume: number) => void;
   onDebugChange: (enabled: boolean) => void;
+  onResetFreshPlay?: () => void;
   onClose: () => void;
 }
 
@@ -22,13 +29,51 @@ export function SettingsModal({
   theme,
   musicEnabled,
   soundEnabled,
+  musicVolume = 80,
+  soundVolume = 80,
   debugEnabled,
   onThemeChange,
   onMusicChange,
   onSoundChange,
+  onMusicVolumeChange,
+  onSoundVolumeChange,
   onDebugChange,
+  onResetFreshPlay,
   onClose,
 }: SettingsModalProps) {
+  const lastMusicVolRef = useRef(musicVolume > 0 ? musicVolume : 80);
+  const lastSoundVolRef = useRef(soundVolume > 0 ? soundVolume : 80);
+  if (musicVolume > 0) lastMusicVolRef.current = musicVolume;
+  if (soundVolume > 0) lastSoundVolRef.current = soundVolume;
+
+  const effectiveMusic = musicEnabled ? musicVolume : 0;
+  const effectiveSound = soundEnabled ? soundVolume : 0;
+
+  const toggleMusicMute = () => {
+    if (effectiveMusic > 0) {
+      audioManager.playSfx("toggleOff");
+      onMusicChange(false);
+    } else {
+      audioManager.playSfx("toggleOn");
+      if (musicVolume <= 0) onMusicVolumeChange?.(lastMusicVolRef.current || 80);
+      onMusicChange(true);
+    }
+  };
+
+  const toggleSoundMute = () => {
+    if (effectiveSound > 0) {
+      audioManager.playSfx("toggleOff");
+      onSoundChange(false);
+    } else {
+      const restored = soundVolume > 0 ? soundVolume : (lastSoundVolRef.current || 80);
+      audioManager.setSoundVolume(restored / 100);
+      audioManager.setSoundEnabled(true);
+      audioManager.playSfx("toggleOn");
+      if (soundVolume <= 0) onSoundVolumeChange?.(restored);
+      onSoundChange(true);
+    }
+  };
+
   return (
     <GameModal
       open={open}
@@ -72,45 +117,99 @@ export function SettingsModal({
       </div>
 
       <div className={styles.section}>
-        <label className={styles.settingRow}>
-          <span className={styles.icon}><Icon name="sound" size={18} /></span>
-          <span>
-            <strong>背景音乐</strong>
-            <small>主菜单与游戏使用不同的背景音乐</small>
-          </span>
-          <input
-            type="checkbox"
-            checked={musicEnabled}
-            onChange={(event) => {
-              const next = event.target.checked;
-              audioManager.playSfx(next ? "toggleOn" : "toggleOff");
-              onMusicChange(next);
-            }}
-          />
-          <i className={styles.switch} />
-        </label>
-        <label className={styles.settingRow}>
-          <span className={styles.icon}><Icon name="spark" size={18} /></span>
-          <span>
-            <strong>游戏音效</strong>
-            <small>站点点击、调运与到达提示音</small>
-          </span>
-          <input
-            type="checkbox"
-            checked={soundEnabled}
-            onChange={(event) => {
-              const next = event.target.checked;
-              if (next) {
-                audioManager.setSoundEnabled(true);
-                audioManager.playSfx("toggleOn");
-              } else {
-                audioManager.playSfx("toggleOff");
-              }
-              onSoundChange(next);
-            }}
-          />
-          <i className={styles.switch} />
-        </label>
+        {/* Windows 风格一体化静音图标 + 音量滑动条 */}
+        <div className={styles.mixerRow}>
+          <button
+            type="button"
+            data-sfx="none"
+            className={`${styles.muteBtn} ${effectiveMusic === 0 ? styles.muteBtnOff : ""}`}
+            onClick={toggleMusicMute}
+            aria-label={effectiveMusic > 0 ? "静音背景音乐" : "恢复背景音乐"}
+            aria-pressed={effectiveMusic === 0}
+            title={effectiveMusic > 0 ? "点击静音" : "点击恢复音量"}
+          >
+            <Icon name={effectiveMusic > 0 ? "sound" : "soundOff"} size={18} />
+          </button>
+          <div className={styles.mixerBody}>
+            <div className={styles.mixerHeader}>
+              <strong>背景音乐</strong>
+              <span className={`${styles.mixerValue} ${effectiveMusic === 0 ? styles.mixerValueMuted : ""}`}>
+                {effectiveMusic}%
+              </span>
+            </div>
+            <input
+              type="range"
+              className={`${styles.mixerSlider} ${effectiveMusic === 0 ? styles.mixerSliderMuted : ""}`}
+              min={0}
+              max={100}
+              step={1}
+              value={effectiveMusic}
+              aria-label="背景音乐音量"
+              style={{ "--pct": `${effectiveMusic}%` } as CSSProperties}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                if (next === 0) {
+                  onMusicChange(false);
+                } else {
+                  onMusicVolumeChange?.(next);
+                  if (!musicEnabled) onMusicChange(true);
+                }
+              }}
+            />
+          </div>
+        </div>
+
+        <div className={styles.mixerRow}>
+          <button
+            type="button"
+            data-sfx="none"
+            className={`${styles.muteBtn} ${effectiveSound === 0 ? styles.muteBtnOff : ""}`}
+            onClick={toggleSoundMute}
+            aria-label={effectiveSound > 0 ? "静音游戏音效" : "恢复游戏音效"}
+            aria-pressed={effectiveSound === 0}
+            title={effectiveSound > 0 ? "点击静音" : "点击恢复音量"}
+          >
+            <Icon name={effectiveSound > 0 ? "spark" : "soundOff"} size={18} />
+          </button>
+          <div className={styles.mixerBody}>
+            <div className={styles.mixerHeader}>
+              <strong>游戏音效</strong>
+              <span className={`${styles.mixerValue} ${effectiveSound === 0 ? styles.mixerValueMuted : ""}`}>
+                {effectiveSound}%
+              </span>
+            </div>
+            <input
+              type="range"
+              className={`${styles.mixerSlider} ${effectiveSound === 0 ? styles.mixerSliderMuted : ""}`}
+              min={0}
+              max={100}
+              step={1}
+              value={effectiveSound}
+              aria-label="游戏音效音量"
+              style={{ "--pct": `${effectiveSound}%` } as CSSProperties}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                if (next === 0) {
+                  onSoundChange(false);
+                } else {
+                  audioManager.setSoundVolume(next / 100);
+                  onSoundVolumeChange?.(next);
+                  if (!soundEnabled) {
+                    audioManager.setSoundEnabled(true);
+                    onSoundChange(true);
+                  }
+                }
+              }}
+              onPointerUp={() => {
+                if (effectiveSound > 0) audioManager.playSfx("select");
+              }}
+              onKeyUp={() => {
+                if (effectiveSound > 0) audioManager.playSfx("select");
+              }}
+            />
+          </div>
+        </div>
+
         <label className={styles.settingRow}>
           <span className={styles.icon}><Icon name="debug" size={18} /></span>
           <span>
@@ -128,6 +227,21 @@ export function SettingsModal({
           />
           <i className={styles.switch} />
         </label>
+        {debugEnabled && onResetFreshPlay && (
+          <button
+            type="button"
+            data-sfx="task"
+            className={styles.debugActionBtn}
+            onClick={onResetFreshPlay}
+          >
+            <span className={styles.icon}><Icon name="restart" size={17} /></span>
+            <span>
+              <strong>以全新游玩模式刷新测试</strong>
+              <small>清空关卡进度、局内存档与教学标记并关闭调试后刷新</small>
+            </span>
+            <span className={styles.debugActionTag}>重置</span>
+          </button>
+        )}
       </div>
     </GameModal>
   );

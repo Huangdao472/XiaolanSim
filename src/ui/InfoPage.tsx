@@ -7,7 +7,7 @@ import styles from "./InfoPage.module.css";
 
 type InfoPageProps =
   | { kind: "privacy"; updatedAt: string; intro: string; sections: ContentSection[] }
-  | { kind: "credits"; groups: CreditGroup[] }
+  | { kind: "credits"; groups: CreditGroup[]; footnote?: string }
   | { kind: "changelog"; releases: ChangelogRelease[] };
 
 export function InfoPage(props: InfoPageProps) {
@@ -29,7 +29,7 @@ export function InfoPage(props: InfoPageProps) {
       ) : props.kind === "credits" ? (
         <>
           <p className={styles.intro}>
-            感谢所有参与设计、测试与校园调研的伙伴，以及支撑本作运行的开源项目。
+            感谢所有给予灵感、支持、陪伴与试玩反馈的伙伴。
           </p>
           <div className={styles.creditGroups}>
             {props.groups.map((group) => (
@@ -54,6 +54,7 @@ export function InfoPage(props: InfoPageProps) {
               </section>
             ))}
           </div>
+          {props.footnote ? <p className={styles.creditFootnote}>{props.footnote}</p> : null}
         </>
       ) : (
         <>

@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { formatCurrency } from "../lib/format";
 import { useAnimatedNumber } from "../lib/useAnimatedNumber";
 import type { GameState } from "../types/game";
@@ -32,23 +33,37 @@ export function ReportModal({
         (left.complaintAdded + left.affectedMinutes * 0.01),
     )
     .slice(0, 3);
+
   return (
     <div className={styles.backdrop} role="dialog" aria-modal="true" aria-label="关卡结算">
       <div className={styles.modal}>
         <section className={`${styles.resultPanel} ${passed ? styles.resultPassed : styles.resultFailed}`}>
           {passed && (
             <div className={styles.confetti} aria-hidden="true">
-              {Array.from({ length: 10 }, (_, idx) => (
-                <i key={idx} />
+              {Array.from({ length: 12 }, (_, idx) => (
+                <i key={idx} style={{ "--c": idx } as CSSProperties} />
               ))}
             </div>
           )}
-          <span className={styles.eyebrow}>{levelNumber > 0 ? `第 ${levelNumber} 关 · 结算` : "自定义地图 · 结算"}</span>
+
+          <span className={styles.eyebrow}>
+            {levelNumber > 0 ? `第 ${String(levelNumber).padStart(2, "0")} 关 · 结算` : "自定义地图 · 结算"}
+          </span>
+
           <div className={styles.stars} aria-label={`${state.stars} 颗星`}>
             {Array.from({ length: 5 }, (_, index) => (
-              <span key={index} className={index < state.stars ? styles.starEarned : styles.starEmpty}>★</span>
+              <span
+                key={index}
+                style={{ "--star-i": index } as CSSProperties}
+                className={index < state.stars ? styles.starEarned : styles.starEmpty}
+              >
+                ★
+              </span>
             ))}
           </div>
+
+          <h2>{passed ? "调度大成功！" : "本次运营中止"}</h2>
+
           <div className={styles.ratingRow}>
             {state.grade && (
               <span className={styles.gradeStamp} aria-label={`评级 ${state.grade}`}>
@@ -56,46 +71,51 @@ export function ReportModal({
               </span>
             )}
             <span className={styles.scoreBadge}>
+              <small>综合得分</small>
               <b>{Math.round(animatedScore).toLocaleString("zh-CN")}</b>
             </span>
           </div>
-          <h2>{passed ? "任务完成" : "本次运营中止"}</h2>
+
           <p>
             {passed
               ? state.stars >= 5
-                ? "资金与投诉控制都达到最高评价。"
+                ? "资金、合规与投诉控制全部拉满，满分校园总调度！"
                 : state.stars >= 3
-                  ? "运营已经稳定，继续压缩空驶与等待时间可冲击五星。"
-                  : "任务已经完成，但资金损耗或投诉仍有改进空间。"
+                  ? "运营表现稳健，继续压缩空驶与等待即可冲击五星！"
+                  : "任务顺利通关，优化资金与高峰预调可拿下更高星级。"
               : state.endReason === "complaint"
-                ? "投诉持续超过限制。请优先清理缺车积压和还车阻塞站点。"
-                : "资金跌破安全线。请减少无效出勤并提高每次调运效率。"}
+                ? "万能圈投诉持续超限，建议优先清理缺车与还车阻塞点。"
+                : "资金跌破安全线，减少无效空驶并提高单次调运收益。"}
           </p>
         </section>
 
         <section className={styles.reportContent}>
           <div className={styles.scoreBreakdown}>
             <div title="剩余资金">
-              <Icon name="coin" size={18} />
+              <span className={`${styles.kpiOrb} ${styles.kpiCoin}`}><Icon name="coin" size={16} /></span>
+              <small>剩余资金</small>
               <strong>{formatCurrency(state.funds)}</strong>
             </div>
             <div title="投诉压力">
-              <Icon name="alert" size={18} />
+              <span className={`${styles.kpiOrb} ${styles.kpiAlert}`}><Icon name="alert" size={16} /></span>
+              <small>最终投诉</small>
               <strong>{Math.round(state.complaint)}%</strong>
             </div>
             <div title="校方合规">
-              <Icon name="shield" size={18} />
+              <span className={`${styles.kpiOrb} ${styles.kpiShield}`}><Icon name="shield" size={16} /></span>
+              <small>校方合规</small>
               <strong>{Math.round(state.compliance)}</strong>
             </div>
             <div title="完成骑行">
-              <Icon name="bike" size={18} />
+              <span className={`${styles.kpiOrb} ${styles.kpiBike}`}><Icon name="bike" size={16} /></span>
+              <small>完成骑行</small>
               <strong>{state.ridesCompleted}</strong>
             </div>
           </div>
 
           <div className={styles.issueList}>
             <header>
-              <strong>主要问题</strong>
+              <strong>运营复盘</strong>
               <small>实际投诉 {state.complainedStudents} 人</small>
             </header>
             {topIssues.length > 0 ? topIssues.map((issue) => {
@@ -114,18 +134,20 @@ export function ReportModal({
                 </p>
               );
             }) : (
-              <p className={styles.noIssues}>未记录到集中投诉问题</p>
+              <p className={styles.noIssues}>零集中投诉热点，调度节奏非常顺滑！</p>
             )}
           </div>
 
           <div className={styles.actions}>
-            <button type="button" className={styles.secondary} onClick={onExit}>关卡菜单</button>
-            <button type="button" className={styles.secondary} onClick={onRestart}>
-              <Icon name="restart" size={17} />重试
+            <button type="button" className="mg-btn mg-btn--white" onClick={onExit}>
+              选关
+            </button>
+            <button type="button" className="mg-btn mg-btn--white" onClick={onRestart}>
+              <Icon name="restart" size={16} />重试
             </button>
             {passed && hasNext ? (
-              <button type="button" className={styles.primary} onClick={onNext}>
-                下一关<Icon name="arrow" size={17} />
+              <button type="button" className={`mg-btn ${styles.nextBtn}`} onClick={onNext}>
+                下一关<Icon name="arrow" size={16} />
               </button>
             ) : null}
           </div>

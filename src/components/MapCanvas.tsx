@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { MapRenderer } from "../render/MapRenderer";
-import type { MapTheme } from "../render/MapRenderer";
+import type { MapFitMode, MapTheme } from "../render/MapRenderer";
 import type { GameEngine } from "../sim/GameEngine";
 import type { Point } from "../types/game";
 import styles from "./MapCanvas.module.css";
@@ -19,6 +19,7 @@ interface MapCanvasProps {
   onRendererReady?: (renderer: MapRenderer) => void;
   onBackgroundClick?: () => void;
   onZoomChange?: (zoom: number) => void;
+  fitMode?: MapFitMode;
 }
 
 export function MapCanvas({
@@ -34,6 +35,7 @@ export function MapCanvas({
   onRendererReady,
   onBackgroundClick,
   onZoomChange,
+  fitMode = "contain",
 }: MapCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -60,6 +62,8 @@ export function MapCanvas({
   } | null>(null);
   const suppressClickRef = useRef(false);
   const hoveredRef = useRef<string | null>(null);
+  const fitModeRef = useRef<MapFitMode>(fitMode);
+  fitModeRef.current = fitMode;
 
   optionsRef.current = {
     selectedStationId,
@@ -75,6 +79,7 @@ export function MapCanvas({
     const container = containerRef.current;
     if (!canvas || !container) return;
     const renderer = new MapRenderer(canvas);
+    renderer.setFitMode(fitModeRef.current);
     rendererRef.current = renderer;
     onRendererReady?.(renderer);
 
@@ -128,6 +133,10 @@ export function MapCanvas({
       rendererRef.current = null;
     };
   }, [engine, onZoomChange, onRendererReady, theme]);
+
+  useEffect(() => {
+    rendererRef.current?.setFitMode(fitMode);
+  }, [fitMode]);
 
   const pointerPosition = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();

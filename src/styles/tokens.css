@@ -61,6 +61,66 @@
   --btn-danger-bg: linear-gradient(135deg, #ef6854, #cc3f2c);
   --btn-danger-hover: linear-gradient(135deg, #f57865, #db4935);
   --btn-danger-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 4px 0 #962719, 0 10px 22px rgba(204, 63, 44, 0.3);
+
+  /* ===== Mini-program Flat / Soft-Neumorphic Blue & White System ===== */
+  --mg-font: "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --mg-font-num: "DIN Alternate", "Bahnschrift", "Avenir Next Condensed", "Roboto Condensed", var(--mg-font);
+  --mg-bg: #eef5fc;
+  --mg-bg-subtle: #e5effa;
+  --mg-ink: #13315c;
+  --mg-ink-soft: #536e93;
+  --mg-ink-faint: #8aa2c1;
+  --mg-panel: #ffffff;
+  --mg-panel-soft: #f2f7fd;
+  --mg-panel-sunk: #e4eef9;
+  --mg-panel-line: rgba(20, 62, 122, 0.1);
+  --mg-panel-edge: #d4e3f5;
+  --mg-glass: rgba(255, 255, 255, 0.94);
+  --mg-scrim: rgba(14, 38, 74, 0.42);
+
+  /* Signature Xiaolan Blue (solid flat tones, no noisy gradients) */
+  --mg-blue: #1e7bff;
+  --mg-blue-hover: #146ef0;
+  --mg-blue-deep: #1258c4;
+  --mg-blue-tint: #eaf3ff;
+  --mg-blue-tint-strong: #d9eaff;
+
+  /* Restrained semantic status colors (only for indicators, warnings, stars) */
+  --mg-green: #1ea86b;
+  --mg-green-soft: #e6f8ef;
+  --mg-amber: #e69819;
+  --mg-amber-soft: #fff4df;
+  --mg-red: #e54e42;
+  --mg-red-soft: #ffecea;
+  --mg-star: #f2aa1d;
+  --mg-star-empty: rgba(19, 49, 92, 0.14);
+
+  /* Soft-neumorphic elevations */
+  --mg-r-sm: 10px;
+  --mg-r-md: 14px;
+  --mg-r-lg: 20px;
+  --mg-r-xl: 24px;
+  --mg-neu-card:
+    0 6px 20px rgba(20, 62, 122, 0.08),
+    0 1.5px 4px rgba(20, 62, 122, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --mg-neu-float:
+    0 4px 14px rgba(20, 62, 122, 0.09),
+    0 1px 3px rgba(20, 62, 122, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --mg-neu-btn:
+    0 3px 10px rgba(20, 62, 122, 0.09),
+    0 2px 0 #d5e3f4,
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --mg-neu-btn-blue:
+    0 6px 16px rgba(30, 123, 255, 0.28),
+    0 2.5px 0 #1055be;
+  --mg-neu-inset: inset 0 2px 5px rgba(20, 62, 122, 0.07);
+  --mg-safe-top: env(safe-area-inset-top, 0px);
+  --mg-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --mg-safe-left: env(safe-area-inset-left, 0px);
+  --mg-safe-right: env(safe-area-inset-right, 0px);
+  --mg-ease: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: light;
 }
 
@@ -115,5 +175,50 @@
   --btn-danger-bg: linear-gradient(135deg, #e55b48, #b53220);
   --btn-danger-hover: linear-gradient(135deg, #f26c59, #c93c29);
   --btn-danger-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 4px 0 #701a0e, 0 10px 22px rgba(0, 4, 12, 0.48);
+
+  --mg-bg: #0b192e;
+  --mg-bg-subtle: #0f213b;
+  --mg-ink: #edf4ff;
+  --mg-ink-soft: #9bb4d6;
+  --mg-ink-faint: #6882a6;
+  --mg-panel: #132744;
+  --mg-panel-soft: #1a3357;
+  --mg-panel-sunk: #0e1f38;
+  --mg-panel-line: rgba(155, 194, 245, 0.14);
+  --mg-panel-edge: #21406b;
+  --mg-glass: rgba(19, 39, 68, 0.94);
+  --mg-scrim: rgba(4, 11, 24, 0.62);
+
+  --mg-blue: #3892ff;
+  --mg-blue-hover: #4ea0ff;
+  --mg-blue-deep: #78b8ff;
+  --mg-blue-tint: rgba(56, 146, 255, 0.18);
+  --mg-blue-tint-strong: rgba(56, 146, 255, 0.28);
+
+  --mg-green: #2cc47f;
+  --mg-green-soft: rgba(44, 196, 127, 0.16);
+  --mg-amber: #f0aa30;
+  --mg-amber-soft: rgba(240, 170, 48, 0.18);
+  --mg-red: #f26255;
+  --mg-red-soft: rgba(242, 98, 85, 0.18);
+  --mg-star: #f5b93b;
+  --mg-star-empty: rgba(185, 214, 250, 0.18);
+
+  --mg-neu-card:
+    0 8px 24px rgba(0, 6, 18, 0.45),
+    0 1.5px 4px rgba(0, 6, 18, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --mg-neu-float:
+    0 5px 16px rgba(0, 6, 18, 0.42),
+    0 1px 3px rgba(0, 6, 18, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --mg-neu-btn:
+    0 4px 12px rgba(0, 6, 18, 0.36),
+    0 2px 0 #091529,
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --mg-neu-btn-blue:
+    0 6px 16px rgba(24, 102, 214, 0.38),
+    0 2.5px 0 #1453ad;
+  --mg-neu-inset: inset 0 2px 5px rgba(0, 6, 18, 0.32);
   color-scheme: dark;
 }

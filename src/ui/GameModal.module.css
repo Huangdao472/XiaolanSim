@@ -1,91 +1,76 @@
 .backdrop {
   position: fixed;
   inset: 0;
-  z-index: 160;
+  z-index: 48;
   display: grid;
   place-items: center;
-  padding:
-    max(18px, env(safe-area-inset-top))
-    max(18px, env(safe-area-inset-right))
-    max(18px, env(safe-area-inset-bottom))
-    max(18px, env(safe-area-inset-left));
-  background: rgba(3, 18, 38, 0.48);
-  backdrop-filter: blur(8px);
-  animation: backdropIn 240ms ease both;
+  padding: calc(14px + var(--mg-safe-top)) calc(14px + var(--mg-safe-right)) calc(14px + var(--mg-safe-bottom)) calc(14px + var(--mg-safe-left));
+  background: var(--mg-scrim);
+  backdrop-filter: blur(6px);
+  animation: mg-fade-in 170ms ease both;
 }
 
 .backdropClosing {
-  animation: backdropOut 200ms ease both;
-  pointer-events: none;
+  animation: mg-fade-out 170ms ease both;
 }
 
 .modal {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  width: min(520px, 100%);
-  max-height: min(84dvh, 740px);
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 440px);
+  max-height: 88dvh;
   overflow: hidden;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-lg);
-  background: var(--glass-strong);
-  color: var(--ink);
-  box-shadow: var(--shadow-pop);
-  backdrop-filter: blur(20px);
-  animation: modalIn 360ms cubic-bezier(0.22, 1.14, 0.36, 1) both;
-}
-
-.modalClosing {
-  animation: modalOut 200ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  border: 1.5px solid var(--mg-panel-edge);
+  border-radius: 24px;
+  background: var(--mg-panel);
+  color: var(--mg-ink);
+  box-shadow: var(--mg-neu-card);
+  font-family: var(--mg-font);
+  animation: mg-pop-in 210ms var(--mg-ease) both;
 }
 
 .modalLg {
-  width: min(680px, 100%);
+  width: min(100%, 600px);
+}
+
+.modalClosing {
+  animation: mg-pop-out 170ms ease both;
 }
 
 .header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 22px 24px 16px;
-  border-bottom: 1px solid var(--line);
-}
-
-.header > div {
-  display: grid;
-  gap: 4px;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--mg-panel);
+  border-bottom: 1px solid var(--mg-panel-line);
 }
 
 .header span {
-  color: var(--teal);
-  font: 850 13px/1 var(--font-display);
-  letter-spacing: 0.16em;
+  display: block;
+  font: 800 9.5px/1 var(--mg-font-num);
+  letter-spacing: 0.14em;
+  color: var(--mg-blue);
 }
 
 .header h2 {
-  margin: 0;
-  font: 900 25px/1.15 var(--font-display);
-  letter-spacing: -0.03em;
+  margin: 3px 0 0;
+  font-size: 18.5px;
+  font-weight: 800;
 }
 
 .closeBtn {
   display: grid;
-  width: 36px;
-  height: 36px;
-  flex-shrink: 0;
   place-items: center;
-  border: 1px solid var(--line);
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border: 1px solid var(--mg-panel-line);
   border-radius: 50%;
-  background: var(--panel-soft);
-  color: var(--ink-soft);
+  background: var(--mg-panel-soft);
+  color: var(--mg-ink-soft);
   cursor: pointer;
-  transition: transform 160ms var(--ease-spring), background 140ms ease, color 140ms ease;
-}
-
-.closeBtn:hover {
-  background: var(--mint-pale);
-  color: var(--teal-deep);
-  transform: rotate(90deg);
 }
 
 .closeBtn:active {
@@ -93,119 +78,71 @@
 }
 
 .body {
+  flex: 1;
   min-height: 0;
   overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-}
-
-.loadingBody {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  min-height: 220px;
-  padding: 28px 24px;
-  color: var(--ink-muted);
-  font-size: 14px;
-  font-weight: 750;
-}
-
-.spinner {
-  width: 28px;
-  height: 28px;
-  border: 3px solid var(--line-strong);
-  border-top-color: var(--teal);
-  border-radius: 50%;
-  animation: spin 720ms linear infinite;
+  -webkit-overflow-scrolling: touch;
+  padding: 16px;
 }
 
 .footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 16px 24px 20px;
-  border-top: 1px solid var(--line);
+  gap: 12px;
+  padding: 11px 16px calc(12px + var(--mg-safe-bottom));
+  border-top: 1px solid var(--mg-panel-line);
+  background: var(--mg-panel-soft);
 }
 
 .footer p {
   margin: 0;
-  color: var(--ink-muted);
-  font-size: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mg-ink-soft);
+}
+
+.loadingBody {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 36px 16px;
+  color: var(--mg-ink-soft);
+  font-size: 13px;
   font-weight: 700;
 }
 
-.footer button {
-  min-height: 42px;
-  padding: 0 22px;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: var(--btn-primary-bg);
-  color: #ffffff;
-  font-size: 15px;
-  font-weight: 850;
-  box-shadow: var(--btn-primary-shadow-sm);
-  cursor: pointer;
-  transition: transform 160ms var(--ease-spring), background 140ms ease;
+.spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--mg-panel-sunk);
+  border-top-color: var(--mg-blue);
+  border-radius: 50%;
+  animation: modalSpin 0.8s linear infinite;
 }
 
-.footer button:hover {
-  background: var(--btn-primary-hover);
-  transform: translateY(-2px);
-}
-
-.footer button:active {
-  transform: translateY(2px) scale(0.97);
-}
-
-@keyframes backdropIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes backdropOut {
-  from { opacity: 1; }
-  to { opacity: 0; }
-}
-
-@keyframes modalIn {
-  from { opacity: 0; transform: translateY(18px) scale(0.95); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@keyframes modalOut {
-  from { opacity: 1; transform: translateY(0) scale(1); }
-  to { opacity: 0; transform: translateY(12px) scale(0.96); }
-}
-
-@keyframes spin {
+@keyframes modalSpin {
   to { transform: rotate(360deg); }
 }
 
 @media (max-width: 560px) {
   .backdrop {
-    padding:
-      max(10px, env(safe-area-inset-top))
-      max(10px, env(safe-area-inset-right))
-      max(10px, env(safe-area-inset-bottom))
-      max(10px, env(safe-area-inset-left));
+    align-items: end;
+    padding: 0;
   }
 
   .modal {
-    max-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    width: 100%;
+    max-height: 88dvh;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+    border-radius: 24px 24px 0 0;
+    animation: mg-sheet-up 220ms var(--mg-ease) both;
   }
 
-  .header {
-    padding: 16px 18px 14px;
-  }
-
-  .header h2 {
-    font-size: 21px;
-  }
-
-  .footer {
-    padding: 14px 18px 16px;
+  .modalClosing {
+    animation: mg-sheet-down 170ms ease both;
   }
 }

@@ -4,66 +4,68 @@
   height: 100dvh;
   min-height: 100dvh;
   overflow: hidden;
-  animation: pageSwitch 360ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  transform-origin: left center;
+  animation: pageSwitch 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .gameLayer {
   position: absolute;
   inset: 0;
   visibility: hidden;
+  opacity: 0;
+  transition: opacity 260ms ease;
 }
 
 .gameLayerVisible {
   visibility: visible;
+  opacity: 1;
 }
 
 @keyframes pageSwitch {
-  from {
+  0% {
     opacity: 0;
-    transform: translateX(24px) scale(0.992);
-    filter: blur(3px);
+    transform: translateY(10px) scale(0.985);
   }
-  to {
+  100% {
     opacity: 1;
-    transform: translateX(0) scale(1);
-    filter: blur(0);
+    transform: translateY(0) scale(1);
   }
 }
 
 .loadingNotice,
 .loadingError {
-  position: absolute;
-  z-index: 20;
+  position: fixed;
+  z-index: 65;
   top: 50%;
   left: 50%;
-  max-width: min(90vw, 440px);
-  padding: 14px 20px;
+  max-width: min(88vw, 350px);
+  padding: 13px 18px;
   transform: translate(-50%, -50%);
-  border: 1px solid var(--line);
-  background: var(--panel-strong);
-  color: var(--ink);
-  box-shadow: var(--shadow-card);
+  border: 1.5px solid var(--mg-panel-edge);
+  border-radius: 18px;
+  background: var(--mg-panel);
+  color: var(--mg-ink);
+  font-weight: 700;
+  box-shadow: var(--mg-neu-card);
   text-align: center;
 }
 
 .loadingError {
-  border-color: var(--danger, #c44673);
+  border-color: var(--mg-red);
+  color: var(--mg-red);
 }
 
 .exitToast {
   position: fixed;
-  z-index: 40;
+  z-index: 65;
   left: 50%;
-  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
-  padding: 10px 18px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--line-strong);
-  background: var(--glass-strong);
-  color: var(--ink);
-  box-shadow: var(--shadow-pop);
-  font-size: 0.9rem;
-  font-weight: 600;
+  bottom: calc(24px + var(--mg-safe-bottom));
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: var(--mg-blue);
+  color: #ffffff;
+  box-shadow: var(--mg-neu-btn-blue);
+  font-size: 13px;
+  font-weight: 700;
   white-space: nowrap;
   transform: translateX(-50%);
   pointer-events: none;

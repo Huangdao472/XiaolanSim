@@ -2,10 +2,11 @@
 
 ## 背景音乐
 
-- `bgm/menu-theme.ogg`：由 `audio-source/bgm/maintheme.ogg` 压缩而来，用于主菜单、关卡目标、地图编辑器和信息页面。
-- `bgm/game-theme.ogg`：由 `audio-source/bgm/ingame.ogg` 压缩而来，用于游戏过程。
+- `bgm/menu-theme.ogg`：由 `audio-source/bgm/maintheme.ogg` 压缩而来，用于主菜单、选关、创意工坊和信息页面。
+- `bgm/game-theme.ogg`：由 `audio-source/bgm/ingame.ogg` 压缩而来，用于局内调度运营。
+- `bgm/editor-theme.ogg`：由 `audio-source/bgm/editor.ogg` 压缩而来，用于自定义地图编辑器。
 
-两段音乐均使用 OGG Opus、48 kHz、48 kbps 编码，并设置为循环播放。原始文件保留在 `audio-source/bgm/`，不会进入生产构建。
+三段音乐均使用 OGG Opus、48 kHz 编码（主菜单与局内 80 kbps VBR 保持高保真音质，编辑器保留原压缩轨），并设置为循环播放。原始文件保留在 `audio-source/bgm/`，不会进入生产构建。
 
 ## 音效
 

@@ -18,6 +18,7 @@ interface DebugDrawerProps {
   onRestart: () => void;
   onExit: () => void;
   onUnlockAll: () => void;
+  onResetFreshPlay?: () => void;
   onImportLevel: (raw: unknown) => void;
 }
 
@@ -34,6 +35,7 @@ export function DebugDrawer({
   onRestart,
   onExit,
   onUnlockAll,
+  onResetFreshPlay,
   onImportLevel,
 }: DebugDrawerProps) {
   const state = engine.getState();
@@ -202,8 +204,14 @@ export function DebugDrawer({
             </div>
             <button type="button" className={styles.wideButton} onClick={onUnlockAll}>
               <Icon name="flag" size={16} />
-              解锁全部六关
+              解锁全部关卡
             </button>
+            {onResetFreshPlay && (
+              <button type="button" className={styles.wideButton} onClick={onResetFreshPlay}>
+                <Icon name="restart" size={16} />
+                以全新游玩模式刷新测试
+              </button>
+            )}
           </section>
         </div>
 

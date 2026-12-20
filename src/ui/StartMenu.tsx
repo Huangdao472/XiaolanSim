@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 import { audioManager } from "../audio/audioManager";
 import { mainMenuMap, type CampaignLevel } from "../content/campaign";
 import type { CampaignProgress } from "../content/campaignProgress";
+import type { LastPlayAction } from "../content/lastAction";
 import { appVersion } from "../content/siteContent";
 import { registerBackHandler } from "../lib/nativeBridge";
 import type { MapTheme } from "../render/MapRenderer";
@@ -21,6 +22,9 @@ interface StartMenuProps {
   levels: CampaignLevel[];
   progress: CampaignProgress;
   selectedIndex: number;
+  lastAction?: LastPlayAction | null;
+  showTutorialShortcut?: boolean;
+  onStartTutorial?: () => void;
   introEnabled?: boolean;
   initialLevelMenuOpen?: boolean;
   keepLevelMenuOnSelect?: boolean;
@@ -28,55 +32,95 @@ interface StartMenuProps {
   theme: MapTheme;
   musicEnabled: boolean;
   soundEnabled: boolean;
+  musicVolume?: number;
+  soundVolume?: number;
   debugEnabled: boolean;
   onEnterLevel: (index: number, source?: "menu" | "levels") => void;
   onThemeChange: (theme: MapTheme) => void;
   onMusicChange: (enabled: boolean) => void;
   onSoundChange: (enabled: boolean) => void;
+  onMusicVolumeChange?: (volume: number) => void;
+  onSoundVolumeChange?: (volume: number) => void;
   onDebugChange: (enabled: boolean) => void;
+  onResetFreshPlay?: () => void;
   onOpenWorkshop: () => void;
+  onOpenEditor?: () => void;
   onOpenPrivacy: () => void;
   onOpenCredits: () => void;
   onOpenChangelog: () => void;
 }
 
-type MenuMode = "levels" | "infinite";
+/** 蓝白轻拟态动态小蓝单车主徽标（双轮轻旋 + 柔和浮动） */
+function XiaolanCrest() {
+  return (
+    <div className={styles.crestBadge} aria-hidden="true">
+      <svg viewBox="0 0 112 86" className={styles.crestSvg}>
+        <rect x="16" y="69" width="80" height="5.5" rx="2.75" className={styles.crestRoad} />
+        <path d="M 24 71.75 H 34 M 44 71.75 H 54 M 64 71.75 H 74 M 84 71.75 H 90" className={styles.crestDash} />
 
-const modes = [
-  { id: "levels" as const, icon: "flag" as const, label: "关卡模式", caption: "9 关校园战役" },
-  { id: "infinite" as const, icon: "infinity" as const, label: "无限模式", caption: "持续挑战 · 即将上线" },
-  { id: "creative" as const, icon: "build" as const, label: "创意工坊", caption: "精选地图与编辑器" },
-];
+        <g className={styles.wheelRear}>
+          <circle cx="34" cy="53" r="14" className={styles.wheelTire} />
+          <circle cx="34" cy="53" r="9" className={styles.wheelRim} />
+          <path d="M 34 44 V 62 M 25 53 H 43" className={styles.wheelSpoke} />
+          <circle cx="34" cy="53" r="3" className={styles.wheelHub} />
+        </g>
+        <g className={styles.wheelFront}>
+          <circle cx="78" cy="53" r="14" className={styles.wheelTire} />
+          <circle cx="78" cy="53" r="9" className={styles.wheelRim} />
+          <path d="M 78 44 V 62 M 69 53 H 87" className={styles.wheelSpoke} />
+          <circle cx="78" cy="53" r="3" className={styles.wheelHub} />
+        </g>
+
+        <path d="M 34 53 L 50 33 L 69 33 L 55 53 Z" className={styles.bikeFrame} />
+        <path d="M 55 53 L 47 26 M 78 53 L 68 22 L 76 19" className={styles.bikeFork} />
+        <rect x="39" y="22" width="15" height="5.5" rx="2.75" className={styles.bikeSeat} />
+        <path d="M 72 26 H 89 L 86 39 H 73 Z" className={styles.bikeBasket} />
+        <path d="M 75 31 H 87 M 75.5 35.5 H 86" className={styles.bikeBasketLine} />
+        <rect x="47" y="42.5" width="14" height="6.5" rx="3.2" className={styles.bikeBattery} />
+      </svg>
+    </div>
+  );
+}
 
 export function StartMenu({
   levels,
   progress,
   selectedIndex,
+  lastAction = null,
+  showTutorialShortcut = false,
+  onStartTutorial,
   introEnabled = true,
   initialLevelMenuOpen = false,
   keepLevelMenuOnSelect = false,
   briefingOpen = false,
   theme,
-  musicEnabled,
-  soundEnabled,
-  debugEnabled,
+  musicEnabled = true,
+  soundEnabled = true,
+  musicVolume = 80,
+  soundVolume = 80,
+  debugEnabled = false,
   onEnterLevel,
   onThemeChange,
   onMusicChange,
   onSoundChange,
+  onMusicVolumeChange,
+  onSoundVolumeChange,
   onDebugChange,
+  onResetFreshPlay,
   onOpenWorkshop,
+  onOpenEditor,
   onOpenPrivacy,
   onOpenCredits,
   onOpenChangelog,
 }: StartMenuProps) {
-  const [selectedMode, setSelectedMode] = useState<MenuMode>("levels");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [levelMenuOpen, setLevelMenuOpen] = useState(initialLevelMenuOpen);
   const [levelMenuClosing, setLevelMenuClosing] = useState(false);
   const [hoveredLevelIndex, setHoveredLevelIndex] = useState<number | null>(null);
+  const [comingSoonTip, setComingSoonTip] = useState(false);
   const levelSheetRef = useRef<HTMLElement>(null);
   const levelCloseTimerRef = useRef<number | null>(null);
+  const tipTimerRef = useRef<number | null>(null);
   const backHandlerRef = useRef<() => boolean>(() => false);
 
   const closeLevelMenu = () => {
@@ -87,7 +131,7 @@ export function StartMenu({
       levelCloseTimerRef.current = window.setTimeout(() => {
         setLevelMenuOpen(false);
         setLevelMenuClosing(false);
-      }, 220);
+      }, 200);
       return;
     }
     setLevelMenuOpen(false);
@@ -98,6 +142,9 @@ export function StartMenu({
     return () => {
       if (levelCloseTimerRef.current !== null && typeof window !== "undefined") {
         window.clearTimeout(levelCloseTimerRef.current);
+      }
+      if (tipTimerRef.current !== null && typeof window !== "undefined") {
+        window.clearTimeout(tipTimerRef.current);
       }
     };
   }, []);
@@ -166,6 +213,17 @@ export function StartMenu({
     audioManager.playSfx("modalOpen");
     setLevelMenuOpen(true);
   };
+
+  const showInfiniteTip = () => {
+    setComingSoonTip(true);
+    if (tipTimerRef.current !== null && typeof window !== "undefined") {
+      window.clearTimeout(tipTimerRef.current);
+    }
+    if (typeof window !== "undefined") {
+      tipTimerRef.current = window.setTimeout(() => setComingSoonTip(false), 2200);
+    }
+  };
+
   const totalStars = levels.reduce((sum, item) => sum + (progress.stars[item.index] ?? 0), 0);
   const maxStars = levels.length * 5;
   const unlockedCount = debugEnabled ? levels.length : Math.min(levels.length, Math.max(1, progress.unlocked));
@@ -178,136 +236,207 @@ export function StartMenu({
         : frontierIndex;
   const previewedLevel = levels.find((item) => item.index === activeRoadIndex) ?? selected;
 
+  // 智能主按钮：默认记忆并展示上一次游玩的模式与进度
+  const campaignTarget =
+    lastAction?.mode === "campaign"
+      ? levels.find((item) => item.index === lastAction.levelIndex) ?? selected
+      : selected;
+  const hasCampaignHistory = lastAction?.mode === "campaign" || progress.unlocked > 1 || totalStars > 0;
+
+  const primaryCta = (() => {
+    if (lastAction?.mode === "workshop") {
+      return {
+        label: "继续创意工坊",
+        sub: lastAction.mapName ? `上次地图 · ${lastAction.mapName}` : "社区与精选校园地图",
+        icon: "build" as const,
+        stars: null as number | null,
+        onClick: () => onOpenWorkshop?.(),
+      };
+    }
+    if (lastAction?.mode === "editor") {
+      return {
+        label: "继续地图编辑",
+        sub: lastAction.mapName ? `编辑中 · ${lastAction.mapName}` : "自定义校园路网与站点",
+        icon: "build" as const,
+        stars: null as number | null,
+        onClick: () => (onOpenEditor ? onOpenEditor() : onOpenWorkshop?.()),
+      };
+    }
+    if (lastAction?.mode === "infinite") {
+      return {
+        label: "继续无限模式",
+        sub: "跨日潮汐运营挑战",
+        icon: "infinity" as const,
+        stars: null as number | null,
+        onClick: showInfiniteTip,
+      };
+    }
+    return {
+      label: hasCampaignHistory ? "继续闯关" : "开始闯关",
+      sub: `第 ${String(campaignTarget.index).padStart(2, "0")} 关 · ${campaignTarget.name}`,
+      icon: "play" as const,
+      stars: progress.stars[campaignTarget.index] ?? 0,
+      onClick: () => onEnterLevel(campaignTarget.index, "menu"),
+    };
+  })();
+
   return (
     <div className={`${styles.screen} ${introEnabled ? styles.intro : ""}`}>
       <LiveMenuBackdrop level={mainMenuMap} theme={theme} blurred={levelMenuOpen || settingsOpen || briefingOpen} />
 
+      {/* 顶部栏：仅右上角保留总星数与快捷控制，左上角留白干净 */}
       <header className={styles.topBar}>
-        <div className={styles.cornerActions}>
-          <div className={styles.starSummary} title={`战役总星级 ${totalStars} / ${maxStars}`}>
-            <span className={styles.starGlyph} aria-hidden="true">★</span>
+        <div className={styles.topRightGroup}>
+          <div className={styles.starCapsule} title={`战役总星级 ${totalStars} / ${maxStars}`}>
+            <span className={styles.starIcon} aria-hidden="true">★</span>
             <strong>{totalStars}</strong>
-            <small>/ {maxStars}</small>
+            <small>/{maxStars}</small>
           </div>
+          <button
+            type="button"
+            data-sfx="select"
+            className={styles.iconCircle}
+            onClick={() => onThemeChange?.(theme === "dark" ? "light" : "dark")}
+            aria-label={theme === "dark" ? "切换日间模式" : "切换夜间模式"}
+            title={theme === "dark" ? "切换日间模式" : "切换夜间模式"}
+          >
+            <Icon name={theme === "dark" ? "sun" : "moon"} size={17} />
+          </button>
+          <button
+            type="button"
+            data-sfx="none"
+            className={styles.iconCircle}
+            onClick={() => setSettingsOpen(true)}
+            aria-label="打开游戏设置"
+            title="设置"
+          >
+            <Icon name="settings" size={17} />
+          </button>
         </div>
       </header>
 
+      {/* 居中主视觉与底部无重复操作区 */}
       <main className={styles.main}>
-        <section className={styles.menuColumn}>
-          <div className={styles.titleBlock}>
-            <div className={styles.titleCrest}>
-              <div className={styles.titleLogo}><Icon name="bike" size={30} /></div>
-              <div className={styles.titleMeta}>
-                <span>CAMPUS BIKE DISPATCH</span>
-              </div>
-            </div>
-            <h1><b>小蓝</b>调度员</h1>
-            <p className={styles.tagline}>平峰蓄能、潮汐破局，指挥校园单车动脉</p>
-          </div>
+        <section className={styles.heroStage}>
+          <div className={styles.heroCard}>
+            <XiaolanCrest />
 
-          <nav className={styles.modeList} aria-label="游戏模式">
-            {modes.map((mode, idx) => {
-              const active = selectedMode === mode.id;
-              return (
-                <button
-                  type="button"
-                  key={mode.id}
-                  data-sfx="select"
-                  style={{ "--stagger": idx } as CSSProperties}
-                  className={`${styles.modeButton} ${active ? styles.modeActive : ""}`}
-                  onClick={() => mode.id === "creative" ? onOpenWorkshop() : setSelectedMode(mode.id)}
-                >
-                  <span className={styles.modeIcon}><Icon name={mode.icon} size={22} /></span>
-                  <span className={styles.modeText}>
-                    <strong>{mode.label}</strong>
-                    <small>{mode.caption}</small>
-                  </span>
-                  <span className={styles.modeArrow}><Icon name="chevron" size={18} /></span>
-                </button>
-              );
-            })}
+            <div className={styles.titleStack}>
+              <span className={styles.eyebrowTag}>CAMPUS BIKE DISPATCH</span>
+              <h1 className={styles.gameTitle}>
+                <span className={styles.titleAccent}>小蓝</span>调度员
+              </h1>
+            </div>
+          </div>
+        </section>
+
+        <section className={styles.bottomDock} aria-label="快捷调度入口">
+          {/* 首次游玩未体验教学关时，展示带欢迎语与间隔跳动效果的教学关快捷入口 */}
+          {showTutorialShortcut && onStartTutorial && (
+            <button
+              type="button"
+              data-sfx="task"
+              className={styles.tutorialShortcut}
+              onClick={onStartTutorial}
+            >
+              <span className={styles.tutorialShortcutSheen} aria-hidden="true" />
+              <span className={styles.tutorialShortcutIcon}>
+                <Icon name="bike" size={18} />
+              </span>
+              <span className={styles.tutorialShortcutText}>
+                <span className={styles.tutorialShortcutHead}>
+                  <strong>欢迎加入小蓝调度！</strong>
+                  <em><i className={styles.tutorialLiveDot} aria-hidden="true" />首玩</em>
+                </span>
+                <small>先来新手教学关，30 秒轻松上手</small>
+              </span>
+              <span className={styles.tutorialShortcutGo}>
+                去教学
+                <span className={styles.tutorialArrowNudge} aria-hidden="true">
+                  <Icon name="arrow" size={13} />
+                </span>
+              </span>
+            </button>
+          )}
+
+          {/* 智能记忆主按钮：首玩教学入口显示时收敛扫光，把视觉焦点让给教学关 */}
+          <button
+            type="button"
+            data-sfx="task"
+            className={`mg-btn mg-btn--lg mg-btn--block ${styles.playCta} ${showTutorialShortcut && onStartTutorial ? styles.playCtaSubtle : ""}`}
+            onClick={primaryCta.onClick}
+          >
+            {!(showTutorialShortcut && onStartTutorial) && <span className={styles.ctaSheen} aria-hidden="true" />}
+            <span className={styles.ctaPlayIcon}>
+              <Icon name={primaryCta.icon} size={20} />
+            </span>
+            <span className={styles.ctaLabels}>
+              <strong>{primaryCta.label}</strong>
+              <small>{primaryCta.sub}</small>
+            </span>
+            {primaryCta.stars !== null && (
+              <span className={styles.ctaStars} aria-label={`本关最佳 ${primaryCta.stars} 星`}>
+                {Array.from({ length: 5 }, (_, star) => (
+                  <span key={star} className={star < primaryCta.stars! ? styles.ctaStarLit : ""}>★</span>
+                ))}
+              </span>
+            )}
+          </button>
+
+          {/* 下方三大模式入口：互不重复，各自负责独立入口 */}
+          <nav className={styles.dockGrid} aria-label="游戏功能入口">
             <button
               type="button"
               data-sfx="none"
-              style={{ "--stagger": 3 } as CSSProperties}
-              className={styles.modeButton}
-              onClick={() => setSettingsOpen(true)}
+              style={{ "--stagger": 0 } as CSSProperties}
+              className={styles.dockTile}
+              onClick={openLevelMenu}
             >
-              <span className={styles.modeIcon}><Icon name="settings" size={22} /></span>
-              <span className={styles.modeText}>
-                <strong>设置</strong>
-                <small>主题、音效与调试选项</small>
+              <span className={styles.tileBadge}>
+                {debugEnabled ? "全开" : `${progress.unlocked}/${levels.length}`}
               </span>
-              <span className={styles.modeArrow}><Icon name="chevron" size={18} /></span>
+              <span className={styles.tileIcon}><Icon name="map" size={20} /></span>
+              <strong>选择关卡</strong>
+              <small>9 关校园战役</small>
+            </button>
+
+            <button
+              type="button"
+              data-sfx="select"
+              style={{ "--stagger": 1 } as CSSProperties}
+              className={styles.dockTile}
+              onClick={() => onOpenWorkshop?.()}
+            >
+              <span className={styles.tileBadge}>社区</span>
+              <span className={styles.tileIcon}><Icon name="build" size={20} /></span>
+              <strong>创意工坊</strong>
+              <small>地图与编辑器</small>
+            </button>
+
+            <button
+              type="button"
+              data-sfx="select"
+              style={{ "--stagger": 2 } as CSSProperties}
+              className={`${styles.dockTile} ${styles.dockTileMuted}`}
+              onClick={showInfiniteTip}
+            >
+              <span className={styles.tileBadgeMuted}>即将</span>
+              <span className={styles.tileIcon}><Icon name="infinity" size={20} /></span>
+              <strong>无限模式</strong>
+              <small>跨日挑战开发中</small>
             </button>
           </nav>
-        </section>
 
-        <section className={styles.commandPod} aria-label="校园地图预览与模式操作">
-          <div className={styles.podHeader}>
-            <div className={styles.podBadge} style={{ "--accent": selected.accent } as CSSProperties}>
-              {selectedMode === "infinite" ? "ENDLESS" : `STAGE ${String(selected.index).padStart(2, "0")}`}
+          {comingSoonTip && (
+            <div className={styles.miniToast} role="status">
+              <Icon name="spark" size={14} />
+              无限运营模式正在开发中，敬请期待
             </div>
-            <div className={styles.podTitle}>
-              <strong>{selectedMode === "infinite" ? "无限运营模式" : selected.name}</strong>
-              <small>
-                {selectedMode === "infinite"
-                  ? "跨日客流与成长系统开发中"
-                  : `${selected.mechanic} · ${selected.difficulty}`}
-              </small>
-            </div>
-            {selectedMode === "levels" && (
-              <div className={styles.podStars} aria-label={`本关最佳 ${progress.stars[selected.index] ?? 0} 星`}>
-                {Array.from({ length: 5 }, (_, star) => (
-                  <span
-                    key={star}
-                    className={star < (progress.stars[selected.index] ?? 0) ? styles.podStarEarned : ""}
-                  >
-                    ★
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className={styles.podActions}>
-            {selectedMode === "levels" ? (
-              <div className={styles.levelModeBar}>
-                <button
-                  type="button"
-                  data-sfx="none"
-                  className={styles.levelChoice}
-                  onClick={openLevelMenu}
-                >
-                  <Icon name="map" size={20} />
-                  <span>
-                    <b>选择关卡</b>
-                    <small>{debugEnabled ? "全部 9 关已开放" : `已解锁 ${progress.unlocked}/${levels.length}`}</small>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  data-sfx="task"
-                  className={`${styles.levelChoice} ${styles.levelChoiceActive}`}
-                  onClick={() => onEnterLevel(selected.index, "menu")}
-                >
-                  <Icon name="play" size={22} />
-                  <span>
-                    <b>开始调度</b>
-                    <small>{String(selected.index).padStart(2, "0")} · {selected.name}</small>
-                  </span>
-                </button>
-              </div>
-            ) : (
-              <button type="button" className={styles.playButton} disabled>
-                <Icon name="infinity" size={22} />
-                暂未开放
-              </button>
-            )}
-          </div>
+          )}
         </section>
       </main>
 
+      {/* 战役选关弹层（保留清新校园地形色彩与交错弹入动效） */}
       {levelMenuOpen && (
         <div className={`${styles.levelBackdrop} ${levelMenuClosing ? styles.levelBackdropClosing : ""}`}>
           <section
@@ -317,15 +446,31 @@ export function StartMenu({
             aria-modal="true"
             aria-label="关卡菜单"
           >
-            <header>
-              <button type="button" data-sfx="none" className={styles.backButton} onClick={closeLevelMenu}>
-                <Icon name="arrow" size={20} />
-                返回
+            <header className={styles.sheetHeader}>
+              <button
+                type="button"
+                data-sfx="none"
+                className={styles.backButton}
+                onClick={closeLevelMenu}
+                aria-label="返回主菜单"
+              >
+                <Icon name="arrow" size={18} />
+                <span>返回</span>
               </button>
+
               <div className={styles.sheetTitle}>
-                <span>战役路线图</span>
+                <span>CAMPUS CAMPAIGN</span>
                 <strong>选择关卡</strong>
               </div>
+
+              <div className={styles.sheetStarPill}>
+                <span>★</span>
+                <b>{totalStars}</b>
+                <small>/{maxStars}</small>
+              </div>
+            </header>
+
+            <div className={styles.sheetSubBar}>
               <div className={styles.sheetPreviewPill}>
                 <span className={styles.previewNum} style={{ background: previewedLevel.accent }}>
                   {String(previewedLevel.index).padStart(2, "0")}
@@ -333,8 +478,9 @@ export function StartMenu({
                 <b>{previewedLevel.name}</b>
                 <small>{previewedLevel.difficulty}</small>
               </div>
+
               <div className={styles.sheetProgress}>
-                <small>{debugEnabled ? "调试模式：全部开放" : `已解锁 ${progress.unlocked} / ${levels.length}`}</small>
+                <small>{debugEnabled ? "调试：全部开放" : `进度 ${progress.unlocked}/${levels.length}`}</small>
                 <div className={styles.sheetProgressTrack}>
                   <span
                     style={{
@@ -343,7 +489,7 @@ export function StartMenu({
                   />
                 </div>
               </div>
-            </header>
+            </div>
 
             <div className={styles.routeMapViewport}>
               <div className={styles.routeMapCanvas}>
@@ -390,13 +536,13 @@ export function StartMenu({
                     >
                       <span className={styles.nodePin}>
                         <span className={styles.nodeDisc}>
-                          {open ? String(item.index).padStart(2, "0") : <Icon name="shield" size={18} />}
+                          {open ? String(item.index).padStart(2, "0") : <Icon name="lock" size={17} />}
                         </span>
                         {isFrontier && <span className={styles.frontierFlag}>当前</span>}
                       </span>
                       <span className={styles.nodePlate}>
                         <strong>{open ? item.name : "未解锁"}</strong>
-                        <small>{open ? item.difficulty : "完成前置开放"}</small>
+                        <small>{open ? item.difficulty : "通关前置开放"}</small>
                         <span className={styles.cardStars}>
                           {Array.from({ length: 5 }, (_, star) => (
                             <i key={star} className={star < stars ? styles.cardStarEarned : ""}>★</i>
@@ -417,20 +563,25 @@ export function StartMenu({
         theme={theme}
         musicEnabled={musicEnabled}
         soundEnabled={soundEnabled}
+        musicVolume={musicVolume}
+        soundVolume={soundVolume}
         debugEnabled={debugEnabled}
         onThemeChange={onThemeChange}
         onMusicChange={onMusicChange}
         onSoundChange={onSoundChange}
+        onMusicVolumeChange={onMusicVolumeChange}
+        onSoundVolumeChange={onSoundVolumeChange}
         onDebugChange={onDebugChange}
+        onResetFreshPlay={onResetFreshPlay}
         onClose={() => setSettingsOpen(false)}
       />
 
       <footer className={styles.siteFooter}>
         <span>v{appVersion}</span>
         <a href="https://hd.berorg.com" target="_blank" rel="noreferrer">黄导</a>
-        <button type="button" data-sfx="none" onClick={onOpenChangelog}>更新日志</button>
-        <button type="button" data-sfx="none" onClick={onOpenCredits}>鸣谢</button>
-        <button type="button" data-sfx="none" onClick={onOpenPrivacy}>隐私政策</button>
+        <button type="button" data-sfx="none" onClick={() => onOpenChangelog?.()}>更新日志</button>
+        <button type="button" data-sfx="none" onClick={() => onOpenCredits?.()}>鸣谢</button>
+        <button type="button" data-sfx="none" onClick={() => onOpenPrivacy?.()}>隐私政策</button>
       </footer>
     </div>
   );

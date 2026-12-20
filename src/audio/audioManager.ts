@@ -1,4 +1,4 @@
-export type MusicScene = "menu" | "game";
+export type MusicScene = "menu" | "game" | "editor";
 
 export type SfxName =
   | "click"
@@ -21,9 +21,13 @@ export type SfxName =
   | "editorUndo";
 
 const BGM_VOLUME: Record<MusicScene, number> = {
-  menu: 0.22,
-  game: 0.17,
+  menu: 0.28,
+  game: 0.22,
+  editor: 0.2,
 };
+
+const SYNTH_MAX_GAIN = 0.7;
+const FALLBACK_SFX_MAX_VOLUME = 0.45;
 
 const FALLBACK_OGG_SFX = new Set<SfxName>([
   "click",
@@ -59,6 +63,8 @@ class AudioManager {
   private scene: MusicScene = "menu";
   private musicEnabled = true;
   private soundEnabled = true;
+  private musicVolume = 0.8;
+  private soundVolume = 0.8;
   private unlocked = false;
   private lastHoverAt = 0;
   private fadeFrames = new Map<HTMLAudioElement, number>();
@@ -71,6 +77,7 @@ class AudioManager {
     this.tracks = {
       menu: this.createTrack("menu-theme.ogg", "auto"),
       game: this.createTrack("game-theme.ogg", "none"),
+      editor: this.createTrack("editor-theme.ogg", "none"),
     };
     window.addEventListener("pointerdown", this.unlock, { once: true, capture: true });
     window.addEventListener("keydown", this.unlock, { once: true, capture: true });
@@ -87,7 +94,7 @@ class AudioManager {
   private createSfx(name: SfxName) {
     const audio = new Audio(`${import.meta.env.BASE_URL}audio/sfx/${name}.ogg`);
     audio.preload = "auto";
-    audio.volume = 0.36;
+    audio.volume = Math.max(0, Math.min(1, FALLBACK_SFX_MAX_VOLUME * this.soundVolume));
     return audio;
   }
 
@@ -106,7 +113,7 @@ class AudioManager {
         filter.Q.value = 0.55;
 
         const gain = ctx.createGain();
-        gain.gain.value = 0.56;
+        gain.gain.value = SYNTH_MAX_GAIN * this.soundVolume;
 
         gain.connect(filter);
         filter.connect(ctx.destination);
@@ -151,19 +158,20 @@ class AudioManager {
     return this.tracks ? this.tracks[this.scene] : null;
   }
 
-  private inactiveTrack() {
-    return this.tracks ? this.tracks[this.scene === "menu" ? "game" : "menu"] : null;
+  private targetMusicVolume(scene: MusicScene) {
+    return Math.max(0, Math.min(1, BGM_VOLUME[scene] * this.musicVolume));
   }
 
   private async playCurrentTrack() {
     const active = this.activeTrack();
-    const inactive = this.inactiveTrack();
-    if (!active || !inactive || this.backgroundSuspended) return;
+    if (!active || !this.tracks || this.backgroundSuspended) return;
     active.preload = "auto";
-    inactive.pause();
+    for (const track of Object.values(this.tracks)) {
+      if (track !== active) track.pause();
+    }
     try {
       await active.play();
-      this.fadeTrack(active, BGM_VOLUME[this.scene]);
+      this.fadeTrack(active, this.targetMusicVolume(this.scene));
     } catch {
       // Browsers may still wait for the next direct user interaction.
     }
@@ -207,6 +215,35 @@ class AudioManager {
 
   setSoundEnabled(enabled: boolean) {
     this.soundEnabled = enabled;
+  }
+
+  setMusicVolume(volume: number) {
+    const clamped = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 0.8));
+    this.musicVolume = clamped;
+    const active = this.activeTrack();
+    if (!active || !this.musicEnabled || this.backgroundSuspended) return;
+    const activeFade = this.fadeFrames.get(active);
+    if (activeFade !== undefined) {
+      cancelAnimationFrame(activeFade);
+      this.fadeFrames.delete(active);
+    }
+    if (!active.paused) {
+      active.volume = this.targetMusicVolume(this.scene);
+    }
+  }
+
+  setSoundVolume(volume: number) {
+    const clamped = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 0.8));
+    this.soundVolume = clamped;
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setValueAtTime(SYNTH_MAX_GAIN * clamped, this.ctx.currentTime);
+    }
+    const fallbackVol = Math.max(0, Math.min(1, FALLBACK_SFX_MAX_VOLUME * clamped));
+    for (const pool of this.pools.values()) {
+      for (const audio of pool) {
+        audio.volume = fallbackVol;
+      }
+    }
   }
 
   suspendForBackground() {
@@ -263,7 +300,7 @@ class AudioManager {
       .play()
       .then(() => {
         if (transition === this.musicTransition) {
-          this.fadeTrack(next, BGM_VOLUME[scene]);
+          this.fadeTrack(next, this.targetMusicVolume(scene));
         }
       })
       .catch(() => {});

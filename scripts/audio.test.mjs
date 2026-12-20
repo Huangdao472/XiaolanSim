@@ -13,13 +13,16 @@ async function assertOgg(path) {
   return buffer.length;
 }
 
-test("menu and game background music are separate compressed OGG assets", async () => {
+test("menu, game, and editor background music are separate compressed OGG assets", async () => {
   const menu = await assertOgg("public/audio/bgm/menu-theme.ogg");
   const game = await assertOgg("public/audio/bgm/game-theme.ogg");
+  const editor = await assertOgg("public/audio/bgm/editor-theme.ogg");
   const menuSource = (await stat(resolve(root, "audio-source/bgm/maintheme.ogg"))).size;
   const gameSource = (await stat(resolve(root, "audio-source/bgm/ingame.ogg"))).size;
-  assert.ok(menu < menuSource * 0.9, "主菜单音乐应显著小于原始文件");
-  assert.ok(game < gameSource * 0.65, "游戏音乐应显著小于原始文件");
+  const editorSource = (await stat(resolve(root, "audio-source/bgm/editor.ogg"))).size;
+  assert.ok(menu < menuSource * 0.96, "主菜单音乐应小于原始文件");
+  assert.ok(game < gameSource * 0.96, "游戏音乐应小于原始文件");
+  assert.ok(editor < editorSource * 0.65, "编辑器音乐应显著小于原始文件");
 });
 
 test("all required interface and gameplay sound effects exist", async () => {

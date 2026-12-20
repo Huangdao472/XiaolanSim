@@ -7,7 +7,21 @@ import {
   type CampaignProgress,
 } from "./content/campaignProgress";
 import { clearRunSnapshot, loadRunSnapshot } from "./content/runSave";
-import { appVersion, changelogReleases, creditGroups, privacyPolicy } from "./content/siteContent";
+import {
+  hasPlayedTutorial,
+  loadLastPlayAction,
+  markTutorialPlayed,
+  resetFreshPlayTest,
+  saveLastPlayAction,
+  type LastPlayAction,
+} from "./content/lastAction";
+import {
+  appVersion,
+  changelogReleases,
+  creditGroups,
+  creditsFooterNote,
+  privacyPolicy,
+} from "./content/siteContent";
 import {
   exitNativeApp,
   hideNativeSplash,
@@ -59,7 +73,12 @@ export default function App() {
   });
   const [menuIntroEnabled, setMenuIntroEnabled] = useState(true);
   const [progress, setProgress] = useState<CampaignProgress>(loadCampaignProgress);
-  const [selectedLevelIndex, setSelectedLevelIndex] = useState(1);
+  const [lastAction, setLastAction] = useState<LastPlayAction | null>(loadLastPlayAction);
+  const [tutorialPlayed, setTutorialPlayed] = useState<boolean>(hasPlayedTutorial);
+  const [selectedLevelIndex, setSelectedLevelIndex] = useState(() => {
+    const saved = loadLastPlayAction();
+    return saved?.mode === "campaign" ? saved.levelIndex : 1;
+  });
   const [returnToLevelMenu, setReturnToLevelMenu] = useState(false);
   const [briefingOpen, setBriefingOpen] = useState(false);
   const [briefingSource, setBriefingSource] = useState<"menu" | "levels">("menu");
@@ -87,6 +106,18 @@ export default function App() {
   const [soundEnabled, setSoundEnabled] = useState(
     () => localStorage.getItem("xiaolan-sound") !== "off",
   );
+  const [musicVolume, setMusicVolume] = useState(() => {
+    const parsed = Number(localStorage.getItem("xiaolan-music-volume"));
+    return Number.isFinite(parsed) && localStorage.getItem("xiaolan-music-volume") !== null
+      ? Math.max(0, Math.min(100, Math.round(parsed)))
+      : 80;
+  });
+  const [soundVolume, setSoundVolume] = useState(() => {
+    const parsed = Number(localStorage.getItem("xiaolan-sound-volume"));
+    return Number.isFinite(parsed) && localStorage.getItem("xiaolan-sound-volume") !== null
+      ? Math.max(0, Math.min(100, Math.round(parsed)))
+      : 80;
+  });
   const [debugEnabled, setDebugEnabled] = useState(
     () => localStorage.getItem("xiaolan-debug") === "on",
   );
@@ -165,7 +196,19 @@ export default function App() {
   }, [musicEnabled]);
 
   useEffect(() => {
-    audioManager.setScene(screen === "game" ? "game" : "menu");
+    localStorage.setItem("xiaolan-music-volume", String(musicVolume));
+    audioManager.setMusicVolume(musicVolume / 100);
+  }, [musicVolume]);
+
+  useEffect(() => {
+    localStorage.setItem("xiaolan-sound-volume", String(soundVolume));
+    audioManager.setSoundVolume(soundVolume / 100);
+  }, [soundVolume]);
+
+  useEffect(() => {
+    audioManager.setScene(
+      screen === "game" ? "game" : screen === "editor" ? "editor" : "menu",
+    );
   }, [screen]);
 
   useEffect(() => {
@@ -208,7 +251,50 @@ export default function App() {
     }
   };
 
+  const recordLastAction = useCallback((action: LastPlayAction) => {
+    setLastAction(action);
+    saveLastPlayAction(action);
+  }, []);
+
+  const markTutorialStarted = useCallback(() => {
+    markTutorialPlayed();
+    setTutorialPlayed(true);
+  }, []);
+
+  const startTutorialDirect = async () => {
+    const firstCampaign = campaignLevelAt(1) ?? campaignLevels[0]!;
+    const request = ++campaignLoadRequest.current;
+    setSelectedLevelIndex(firstCampaign.index);
+    setCampaignLoading(true);
+    setCampaignLoadError("");
+    try {
+      const loadedCampaign = await loadCampaignLevel(firstCampaign.index);
+      if (request !== campaignLoadRequest.current) return;
+      clearRunSnapshot(loadedCampaign.level);
+      setActiveLevel(loadedCampaign.level);
+      setActiveLevelNumber(loadedCampaign.index);
+      setCustomRun(false);
+      setBriefingOpen(false);
+      markTutorialStarted();
+      recordLastAction({ mode: "campaign", levelIndex: loadedCampaign.index });
+      setRunKey((value) => value + 1);
+      setGameReady(false);
+      setLoading(true);
+      setScreen("game");
+    } catch {
+      if (request === campaignLoadRequest.current) {
+        setCampaignLoadError("教学关卡载入失败，请检查网络后重试。");
+      }
+    } finally {
+      if (request === campaignLoadRequest.current) setCampaignLoading(false);
+    }
+  };
+
   const startActiveGame = () => {
+    if (!customRun && activeLevelNumber > 0) {
+      if (activeLevelNumber === 1) markTutorialStarted();
+      recordLastAction({ mode: "campaign", levelIndex: activeLevelNumber });
+    }
     setBriefingOpen(false);
     setRunKey((value) => value + 1);
     setGameReady(false);
@@ -217,6 +303,10 @@ export default function App() {
   };
 
   const startFreshGame = () => {
+    if (!customRun && activeLevelNumber > 0) {
+      if (activeLevelNumber === 1) markTutorialStarted();
+      recordLastAction({ mode: "campaign", levelIndex: activeLevelNumber });
+    }
     setBriefingOpen(false);
     clearRunSnapshot(activeLevel);
     setRunKey((value) => value + 1);
@@ -226,6 +316,7 @@ export default function App() {
   };
 
   const loadCustomLevel = (customLevel: LevelConfig, returnTo: "workshop" | "editor" = customReturn) => {
+    recordLastAction({ mode: returnTo, mapName: customLevel.name });
     setCustomReturn(returnTo);
     setActiveLevel(customLevel);
     setActiveLevelNumber(0);
@@ -276,12 +367,24 @@ export default function App() {
   if (screen === "menu") {
     const campaign = { ...(campaignLevelAt(activeLevelNumber) ?? campaignLevels[0]!), level: activeLevel };
     const savedRun = briefingOpen ? loadRunSnapshot(activeLevel) : null;
+    const firstLevel = campaignLevels[0]?.level;
+    const hasPlayedFirstLevel =
+      tutorialPlayed ||
+      progress.unlocked > 1 ||
+      (progress.stars[1] ?? 0) > 0 ||
+      lastAction?.mode === "campaign" ||
+      (firstLevel ? loadRunSnapshot(firstLevel) !== null : false);
     content = (
       <>
         <StartMenu
           levels={campaignLevels}
           progress={progress}
           selectedIndex={selectedLevelIndex}
+          lastAction={lastAction}
+          showTutorialShortcut={!hasPlayedFirstLevel}
+          onStartTutorial={() => {
+            void startTutorialDirect();
+          }}
           introEnabled={menuIntroEnabled}
           initialLevelMenuOpen={returnToLevelMenu}
           keepLevelMenuOnSelect
@@ -289,13 +392,30 @@ export default function App() {
           theme={theme}
           musicEnabled={musicEnabled}
           soundEnabled={soundEnabled}
+          musicVolume={musicVolume}
+          soundVolume={soundVolume}
           debugEnabled={debugEnabled}
           onThemeChange={setTheme}
           onMusicChange={setMusicEnabled}
           onSoundChange={setSoundEnabled}
+          onMusicVolumeChange={setMusicVolume}
+          onSoundVolumeChange={setSoundVolume}
           onDebugChange={setDebugEnabled}
-          onEnterLevel={prepareCampaignLevel}
-          onOpenWorkshop={() => { setBriefingOpen(false); setScreen("workshop"); }}
+          onResetFreshPlay={resetFreshPlayTest}
+          onEnterLevel={(index, source) => {
+            recordLastAction({ mode: "campaign", levelIndex: index });
+            void prepareCampaignLevel(index, source);
+          }}
+          onOpenWorkshop={() => {
+            recordLastAction({ mode: "workshop" });
+            setBriefingOpen(false);
+            setScreen("workshop");
+          }}
+          onOpenEditor={() => {
+            recordLastAction({ mode: "editor" });
+            setBriefingOpen(false);
+            setScreen("editor");
+          }}
           onOpenPrivacy={() => setInfoModal("privacy")}
           onOpenCredits={() => setInfoModal("credits")}
           onOpenChangelog={() => setInfoModal("changelog")}
@@ -318,7 +438,11 @@ export default function App() {
       <Suspense fallback={<div className={styles.loadingNotice} role="status">正在载入创意工坊…</div>}>
         <WorkshopScreen
           onBack={() => setScreen("menu")}
-          onOpenEditor={(level) => { setEditorInitialLevel(level); setScreen("editor"); }}
+          onOpenEditor={(level) => {
+            recordLastAction({ mode: "editor", mapName: level?.name });
+            setEditorInitialLevel(level);
+            setScreen("editor");
+          }}
           onPlaytest={(level) => loadCustomLevel(level, "workshop")}
         />
       </Suspense>
@@ -350,9 +474,13 @@ export default function App() {
             loading={loading && !gameReady}
             musicEnabled={musicEnabled}
             soundEnabled={soundEnabled}
+            musicVolume={musicVolume}
+            soundVolume={soundVolume}
             onThemeChange={setTheme}
             onMusicChange={setMusicEnabled}
             onSoundChange={setSoundEnabled}
+            onMusicVolumeChange={setMusicVolume}
+            onSoundVolumeChange={setSoundVolume}
             onDebugChange={setDebugEnabled}
             onExit={() => {
               setBriefingOpen(false);
@@ -364,6 +492,7 @@ export default function App() {
             onLevelComplete={recordCompletion}
             onNextLevel={nextLevel}
             onUnlockAll={unlockAllLevels}
+            onResetFreshPlay={resetFreshPlayTest}
             hasNextLevel={!customRun && activeLevelNumber < campaignLevels.length}
           />
         </div>
@@ -428,7 +557,7 @@ export default function App() {
               sections={privacyPolicy.sections}
             />
           ) : infoModal === "credits" ? (
-            <InfoPage kind="credits" groups={creditGroups} />
+            <InfoPage kind="credits" groups={creditGroups} footnote={creditsFooterNote} />
           ) : infoModal === "changelog" ? (
             <InfoPage kind="changelog" releases={changelogReleases} />
           ) : null}

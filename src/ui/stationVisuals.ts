@@ -1,6 +1,6 @@
 import type { StationGlyph } from "../types/game";
 import type { IconName } from "./Icons";
-export { stationGlyph, supplyColor } from "../lib/stationVisuals";
+export { stationDemandColor, stationGlyph, supplyColor } from "../lib/stationVisuals";
 
 export const stationGlyphIcons: Record<StationGlyph, IconName> = {
   dormitory: "home",

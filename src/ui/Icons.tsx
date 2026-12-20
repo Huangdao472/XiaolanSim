@@ -25,6 +25,7 @@ export type IconName =
   | "download"
   | "settings"
   | "sound"
+  | "soundOff"
   | "sun"
   | "moon"
   | "infinity"
@@ -46,7 +47,15 @@ export type IconName =
   | "undo"
   | "redo"
   | "copy"
-  | "marquee";
+  | "marquee"
+  | "lock"
+  | "star"
+  | "wrench"
+  | "battery"
+  | "grid"
+  | "info"
+  | "hand"
+  | "fast";
 
 interface IconProps extends SVGProps<SVGSVGElement> {
   name: IconName;
@@ -223,6 +232,13 @@ export function Icon({ name, size = 18, ...props }: IconProps) {
           <path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" />
         </svg>
       );
+    case "soundOff":
+      return (
+        <svg {...commonProps}>
+          <path d="M5 10v4h3l4 3V7l-4 3H5Z" />
+          <path d="m16 9.5 5 5M21 9.5l-5 5" />
+        </svg>
+      );
     case "sun":
       return (
         <svg {...commonProps}>
@@ -334,6 +350,66 @@ export function Icon({ name, size = 18, ...props }: IconProps) {
       return (
         <svg {...commonProps}>
           <path d="m15 7 5 5-5 5M19 12h-8a6 6 0 0 0-6 6" />
+        </svg>
+      );
+    case "lock":
+      return (
+        <svg {...commonProps}>
+          <rect x="5" y="10.5" width="14" height="10" rx="2.4" fill="currentColor" fillOpacity="0.16" />
+          <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.4v2.4" />
+        </svg>
+      );
+    case "star":
+      return (
+        <svg {...commonProps}>
+          <path
+            d="m12 3.2 2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.5l6-.8L12 3.2Z"
+            fill="currentColor"
+            stroke="none"
+          />
+        </svg>
+      );
+    case "wrench":
+      return (
+        <svg {...commonProps}>
+          <path d="M14.7 6.3a4 4 0 0 0 5 5L13 18a2.1 2.1 0 1 1-3-3l6.7-6.7Z" />
+          <path d="M14.7 6.3 11 2.6 8.4 5.2l3.7 3.7M4 20l3.4-3.4" />
+        </svg>
+      );
+    case "battery":
+      return (
+        <svg {...commonProps}>
+          <rect x="3" y="7" width="16" height="10" rx="2.2" />
+          <path d="M21 10.5v3" />
+          <path d="m11.5 9-2 3.2h3L10.5 15" />
+        </svg>
+      );
+    case "grid":
+      return (
+        <svg {...commonProps}>
+          <rect x="4" y="4" width="6.5" height="6.5" rx="1.8" />
+          <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8" />
+          <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8" />
+          <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8" />
+        </svg>
+      );
+    case "info":
+      return (
+        <svg {...commonProps}>
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M12 11v5.5M12 7.8h.01" />
+        </svg>
+      );
+    case "hand":
+      return (
+        <svg {...commonProps}>
+          <path d="M9 11V5.2a1.6 1.6 0 0 1 3.2 0V10m0-.6V8.6a1.6 1.6 0 0 1 3.2 0V11m0-1a1.6 1.6 0 0 1 3.2 0v4.2c0 3.6-2.6 6.3-6.2 6.3-2.4 0-3.7-1-5-2.7l-2.6-3.6a1.6 1.6 0 0 1 2.5-2L9 14" />
+        </svg>
+      );
+    case "fast":
+      return (
+        <svg {...commonProps}>
+          <path d="m4 6 7 6-7 6V6ZM13 6l7 6-7 6V6Z" fill="currentColor" stroke="none" />
         </svg>
       );
     default:

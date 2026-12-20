@@ -1,12 +1,14 @@
 import { pointAlongPath, pointAlongPathRightOffset, pointAlongTimedPath, pointAlongTimedPathRightOffset } from "../sim/pathfinding";
 import { stationBikeLimit, stationOccupancy } from "../sim/GameEngine";
-import { stationGlyph, supplyColor } from "../lib/stationVisuals";
+import { stationDemandColor, stationGlyph } from "../lib/stationVisuals";
+import { resolveDemandWeights, type ResolvedDemandWeights } from "../sim/personFlow";
 import { stationGlyphPaths } from "../lib/stationGlyphs";
 import type { EdgeConfig, GameState, LevelConfig, Point, StationConfig, StationGlyph, StationState } from "../types/game";
 
 const WORLD_WIDTH = 1200;
 const WORLD_HEIGHT = 720;
 export const MAX_MAP_ZOOM = 5.0;
+export type MapFitMode = "contain" | "cover";
 
 export type MapTheme = "light" | "dark";
 
@@ -284,6 +286,9 @@ export class MapRenderer {
   private baseLayerKey = "";
   private baseLevel: GameState["level"] | null = null;
   private cachedLevel: LevelConfig | null = null;
+  private cachedDemandKey = "";
+  private cachedDemandBaseRate = 0;
+  private cachedDemandWeights: ResolvedDemandWeights | null = null;
   private stationConfigMap = new Map<string, StationConfig>();
   private stationMinNeighborDist = new Map<string, number>();
   private cachedViewBounds: { x: number; y: number; width: number; height: number } | null = null;
@@ -303,6 +308,7 @@ export class MapRenderer {
   private targetZoom = 1;
   private targetPanX = 0;
   private targetPanY = 0;
+  private fitMode: MapFitMode = "contain";
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -329,9 +335,39 @@ export class MapRenderer {
   }
 
   resetView() {
-    this.targetZoom = 1;
+    this.targetZoom = this.defaultZoom();
     this.targetPanX = 0;
     this.targetPanY = 0;
+  }
+
+  /** Immediately commit target zoom/pan without waiting for easing frames. */
+  snapView() {
+    this.view.zoom = this.targetZoom;
+    this.view.panX = this.targetPanX;
+    this.view.panY = this.targetPanY;
+  }
+
+  /**
+   * "contain" fits the whole campus into the viewport (landscape default).
+   * "cover" zooms in so the map fills a tall portrait viewport; players pan sideways.
+   */
+  setFitMode(mode: MapFitMode) {
+    if (this.fitMode === mode) return;
+    this.fitMode = mode;
+    this.resetView();
+  }
+
+  getFitMode() {
+    return this.fitMode;
+  }
+
+  private defaultZoom() {
+    if (this.fitMode !== "cover") return 1;
+    const widthRatio = this.cssWidth / Math.max(1, this.viewWidth);
+    const heightRatio = this.cssHeight / Math.max(1, this.viewHeight);
+    const contain = Math.min(widthRatio, heightRatio);
+    const cover = Math.max(widthRatio, heightRatio);
+    return Math.max(1, Math.min(MAX_MAP_ZOOM * 0.55, (cover / Math.max(1e-6, contain)) * 0.62));
   }
 
   panBy(dx: number, dy: number) {
@@ -1388,6 +1424,32 @@ export class MapRenderer {
     context.restore();
   }
 
+  private getStationDemand(state: GameState, stationId: string) {
+    const windows = state?.level?.demandWindows;
+    if (!Array.isArray(windows) || typeof state.gameMinute !== "number") return null;
+    let active = null;
+    for (const window of windows) {
+      if (
+        state.gameMinute >= window.startMinute &&
+        state.gameMinute < window.endMinute &&
+        (!active || window.startMinute >= active.startMinute)
+      ) {
+        active = window;
+      }
+    }
+    if (!active) return { outflowRate: 0, inflowRate: 0 };
+    const key = `${state.level.id}|${active.id}|${active.startMinute}|${active.baseRate}`;
+    if (key !== this.cachedDemandKey || this.cachedLevel !== state.level) {
+      this.cachedDemandKey = key;
+      this.cachedDemandBaseRate = active.baseRate;
+      this.cachedDemandWeights = resolveDemandWeights(state.level, active);
+    }
+    return {
+      outflowRate: this.cachedDemandBaseRate * (this.cachedDemandWeights?.originWeights[stationId] ?? 0),
+      inflowRate: this.cachedDemandBaseRate * (this.cachedDemandWeights?.destinationWeights[stationId] ?? 0),
+    };
+  }
+
   private drawStation(
     context: CanvasRenderingContext2D,
     state: GameState,
@@ -1403,7 +1465,7 @@ export class MapRenderer {
       return;
     }
     const bikeLimit = stationBikeLimit(state.level, config.id);
-    const color = supplyColor(station.availableBikes, bikeLimit);
+    const color = stationDemandColor(station, bikeLimit, this.getStationDemand(state, config.id));
     const glyph = stationGlyph(config);
     const compact = this.isCompactStation(station, state, transform.scale);
     const overview = this.isOverviewStation(station, state, transform.scale);

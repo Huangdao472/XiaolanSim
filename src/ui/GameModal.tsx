@@ -110,7 +110,12 @@ export function GameModal({
 
         <footer className={styles.footer}>
           <p>{view.footerNote ?? ""}</p>
-          <button type="button" data-sfx="none" onClick={() => !closing && onClose()}>
+          <button
+            type="button"
+            data-sfx="none"
+            className="mg-btn mg-btn--sm"
+            onClick={() => !closing && onClose()}
+          >
             {view.confirmLabel}
           </button>
         </footer>
