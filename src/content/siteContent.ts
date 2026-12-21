@@ -9,6 +9,7 @@ export interface CreditEntry {
   role: string;
   note?: string;
   href?: string;
+  logo?: string;
 }
 
 export interface CreditGroup {
@@ -24,7 +25,7 @@ export interface ChangelogRelease {
   changes: string[];
 }
 
-export const appVersion = "0.2.5";
+export const appVersion = "0.2.6";
 
 export const privacyPolicy = {
   updatedAt: "2026-12-05",
@@ -65,7 +66,12 @@ export const creditGroups: CreditGroup[] = [
   {
     heading: "项目与制作",
     entries: [
-      { name: "黄导", role: "游戏设计、运营逻辑与开发", href: "https://hd.berorg.com" },
+      {
+        name: "黄导",
+        role: "游戏设计、运营逻辑与开发",
+        href: "https://hd.berorg.com",
+        logo: "images/hd-logo.png",
+      },
     ],
   },
   {
@@ -73,7 +79,7 @@ export const creditGroups: CreditGroup[] = [
     entries: [
       { name: "7MA、中国海洋大学", role: "项目灵感来源" },
       { name: "好好", role: "支持、试玩与陪伴" },
-      { name: "曈、高同学、绷绷炸弹...", role: "试玩与问题反馈" },
+      { name: "曈、火星胖能猫yu、高同学、绷绷炸弹...", role: "试玩与问题反馈" },
     ],
   },
 ];
@@ -82,6 +88,20 @@ export const creditsFooterNote =
   "感谢这个伟大的时代，感谢AI的蓬勃发展，让想法能够轻易地落地为现实。";
 
 export const changelogReleases: ChangelogRelease[] = [
+  {
+    version: "0.2.6",
+    date: "2026-12-21",
+    title: "开屏品牌动效、互动式新手教学与多车操控打磨",
+    summary:
+      "新增首屏优先加载的品牌开屏动画，升级支持动效演示与真实点击体验的新手教学，全面换装共享电动自行车图标与行驶动态徽标，并优化多车调度面板操作流畅度与桌面端提示显示。",
+    changes: [
+      "品牌开屏动画与标识展示：新增首屏即时呈现的极简开屏动画，以黄导 HD 标志与「小蓝调度员」为主体，在后台静默加载应用资源并至少展示 2 秒后平滑进入主菜单；同步在鸣谢页中展示黄导品牌 Logo。",
+      "互动式动效新手教学：全面润色教学文案并内置潮汐流向、站牌三色、拖车搬运与维修工演示动画；在介绍站点、时间目标、客流情报、拖车与工人面板时支持直接点击真实界面体验，操作完成后即时点亮完成反馈且面板与引导卡片互不遮挡。",
+      "共享电动自行车视觉升级：将网页图标、加载车与全局单车 SVG 统一改为共享电动自行车造型，并将主菜单顶部徽标升级为带路面滚动、车轮旋转与前灯微光的持续前进动效。",
+      "连贯操控与多车零滚动条布局：拖车、工人与站点面板在发起调度后默认保持开启，并支持一键切换下一辆空闲拖车或工人；多车与多工切换升级为无滚动条自适应等分网格；统一各面板内同级操作按钮（如载运 / 空车移动、调车 / 派工人、选站维护 / 速派）的等宽视觉样式。",
+      "设置精简与桌面端提示修复：默认隐藏设置页中的调试功能入口使常规设置更简洁；将调度操作提示统一置于顶部 HUD 正下方并修复桌面宽屏下提示条被纵向拉伸的显示异常。",
+    ],
+  },
   {
     version: "0.2.5",
     date: "2026-12-21",

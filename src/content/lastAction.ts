@@ -34,6 +34,7 @@ export function resetFreshPlayTest(): void {
         STORAGE_KEY,
         TUTORIAL_PLAYED_KEY,
         "xiaolan-debug",
+        "xiaolan-debug-unlocked",
       ];
       for (let i = 0; i < localStorage.length; i += 1) {
         const key = localStorage.key(i);

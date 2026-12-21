@@ -107,9 +107,14 @@ export function Icon({ name, size = 18, ...props }: IconProps) {
     case "bike":
       return (
         <svg {...commonProps}>
-          <circle cx="6" cy="16.5" r="3.5" />
-          <circle cx="18" cy="16.5" r="3.5" />
-          <path d="m6 16.5 4-7h4l2.3 7M10 9.5h5M9 13h6M12 7.2h3" />
+          {/* 共享电动自行车：宽胎、U型踏板电池仓、直立车把与前筐 */}
+          <circle cx="6.2" cy="17.2" r="3" />
+          <circle cx="18" cy="17.2" r="3" />
+          <path d="M4.2 13.6c1.1-1.3 3.4-1.3 4.6 0l1.4 2.9h4.6l1.5-8.7h2.4" />
+          <path d="M16.1 10.6 18 17.2" />
+          <path d="M5.2 10.2h4.8" />
+          <path d="M17.2 10h3.1l-.6 3h-2.8" />
+          <path d="M11.6 14.3h2.1" />
         </svg>
       );
     case "coin":

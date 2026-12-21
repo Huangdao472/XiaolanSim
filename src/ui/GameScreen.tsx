@@ -23,6 +23,7 @@ interface GameScreenProps {
   levelNumber: number;
   theme: MapTheme;
   debugEnabled: boolean;
+  debugEntryUnlocked?: boolean;
   loading: boolean;
   musicEnabled: boolean;
   soundEnabled: boolean;
@@ -60,6 +61,7 @@ export function GameScreen({
   levelNumber,
   theme,
   debugEnabled,
+  debugEntryUnlocked = false,
   loading,
   musicEnabled,
   soundEnabled,
@@ -143,8 +145,16 @@ export function GameScreen({
   const objectiveButtonRef = useRef<HTMLButtonElement | null>(null);
   const topControlsRef = useRef<HTMLDivElement | null>(null);
   const voiceDockRef = useRef<HTMLButtonElement | null>(null);
+  const intelDockRef = useRef<HTMLButtonElement | null>(null);
   const truckButtonRef = useRef<HTMLButtonElement | null>(null);
   const workerButtonRef = useRef<HTMLButtonElement | null>(null);
+  const [tutorialDone, setTutorialDone] = useState({
+    station: false,
+    mission: false,
+    intel: false,
+    truck: false,
+    worker: false,
+  });
   const [hudResourceWrapped, setHudResourceWrapped] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth < 540 : false,
   );
@@ -331,12 +341,37 @@ export function GameScreen({
   }, [engine]);
 
   useEffect(() => {
-    if (loading) {
+    if (loading || showTutorial) {
       engine.setPaused(true);
-    } else if (state.status === "playing" && !showTutorial) {
+    } else if (state.status === "playing") {
       engine.setPaused(false);
     }
   }, [engine, loading, showTutorial, state.status]);
+
+  // 实时监测新手教学中的动手体验步骤，玩家点开对应真实界面后立即给出正向反馈
+  useEffect(() => {
+    if (!showTutorial) return;
+    setTutorialDone((prev) => {
+      const next = {
+        station: prev.station || Boolean(selectedStationId),
+        mission: prev.mission || missionOpen,
+        intel: prev.intel || tutorialOpen,
+        truck: prev.truck || truckPanelOpen,
+        worker: prev.worker || workerPanelOpen,
+      };
+      if (
+        next.station === prev.station &&
+        next.mission === prev.mission &&
+        next.intel === prev.intel &&
+        next.truck === prev.truck &&
+        next.worker === prev.worker
+      ) {
+        return prev;
+      }
+      audioManager.playSfx("task");
+      return next;
+    });
+  }, [showTutorial, selectedStationId, missionOpen, tutorialOpen, truckPanelOpen, workerPanelOpen]);
 
   useEffect(() => {
     let lastSavedSignature = "";
@@ -573,13 +608,14 @@ export function GameScreen({
       notify("该拖车正在执行任务", "error");
       return;
     }
+    if (dispatchMode === "moveTarget") {
+      cancelDispatch();
+      return;
+    }
     setSelectedStationId(null);
-    setTruckPanelOpen(false);
     setWorkerPanelOpen(false);
-    closeTopPopovers();
     setDispatchMode("moveTarget");
     setDispatchSourceId(selectedUnit.stationId);
-    notify("请点击地图上的目标站点");
   };
 
   const beginTransferFromTruck = () => {
@@ -588,13 +624,14 @@ export function GameScreen({
       notify("该拖车正在执行任务", "error");
       return;
     }
+    if (dispatchMode === "pickTarget") {
+      cancelDispatch();
+      return;
+    }
     setSelectedStationId(null);
-    setTruckPanelOpen(false);
     setWorkerPanelOpen(false);
-    closeTopPopovers();
     setDispatchSourceId(selectedUnit.stationId);
     setDispatchMode("pickTarget");
-    notify(`托运 ${transferQuantity} 辆：请点击终点站点`);
   };
 
   const beginWorkerMaintenance = () => {
@@ -603,12 +640,13 @@ export function GameScreen({
       notify("维修工人正在执行其他任务", "error");
       return;
     }
+    if (maintenanceTarget) {
+      cancelDispatch();
+      return;
+    }
     setSelectedStationId(null);
-    setWorkerPanelOpen(false);
     setTruckPanelOpen(false);
-    closeTopPopovers();
     setMaintenanceTarget(true);
-    notify("请点击需要维护的站点");
   };
 
   const dispatchWorkerDirectly = (stationId: string) => {
@@ -625,8 +663,6 @@ export function GameScreen({
     notify(result.message, result.ok ? "success" : "error");
     if (result.ok) {
       resetSelection();
-      setSelectedStationId(null);
-      setWorkerPanelOpen(false);
       refresh((value) => value + 1);
     }
   };
@@ -646,7 +682,6 @@ export function GameScreen({
     const result = engine.issueEmptyMove(selectedStationId, candidate.id);
     notify(result.message, result.ok ? "success" : "error");
     resetSelection();
-    setSelectedStationId(null);
     refresh((value) => value + 1);
   };
 
@@ -665,7 +700,6 @@ export function GameScreen({
       }
       setTruckPanelOpen(false);
       setWorkerPanelOpen(false);
-      closeTopPopovers();
     }
     if (stationId === "tinghai") setViewedDorm(true);
 
@@ -675,7 +709,6 @@ export function GameScreen({
         notify(result.message, result.ok ? "success" : "error");
         if (result.ok) {
           resetSelection();
-          setSelectedStationId(null);
           refresh((value) => value + 1);
         }
       }
@@ -709,7 +742,6 @@ export function GameScreen({
       notify(result.message, result.ok ? "success" : "error");
       if (result.ok) {
         resetSelection();
-        setSelectedStationId(null);
         refresh((value) => value + 1);
       }
       return;
@@ -724,7 +756,6 @@ export function GameScreen({
       notify(result.message, result.ok ? "success" : "error");
       if (result.ok) {
         resetSelection();
-        setSelectedStationId(null);
         refresh((value) => value + 1);
       }
     }
@@ -890,86 +921,115 @@ export function GameScreen({
   const tutorialSteps: TutorialTourStep[] = [
     {
       eyebrow: "玩法速览",
-      title: "认识小蓝调度员",
-      description: "你将担任校园共享单车调度员，在早中晚潮汐客流中保持各站点借车顺畅、还车不堵。",
+      title: "欢迎上岗，小蓝调度员！",
+      demo: "tide",
+      description: "你将负责全校共享电动车的潮汐调度，让同学们想借有车、骑完有位，平稳值班至闭馆冲击五星。",
       highlights: [
-        { label: "潮汐客流", text: "上课宿舍涌向教学区，饭点与放学向食堂和宿舍回流。" },
-        { label: "借还危机", text: "无车可借会引发久等投诉，车位满员会堵住学生还车。" },
-        { label: "五星目标", text: "守住资金、投诉与合规三条底线，平稳运营至收班结算。" },
+        { label: "潮汐客流", text: "早八宿舍涌向教学区，饭点与放学向食堂、宿舍集中回流。" },
+        { label: "借还危机", text: "无车可借会引发久等投诉，车位爆满则会堵住学生还车。" },
+        { label: "五星考核", text: "兼顾资金、投诉与校方合规，撑过全天班次即算通关。" },
       ],
       placement: "center",
     },
     {
       eyebrow: "核心玩法",
-      title: "调度三步循环",
-      description: "平峰提前预置车辆，高峰精准补位救急，灵活配合拖车与维修工稳住校园路网。",
+      title: "三步稳住校园路网",
+      demo: "colors",
+      description: "不必等堵车再救火——看懂预警色、提前预调，再用拖车与维修工配合，就能从容应对高峰。",
       highlights: [
-        { label: "看需求色", text: "站点按实时客流动态变色：绿平稳、黄偏紧、红告急。" },
-        { label: "拖车调运", text: "将闲置站单车成批运往高需求站，单趟可调 0–20 辆。" },
-        { label: "工人维保", text: "派维修工驻站补电并疏通还车故障，及时化解拥堵。" },
+        { label: "看需求色", text: "站点颜色随实时客流动态变化：绿平稳、黄偏紧、红告急。" },
+        { label: "拖车转运", text: "从富余站装车补给紧缺站，单趟可灵活选择 0–20 辆。" },
+        { label: "工人维保", text: "派维修工驻站补电与疏通还车故障，避免拥堵连片扩散。" },
       ],
-      detail: "接下来快速认识各项界面控件，完成后即可开始你的第一天值班。",
+      detail: "接下来通过几步真实的动手点击，30 秒摸透所有界面控件！",
       placement: "center",
     },
     {
-      eyebrow: "界面指引",
-      title: "校园地图",
-      description: "单指拖动平移，双指或右侧按钮缩放；点击任意站点可查看实时库存与需求。",
-      detail: "站点颜色按当前客流需求动态变化：绿色平稳、黄色偏紧、红色急需补车或清车。",
-      placement: "center",
+      eyebrow: "动手体验",
+      title: "点开站点看详情",
+      description: "校园地图支持单指拖动与双指缩放；点击任意站点就能立刻查看库存、排队与借还流向。",
+      interactive: true,
+      actionPrompt: "试着点击地图上的「听海」或「教学」站点看看实时数据",
+      completed: tutorialDone.station,
+      completedHint: "干得漂亮！下方已弹出站点详情卡，可随时一键呼叫拖车或工人。",
+      placement: "top-card",
       target: () => mapStageRef.current?.querySelector("canvas") ?? null,
     },
     {
-      eyebrow: "界面指引",
-      title: "时段与任务",
-      description: "左上角显示校园时间、当前客流阶段与班次进度，点击可展开任务目标。",
-      detail: "结算分数由资金 40%、投诉 35% 和合规 25% 组成，最高五星。",
-      placement: "bottom",
+      eyebrow: "动手体验",
+      title: "查看时段与任务",
+      description: "左上角实时显示校园时钟、当前潮汐阶段与班次进度条，点它即可核对本关目标。",
+      interactive: true,
+      actionPrompt: "点一下左上角时钟胶囊，展开本关任务目标清单",
+      completed: tutorialDone.mission,
+      completedHint: "已展开任务清单！结算分数由资金 40%、投诉 35% 与合规 25% 组成。",
+      placement: "bottom-card",
       target: () => objectiveButtonRef.current,
     },
     {
       eyebrow: "界面指引",
-      title: "运营指标",
-      description: "顶部中间实时展示运营资金、万能圈投诉值与校方合规分。",
-      detail: "投诉持续超限 20 分钟才会触发整改结束，提前预调即可稳定局势。",
+      title: "守住三条运营底线",
+      description: "顶部三枚胶囊分别展示运营资金、万能圈吐槽值与校方合规分。",
+      detail: "吐槽值持续超限 20 分钟才会触发整改，遇到红灯及时派车就能稳稳压回安全线。",
       placement: "bottom",
       target: () => statusDockRef.current,
     },
     {
       eyebrow: "界面指引",
-      title: "暂停与倍速",
-      description: "右上角可随时暂停、切换 1×/2×/4× 倍速或打开设置。",
-      detail: "善用平峰期倍速预置车辆，高峰期可暂停从容思考调度路线。",
+      title: "随时暂停与变速",
+      description: "右上角可随时暂停、切换 1× / 2× / 4× 倍速或调整音量与深色外观。",
+      detail: "平峰期可开倍速提前布车，高峰期随时点暂停从容规划多车路线。",
       placement: "bottom",
       target: () => topControlsRef.current,
     },
     {
-      eyebrow: "界面指引",
-      title: "反馈与情报",
-      description: "右侧工具栏可随时展开同学反馈、客流情报、调度日志与全景切换。",
-      detail: "学生等车满 8 分钟会取消等待，记得留意高需求站点的实时动态。",
-      placement: "auto",
-      target: () => voiceDockRef.current,
+      eyebrow: "动手体验",
+      title: "展开实时客流情报",
+      description: "右侧工具栏汇总了同学反馈、全校客流情报、调度记录以及竖屏全景/近景一键切换。",
+      interactive: true,
+      actionPrompt: "点一下右侧「情报」按钮，一眼看清全校借还热力排序",
+      completed: tutorialDone.intel,
+      completedHint: "已打开客流情报！点击列表中的任意站点可直接定位并调派。",
+      placement: "bottom-card",
+      target: () => intelDockRef.current,
     },
     {
-      eyebrow: "界面指引",
-      title: "拖车调度",
-      description: "点击底部拖车入口，调节托运数量并点击地图目标站完成跨站调运。",
-      detail: "支持一键预设 0–20 辆，面板内直接显示所在站可用库存。",
-      placement: "top",
+      eyebrow: "动手体验",
+      title: "打开拖车调度条",
+      demo: "truck",
+      description: "拖车是跨站搬运运力的主力：调节好托运数量后点「载运」，再点地图终点站即可发车；也可以直接「空车移动」。",
+      interactive: true,
+      actionPrompt: "点一下底部「拖车」入口，看看快捷数量预设与多车切换条",
+      completed: tutorialDone.truck,
+      completedHint: "已打开拖车面板！可以拖动滑杆或点选 5/10/15/满20 试试手感。",
+      placement: "top-card",
       target: () => truckButtonRef.current,
     },
     {
-      eyebrow: "界面指引",
-      title: "维修工人",
-      description: "底部右侧可派遣维修工人驻站补电并疏通还车积压，点击下方即可正式值班。",
-      detail: "工人驻站占 1 个车位；站点满位时需先由拖车移走车辆。",
-      placement: "top",
+      eyebrow: "动手体验",
+      title: "认识维修工人",
+      demo: "worker",
+      description: "维修工负责为低电车补电并疏通还车受阻，记得工人驻站会占 1 个车位（满站时先用拖车清走几辆）。",
+      interactive: true,
+      actionPrompt: "点一下底部「工人」入口体验维保面板，或直接点「开始运营」开班",
+      completed: tutorialDone.worker,
+      completedHint: "全部摸透啦！点击下方「开始运营」，开启你的第一天校园值班！",
+      placement: "top-card",
       target: () => workerButtonRef.current,
     },
   ];
 
+  const handleTutorialStepChange = (nextStep: number) => {
+    closeTopPopovers();
+    closeBottomControls();
+    resetSelection();
+    setTutorialStep(nextStep);
+  };
+
   const finishTutorial = () => {
+    closeTopPopovers();
+    closeBottomControls();
+    resetSelection();
     setShowTutorial(false);
     engine.setPaused(false);
     audioManager.playSfx("task");
@@ -981,9 +1041,9 @@ export function GameScreen({
   const anyTopInfoOpen = missionOpen || tutorialOpen || logsOpen || voiceOpen;
   const anyOverlayOpen = anyBottomControlOpen || anyTopInfoOpen;
 
-  // 顶部居中统一快讯：优先展示新同学反馈，其次展示最新调度动态（绝不再出现在左下角）
+  // 顶部居中统一快讯：优先展示新同学反馈，其次展示最新调度动态（绝不与选点栏或 Toast 重叠）
   const activeBannerNotice =
-    !anyTopInfoOpen && dispatchMode === "idle" && !maintenanceTarget
+    !anyTopInfoOpen && !toast && dispatchMode === "idle" && !maintenanceTarget
       ? voiceToastVisible && latestVoice
         ? {
             kind: "voice" as const,
@@ -1215,6 +1275,7 @@ export function GameScreen({
           </button>
 
           <button
+            ref={intelDockRef}
             type="button"
             className={`${styles.railBtn} ${tutorialOpen ? styles.railBtnActive : ""}`}
             onClick={() => {
@@ -1351,7 +1412,6 @@ export function GameScreen({
                     key={item.config.id}
                     className={styles.intelRow}
                     onClick={() => {
-                      setTutorialOpen(false);
                       handleSelectStation(item.config.id);
                     }}
                   >
@@ -1518,14 +1578,14 @@ export function GameScreen({
 
             <div className={styles.compactActions}>
               {selectedUnitsHere.length === 0 ? (
-                <button type="button" className={`${styles.miniBtnPrimary} ${styles.btnMain}`} onClick={beginEmptyMoveToStation}>
+                <button type="button" className={styles.miniBtnPeer} onClick={beginEmptyMoveToStation}>
                   <Icon name="truck" size={14} />
                   空车来此
                 </button>
               ) : (
                 <button
                   type="button"
-                  className={`${styles.miniBtnPrimary} ${styles.btnMain}`}
+                  className={styles.miniBtnPeer}
                   onClick={() => {
                     setSelectedUnitId(selectedUnitsHere[0]!.id);
                     setSelectedStationId(null);
@@ -1540,14 +1600,10 @@ export function GameScreen({
               {hasIdleWorkerElsewhere && (
                 <button
                   type="button"
-                  className={
-                    selectedStation.lowBatteryBikes + selectedStation.blockedReturning > 0
-                      ? styles.miniBtnTint
-                      : styles.miniBtnWhite
-                  }
+                  className={styles.miniBtnPeer}
                   onClick={() => dispatchWorkerDirectly(selectedConfig.id)}
                 >
-                  <Icon name="wrench" size={13} />
+                  <Icon name="wrench" size={14} />
                   派工人
                 </button>
               )}
@@ -1555,218 +1611,336 @@ export function GameScreen({
           </section>
         )}
 
-        {/* ===== 超精简拖车控制条（仅 ~108px 高度） ===== */}
-        {truckPanelOpen && (
+        {/* ===== 超精简拖车控制条（多车无滚动条自适应网格 + 操作后保持开启） ===== */}
+        {truckPanelOpen && selectedUnit && (
           <section className={styles.compactControlCard} role="dialog" aria-label="拖车调度面板">
-            <header className={styles.controlBarHead}>
-              <div className={styles.unitPills} aria-label="拖车列表">
-                {state.units.map((unit, index) => (
-                  <button
-                    type="button"
-                    key={unit.id}
-                    className={unit.id === selectedUnitId ? styles.unitPillActive : styles.unitPill}
-                    onClick={() => setSelectedUnitId(unit.id)}
-                  >
-                    <i className={unit.status === "idle" ? styles.dotIdle : styles.dotBusy} />
-                    <span>{String(index + 1).padStart(2, "0")}</span>
-                    <b>{state.level.stations.find((station) => station.id === unit.stationId)?.shortName ?? "在途"}</b>
-                  </button>
-                ))}
-              </div>
-              {!task && truckStationState ? (
-                <span className={styles.stockChip} title="拖车所在站可用单车">
-                  存{truckStationState.availableBikes}
-                </span>
-              ) : null}
-              <button
-                type="button"
-                data-sfx="none"
-                className={styles.closeMini}
-                onClick={() => setTruckPanelOpen(false)}
-                aria-label="关闭拖车面板"
-              >
-                <Icon name="close" size={13} />
-              </button>
-            </header>
-
-            {!task ? (
-              <>
-                <div className={styles.inlineSliderRow}>
-                  <button
-                    type="button"
-                    className={styles.stepMiniBtn}
-                    onClick={() => setUnitQuantity(Math.floor((transferQuantity - 1) / 5) * 5)}
-                    disabled={transferQuantity <= 0}
-                    aria-label="减少托运数量"
-                  >
-                    −
-                  </button>
-                  <input
-                    type="range"
-                    min="0"
-                    max={MAX_TRANSFER_QUANTITY}
-                    step="1"
-                    value={transferQuantity}
-                    aria-label="拖车托运数量"
-                    className={styles.loadSlider}
-                    style={{ "--load-percent": `${(transferQuantity / MAX_TRANSFER_QUANTITY) * 100}%` } as CSSProperties}
-                    onChange={(event) => setUnitQuantity(Number(event.target.value))}
-                  />
-                  <button
-                    type="button"
-                    className={styles.stepMiniBtn}
-                    onClick={() => setUnitQuantity(Math.ceil((transferQuantity + 1) / 5) * 5)}
-                    disabled={transferQuantity >= MAX_TRANSFER_QUANTITY}
-                    aria-label="增加托运数量"
-                  >
-                    +
-                  </button>
-                  <strong className={styles.loadQtyBadge} title={truckStationState && transferQuantity > truckStationState.availableBikes ? `实装 ${actualLoadCount} 辆` : undefined}>
-                    {transferQuantity}辆
-                  </strong>
-                </div>
-
-                <div className={styles.quickPresets} aria-label="快捷托运数量">
-                  {TRANSFER_PRESETS.map((qty) => (
+            {(() => {
+              const unitIndex = Math.max(0, state.units.findIndex((item) => item.id === selectedUnit.id));
+              const nextIdleUnit = state.units.find(
+                (item) => item.id !== selectedUnit.id && item.status === "idle",
+              );
+              const cycleUnit = (delta: number) => {
+                if (state.units.length <= 1) return;
+                const nextIdx = (unitIndex + delta + state.units.length) % state.units.length;
+                setSelectedUnitId(state.units[nextIdx]!.id);
+              };
+              return (
+                <>
+                  <header className={styles.controlBarHead}>
+                    {state.units.length > 1 && (
+                      <button
+                        type="button"
+                        className={styles.navUnitBtn}
+                        onClick={() => cycleUnit(-1)}
+                        aria-label="上一辆拖车"
+                      >
+                        ‹
+                      </button>
+                    )}
+                    <div className={styles.activeUnitSummary}>
+                      <i className={selectedUnit.status === "idle" ? styles.dotIdle : styles.dotBusy} />
+                      <strong>{String(unitIndex + 1).padStart(2, "0")}号</strong>
+                      <span>{truckStation?.shortName ?? "在途"}</span>
+                    </div>
+                    {state.units.length > 1 && (
+                      <button
+                        type="button"
+                        className={styles.navUnitBtn}
+                        onClick={() => cycleUnit(1)}
+                        aria-label="下一辆拖车"
+                      >
+                        ›
+                      </button>
+                    )}
+                    {!task && truckStationState ? (
+                      <span className={styles.stockChip} title="拖车所在站可用电动车">
+                        存{truckStationState.availableBikes}
+                      </span>
+                    ) : null}
                     <button
                       type="button"
-                      key={qty}
-                      className={transferQuantity === qty ? styles.presetActive : styles.presetChip}
-                      onClick={() => setUnitQuantity(qty)}
-                    >
-                      {qty === 0 ? "空车" : qty === MAX_TRANSFER_QUANTITY ? `满${qty}` : `${qty}辆`}
-                    </button>
-                  ))}
-                </div>
-
-                <div className={styles.compactActions}>
-                  <button
-                    type="button"
-                    className={`${styles.miniBtnPrimary} ${styles.btnMain}`}
-                    onClick={beginTransferFromTruck}
-                    disabled={selectedUnit?.status !== "idle" || transferQuantity <= 0}
-                  >
-                    <Icon name="truck" size={14} />
-                    调运{truckStationState && transferQuantity > truckStationState.availableBikes ? ` ${actualLoadCount}/${transferQuantity}辆` : ` ${transferQuantity}辆`}
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.miniBtnWhite}
-                    onClick={beginEmptyMove}
-                    disabled={selectedUnit?.status !== "idle"}
-                  >
-                    <Icon name="route" size={13} />
-                    空车
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div className={styles.compactTaskBox}>
-                <div className={styles.compactTaskRow}>
-                  <strong>
-                    {state.level.stations.find((station) => station.id === task.sourceId)?.shortName}
-                    <Icon name="arrow" size={12} />
-                    {state.level.stations.find((station) => station.id === task.targetId)?.shortName}
-                  </strong>
-                  <span>
-                    {taskPhaseLabel}·{task.kind === "transfer" ? `${task.loadedCount || task.requestedCount}辆` : "空驶"}·{Math.max(1, Math.ceil(task.phaseMinutesRemaining))}分
-                  </span>
-                  {task.phase === "loading" && (
-                    <button
-                      type="button"
-                      className={styles.cancelTaskLink}
+                      data-sfx="none"
+                      className={styles.closeMini}
                       onClick={() => {
-                        const result = engine.cancelTruckTask(selectedUnit?.id);
-                        notify(result.message, result.ok ? "info" : "error");
-                        refresh((value) => value + 1);
+                        setTruckPanelOpen(false);
+                        if (dispatchMode !== "idle") cancelDispatch();
                       }}
+                      aria-label="关闭拖车面板"
                     >
-                      取消
+                      <Icon name="close" size={13} />
                     </button>
+                  </header>
+
+                  {state.units.length > 1 && (
+                    <div className={styles.unitGrid} role="tablist" aria-label="切换拖车">
+                      {state.units.map((unit, index) => (
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={unit.id === selectedUnit.id}
+                          key={unit.id}
+                          className={unit.id === selectedUnit.id ? styles.unitGridActive : styles.unitGridItem}
+                          onClick={() => setSelectedUnitId(unit.id)}
+                          title={`${String(index + 1).padStart(2, "0")}号 · ${state.level.stations.find((s) => s.id === unit.stationId)?.shortName ?? "在途"}`}
+                        >
+                          <i className={unit.status === "idle" ? styles.dotIdle : styles.dotBusy} />
+                          <span>{String(index + 1).padStart(2, "0")}</span>
+                        </button>
+                      ))}
+                    </div>
                   )}
-                </div>
-                <div className={styles.taskBar}><i style={{ width: `${taskProgress}%` }} /></div>
-              </div>
-            )}
+
+                  {!task ? (
+                    <>
+                      <div className={styles.inlineSliderRow}>
+                        <button
+                          type="button"
+                          className={styles.stepMiniBtn}
+                          onClick={() => setUnitQuantity(Math.floor((transferQuantity - 1) / 5) * 5)}
+                          disabled={transferQuantity <= 0}
+                          aria-label="减少托运数量"
+                        >
+                          −
+                        </button>
+                        <input
+                          type="range"
+                          min="0"
+                          max={MAX_TRANSFER_QUANTITY}
+                          step="1"
+                          value={transferQuantity}
+                          aria-label="拖车托运数量"
+                          className={styles.loadSlider}
+                          style={{ "--load-percent": `${(transferQuantity / MAX_TRANSFER_QUANTITY) * 100}%` } as CSSProperties}
+                          onChange={(event) => setUnitQuantity(Number(event.target.value))}
+                        />
+                        <button
+                          type="button"
+                          className={styles.stepMiniBtn}
+                          onClick={() => setUnitQuantity(Math.ceil((transferQuantity + 1) / 5) * 5)}
+                          disabled={transferQuantity >= MAX_TRANSFER_QUANTITY}
+                          aria-label="增加托运数量"
+                        >
+                          +
+                        </button>
+                        <strong className={styles.loadQtyBadge} title={truckStationState && transferQuantity > truckStationState.availableBikes ? `实装 ${actualLoadCount} 辆` : undefined}>
+                          {transferQuantity}辆
+                        </strong>
+                      </div>
+
+                      <div className={styles.quickPresets} aria-label="快捷托运数量">
+                        {TRANSFER_PRESETS.map((qty) => (
+                          <button
+                            type="button"
+                            key={qty}
+                            className={transferQuantity === qty ? styles.presetActive : styles.presetChip}
+                            onClick={() => setUnitQuantity(qty)}
+                          >
+                            {qty === 0 ? "空车" : qty === MAX_TRANSFER_QUANTITY ? `满${qty}` : `${qty}辆`}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className={styles.compactActions}>
+                        <button
+                          type="button"
+                          className={dispatchMode === "pickTarget" ? styles.miniBtnPeerActive : styles.miniBtnPeer}
+                          onClick={beginTransferFromTruck}
+                          disabled={selectedUnit.status !== "idle" || transferQuantity <= 0}
+                        >
+                          <Icon name="truck" size={14} />
+                          {dispatchMode === "pickTarget"
+                            ? "选终点站…"
+                            : `载运${truckStationState && transferQuantity > truckStationState.availableBikes ? ` ${actualLoadCount}/${transferQuantity}辆` : ` ${transferQuantity}辆`}`}
+                        </button>
+                        <button
+                          type="button"
+                          className={dispatchMode === "moveTarget" ? styles.miniBtnPeerActive : styles.miniBtnPeer}
+                          onClick={beginEmptyMove}
+                          disabled={selectedUnit.status !== "idle"}
+                        >
+                          <Icon name="route" size={14} />
+                          {dispatchMode === "moveTarget" ? "选终点站…" : "空车移动"}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <div className={styles.compactTaskBox}>
+                      <div className={styles.compactTaskRow}>
+                        <strong>
+                          {state.level.stations.find((station) => station.id === task.sourceId)?.shortName}
+                          <Icon name="arrow" size={12} />
+                          {state.level.stations.find((station) => station.id === task.targetId)?.shortName}
+                        </strong>
+                        <span>
+                          {taskPhaseLabel}·{task.kind === "transfer" ? `${task.loadedCount || task.requestedCount}辆` : "空驶"}·{Math.max(1, Math.ceil(task.phaseMinutesRemaining))}分
+                        </span>
+                        {task.phase === "loading" && (
+                          <button
+                            type="button"
+                            className={styles.cancelTaskLink}
+                            onClick={() => {
+                              const result = engine.cancelTruckTask(selectedUnit.id);
+                              notify(result.message, result.ok ? "info" : "error");
+                              refresh((value) => value + 1);
+                            }}
+                          >
+                            取消
+                          </button>
+                        )}
+                      </div>
+                      <div className={styles.taskBar}><i style={{ width: `${taskProgress}%` }} /></div>
+                      {nextIdleUnit && (
+                        <button
+                          type="button"
+                          className={styles.nextIdleBtn}
+                          onClick={() => setSelectedUnitId(nextIdleUnit.id)}
+                        >
+                          <i className={styles.dotIdle} />
+                          切换空闲拖车 {String(state.units.findIndex((u) => u.id === nextIdleUnit.id) + 1).padStart(2, "0")}号
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </section>
         )}
 
-        {/* ===== 超精简维修工人控制条（仅 ~76px 高度） ===== */}
-        {workerPanelOpen && (
+        {/* ===== 超精简维修工人控制条（多工无滚动条自适应网格 + 操作后保持开启） ===== */}
+        {workerPanelOpen && selectedWorker && (
           <section className={styles.compactControlCard} role="dialog" aria-label="维修工人面板">
-            <header className={styles.controlBarHead}>
-              <div className={styles.unitPills} aria-label="维修工人列表">
-                {state.workers.map((worker, index) => (
-                  <button
-                    type="button"
-                    key={worker.id}
-                    className={worker.id === selectedWorkerId ? styles.unitPillActive : styles.unitPill}
-                    onClick={() => setSelectedWorkerId(worker.id)}
-                  >
-                    <i className={worker.status === "idle" ? styles.dotIdle : styles.dotBusy} />
-                    <span>{String(index + 1).padStart(2, "0")}</span>
-                    <b>
-                      {worker.task
-                        ? "在途"
-                        : state.level.stations.find((station) => station.id === worker.stationId)?.shortName ?? "待命"}
-                    </b>
-                  </button>
-                ))}
-              </div>
-              {!workerTask && workerStationState ? (
-                <span className={styles.stockChip} title="所在站低电量与受阻还车">
-                  电{workerStationState.lowBatteryBikes}/阻{Math.round(workerStationState.blockedReturning)}
-                </span>
-              ) : null}
-              <button
-                type="button"
-                data-sfx="none"
-                className={styles.closeMini}
-                onClick={() => setWorkerPanelOpen(false)}
-                aria-label="关闭工人面板"
-              >
-                <Icon name="close" size={13} />
-              </button>
-            </header>
+            {(() => {
+              const workerIndex = Math.max(0, state.workers.findIndex((item) => item.id === selectedWorker.id));
+              const nextIdleWorker = state.workers.find(
+                (item) => item.id !== selectedWorker.id && item.status === "idle",
+              );
+              const cycleWorker = (delta: number) => {
+                if (state.workers.length <= 1) return;
+                const nextIdx = (workerIndex + delta + state.workers.length) % state.workers.length;
+                setSelectedWorkerId(state.workers[nextIdx]!.id);
+              };
+              return (
+                <>
+                  <header className={styles.controlBarHead}>
+                    {state.workers.length > 1 && (
+                      <button
+                        type="button"
+                        className={styles.navUnitBtn}
+                        onClick={() => cycleWorker(-1)}
+                        aria-label="上一位工人"
+                      >
+                        ‹
+                      </button>
+                    )}
+                    <div className={styles.activeUnitSummary}>
+                      <i className={selectedWorker.status === "idle" ? styles.dotIdle : styles.dotBusy} />
+                      <strong>{String(workerIndex + 1).padStart(2, "0")}号</strong>
+                      <span>
+                        {selectedWorker.task
+                          ? "在途"
+                          : workerStation?.shortName ?? "待命"}
+                      </span>
+                    </div>
+                    {state.workers.length > 1 && (
+                      <button
+                        type="button"
+                        className={styles.navUnitBtn}
+                        onClick={() => cycleWorker(1)}
+                        aria-label="下一位工人"
+                      >
+                        ›
+                      </button>
+                    )}
+                    {!workerTask && workerStationState ? (
+                      <span className={styles.stockChip} title="所在站低电量与受阻还车">
+                        电{workerStationState.lowBatteryBikes}/阻{Math.round(workerStationState.blockedReturning)}
+                      </span>
+                    ) : null}
+                    <button
+                      type="button"
+                      data-sfx="none"
+                      className={styles.closeMini}
+                      onClick={() => {
+                        setWorkerPanelOpen(false);
+                        if (maintenanceTarget) cancelDispatch();
+                      }}
+                      aria-label="关闭工人面板"
+                    >
+                      <Icon name="close" size={13} />
+                    </button>
+                  </header>
 
-            {workerTask ? (
-              <div className={styles.compactTaskBox}>
-                <div className={styles.compactTaskRow}>
-                  <strong>
-                    {state.level.stations.find((station) => station.id === workerTask.sourceId)?.shortName}
-                    <Icon name="arrow" size={12} />
-                    {state.level.stations.find((station) => station.id === workerTask.targetId)?.shortName}
-                  </strong>
-                  <span>
-                    {workerTask.phase === "moving" ? "前往中" : "维护中"}·{Math.max(1, Math.ceil(workerTask.phaseMinutesRemaining))}分
-                  </span>
-                </div>
-                <div className={styles.taskBar}><i style={{ width: `${workerTaskProgress}%` }} /></div>
-              </div>
-            ) : (
-              <div className={styles.compactActions}>
-                <button
-                  type="button"
-                  className={styles.miniBtnPrimary}
-                  onClick={beginWorkerMaintenance}
-                  disabled={selectedWorker?.status !== "idle"}
-                >
-                  <Icon name="route" size={14} />
-                  选站维护
-                </button>
-                {urgentMaintenanceStation?.cfg && (
-                  <button
-                    type="button"
-                    className={styles.miniBtnTint}
-                    disabled={selectedWorker?.status !== "idle"}
-                    onClick={() => dispatchWorkerDirectly(urgentMaintenanceStation.st.id)}
-                  >
-                    <Icon name="wrench" size={13} />
-                    速派→{urgentMaintenanceStation.cfg.shortName}
-                  </button>
-                )}
-              </div>
-            )}
+                  {state.workers.length > 1 && (
+                    <div className={styles.unitGrid} role="tablist" aria-label="切换维修工人">
+                      {state.workers.map((worker, index) => (
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={worker.id === selectedWorker.id}
+                          key={worker.id}
+                          className={worker.id === selectedWorker.id ? styles.unitGridActive : styles.unitGridItem}
+                          onClick={() => setSelectedWorkerId(worker.id)}
+                          title={`${String(index + 1).padStart(2, "0")}号 · ${worker.task ? "在途" : state.level.stations.find((s) => s.id === worker.stationId)?.shortName ?? "待命"}`}
+                        >
+                          <i className={worker.status === "idle" ? styles.dotIdle : styles.dotBusy} />
+                          <span>{String(index + 1).padStart(2, "0")}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {workerTask ? (
+                    <div className={styles.compactTaskBox}>
+                      <div className={styles.compactTaskRow}>
+                        <strong>
+                          {state.level.stations.find((station) => station.id === workerTask.sourceId)?.shortName}
+                          <Icon name="arrow" size={12} />
+                          {state.level.stations.find((station) => station.id === workerTask.targetId)?.shortName}
+                        </strong>
+                        <span>
+                          {workerTask.phase === "moving" ? "前往中" : "维护中"}·{Math.max(1, Math.ceil(workerTask.phaseMinutesRemaining))}分
+                        </span>
+                      </div>
+                      <div className={styles.taskBar}><i style={{ width: `${workerTaskProgress}%` }} /></div>
+                      {nextIdleWorker && (
+                        <button
+                          type="button"
+                          className={styles.nextIdleBtn}
+                          onClick={() => setSelectedWorkerId(nextIdleWorker.id)}
+                        >
+                          <i className={styles.dotIdle} />
+                          切换空闲工人 {String(state.workers.findIndex((w) => w.id === nextIdleWorker.id) + 1).padStart(2, "0")}号
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className={styles.compactActions}>
+                      <button
+                        type="button"
+                        className={maintenanceTarget ? styles.miniBtnPeerActive : styles.miniBtnPeer}
+                        onClick={beginWorkerMaintenance}
+                        disabled={selectedWorker.status !== "idle"}
+                      >
+                        <Icon name="route" size={14} />
+                        {maintenanceTarget ? "选目标站…" : "选站维护"}
+                      </button>
+                      {urgentMaintenanceStation?.cfg && (
+                        <button
+                          type="button"
+                          className={styles.miniBtnPeer}
+                          disabled={selectedWorker.status !== "idle"}
+                          onClick={() => dispatchWorkerDirectly(urgentMaintenanceStation.st.id)}
+                        >
+                          <Icon name="wrench" size={14} />
+                          速派→{urgentMaintenanceStation.cfg.shortName}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </section>
         )}
       </main>
@@ -1887,6 +2061,7 @@ export function GameScreen({
         musicVolume={musicVolume}
         soundVolume={soundVolume}
         debugEnabled={debugEnabled}
+        showDebugSection={debugEntryUnlocked}
         onThemeChange={onThemeChange}
         onMusicChange={onMusicChange}
         onSoundChange={onSoundChange}
@@ -1948,7 +2123,7 @@ export function GameScreen({
         <TutorialOverlay
           steps={tutorialSteps}
           currentStep={tutorialStep}
-          onStepChange={setTutorialStep}
+          onStepChange={handleTutorialStepChange}
           onFinish={finishTutorial}
           onSkip={finishTutorial}
         />

@@ -793,18 +793,20 @@
   margin-top: 9px;
 }
 
-/* ===== Toast（居中偏上浮于操控岛上方） ===== */
+/* ===== Toast（置于顶部 HUD 正下方，绝不遮挡底部操控浮岛） ===== */
 .toast {
   position: absolute;
   left: 50%;
-  bottom: calc(64px + var(--mg-safe-bottom));
+  top: calc(88px + var(--mg-safe-top));
+  bottom: auto;
+  height: auto;
   transform: translateX(-50%);
   z-index: 22;
   display: inline-flex;
   align-items: center;
   gap: 5px;
   width: fit-content;
-  max-width: calc(100% - 28px);
+  max-width: min(calc(100% - 108px), 280px);
   padding: 6px 12px;
   border-radius: 999px;
   color: #ffffff;
@@ -812,7 +814,11 @@
   font-weight: 700;
   box-shadow: 0 5px 14px rgba(16, 46, 94, 0.22);
   pointer-events: none;
-  animation: mg-pop-in 160ms var(--mg-ease) both;
+  animation: mg-drop-in 160ms var(--mg-ease) both;
+}
+
+.hudInline .toast {
+  top: calc(58px + var(--mg-safe-top));
 }
 
 .toast_info { background: var(--mg-blue); }
@@ -944,48 +950,113 @@
   transition: width 220ms ease;
 }
 
-/* 拖车 & 工人紧致行 */
+/* 拖车 & 工人紧致行（多车辆零滚动条网格切换） */
 .controlBarHead {
   display: flex;
   align-items: center;
   gap: 5px;
 }
 
-.unitPills {
+.activeUnitSummary {
   flex: 1;
   min-width: 0;
-  display: flex;
-  gap: 4px;
-  overflow-x: auto;
-}
-
-.unitPill,
-.unitPillActive {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-  height: 24px;
-  padding: 0 7px;
-  border: 1px solid var(--mg-panel-line);
+  gap: 5px;
+  padding: 3px 7px;
   border-radius: 8px;
   background: var(--mg-panel-soft);
-  color: var(--mg-ink);
-  font-size: 11px;
+  font-size: 11.5px;
+}
+
+.activeUnitSummary strong {
+  font: 800 11.5px/1 var(--mg-font-num);
+  color: var(--mg-blue-deep);
+  flex-shrink: 0;
+}
+
+.activeUnitSummary span {
   font-weight: 700;
+  color: var(--mg-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.navUnitBtn {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border: 1px solid var(--mg-panel-edge);
+  border-radius: 7px;
+  background: var(--mg-panel);
+  color: var(--mg-blue-deep);
+  font: 800 14px/1 var(--mg-font);
   cursor: pointer;
+  transition: transform 110ms ease, border-color 120ms ease;
 }
 
-.unitPill span,
-.unitPillActive span {
-  font: 800 9.5px/1 var(--mg-font-num);
-  opacity: 0.7;
+.navUnitBtn:active {
+  transform: scale(0.9);
 }
 
-.unitPillActive {
+/* 自适应无滚动条多车编号网格（2~8 辆均整洁铺展，绝不溢出产生滚动条） */
+.unitGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(40px, 1fr));
+  gap: 4px;
+}
+
+.unitGridItem,
+.unitGridActive {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 23px;
+  padding: 0 5px;
+  border: 1px solid var(--mg-panel-line);
+  border-radius: 7px;
+  background: var(--mg-panel-soft);
+  color: var(--mg-ink-soft);
+  font: 800 10.5px/1 var(--mg-font-num);
+  cursor: pointer;
+  transition: transform 110ms ease, background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.unitGridItem:active,
+.unitGridActive:active {
+  transform: scale(0.94);
+}
+
+.unitGridActive {
   border-color: var(--mg-blue);
   background: var(--mg-blue-tint);
   color: var(--mg-blue-deep);
+}
+
+.nextIdleBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  height: 26px;
+  margin-top: 2px;
+  border: 1px solid var(--mg-blue-tint-strong);
+  border-radius: 8px;
+  background: var(--mg-blue-tint);
+  color: var(--mg-blue-deep);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 110ms ease;
+}
+
+.nextIdleBtn:active {
+  transform: scale(0.97);
 }
 
 .stockChip {
@@ -1101,63 +1172,58 @@
   color: #ffffff;
 }
 
-/* 功能分级操作按钮（主钮更突出，次钮更精巧） */
+/* 同级操作按钮：等宽统一样式，仅在已选中/待选地图目标时高亮为实心主蓝 */
 .compactActions {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
   gap: 6px;
 }
 
-.btnMain {
-  flex: 1.45 !important;
-}
-
-.miniBtnPrimary,
-.miniBtnWhite,
-.miniBtnTint {
-  flex: 1;
+.miniBtnPeer,
+.miniBtnPeerActive {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  height: 30px;
-  padding: 0 9px;
+  min-width: 0;
+  height: 31px;
+  padding: 0 8px;
   border-radius: 9px;
   font-size: 11.5px;
   font-weight: 800;
   cursor: pointer;
   white-space: nowrap;
-  transition: transform 80ms ease;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: transform 110ms cubic-bezier(0.34, 1.56, 0.64, 1), background 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
-.miniBtnPrimary {
-  border: 1px solid var(--mg-blue);
-  background: var(--mg-blue);
-  color: #ffffff;
-}
-
-.miniBtnWhite {
-  border: 1px solid var(--mg-panel-edge);
-  background: var(--mg-panel);
-  color: var(--mg-ink);
-}
-
-.miniBtnTint {
+.miniBtnPeer {
   border: 1px solid var(--mg-blue-tint-strong);
   background: var(--mg-blue-tint);
   color: var(--mg-blue-deep);
 }
 
-.miniBtnPrimary:disabled,
-.miniBtnWhite:disabled,
-.miniBtnTint:disabled {
-  opacity: 0.45;
+.miniBtnPeer:hover:not(:disabled) {
+  border-color: var(--mg-blue);
+  background: rgba(43, 127, 255, 0.16);
+}
+
+.miniBtnPeerActive {
+  border: 1px solid var(--mg-blue);
+  background: var(--mg-blue);
+  color: #ffffff;
+}
+
+.miniBtnPeer:disabled,
+.miniBtnPeerActive:disabled {
+  opacity: 0.42;
   cursor: not-allowed;
 }
 
-.miniBtnPrimary:active:not(:disabled),
-.miniBtnWhite:active:not(:disabled),
-.miniBtnTint:active:not(:disabled) {
-  transform: scale(0.98);
+.miniBtnPeer:active:not(:disabled),
+.miniBtnPeerActive:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 .compactTaskBox {
@@ -1361,6 +1427,7 @@
     max-height: min(54dvh, 360px);
   }
   .hudInline .selectionBanner { top: 62px; }
+  .hudInline .toast { top: 62px; }
 
   .compactControlCard {
     bottom: 66px;
@@ -1368,6 +1435,5 @@
   }
 
   .commandDock { bottom: 14px; }
-  .toast { bottom: 68px; }
   .screen { --map-controls-bottom: 16px; }
 }

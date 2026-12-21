@@ -39,8 +39,17 @@ export function InfoPage(props: InfoPageProps) {
                   {group.entries.map((entry) => (
                     <article key={`${group.heading}-${entry.name}`}>
                       <div>
-                        <strong>{entry.name}</strong>
-                        <span>{entry.role}</span>
+                        <span className={styles.creditIdentity}>
+                          {entry.logo ? (
+                            <img
+                              src={`${import.meta.env.BASE_URL}${entry.logo}`}
+                              alt={`${entry.name} Logo`}
+                              className={styles.creditLogo}
+                            />
+                          ) : null}
+                          <strong>{entry.name}</strong>
+                        </span>
+                        <span className={styles.creditRole}>{entry.role}</span>
                       </div>
                       {entry.note ? <p>{entry.note}</p> : null}
                       {entry.href ? (

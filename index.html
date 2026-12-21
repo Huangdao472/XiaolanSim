@@ -18,8 +18,182 @@
       }
     </script>
     <title>小蓝调度员</title>
+    <style>
+      #boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at 50% 42%, #ffffff 0%, #eaf3ff 56%, #dcebff 100%);
+        color: #102542;
+        font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+        transition: opacity 440ms cubic-bezier(0.22, 1, 0.36, 1), transform 440ms cubic-bezier(0.22, 1, 0.36, 1);
+        user-select: none;
+        overflow: hidden;
+      }
+      html[data-theme="dark"] #boot-splash {
+        background: radial-gradient(circle at 50% 42%, #13294b 0%, #0d1e38 58%, #091529 100%);
+        color: #f0f6ff;
+      }
+      #boot-splash.is-leaving {
+        opacity: 0;
+        transform: scale(1.035);
+        pointer-events: none;
+      }
+      .bs-stage {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 22px;
+      }
+      .bs-glow {
+        position: absolute;
+        top: -36px;
+        width: 220px;
+        height: 220px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(90, 120, 255, 0.22) 0%, rgba(30, 123, 255, 0.06) 52%, transparent 72%);
+        animation: bsGlow 2.2s ease-in-out infinite;
+        pointer-events: none;
+      }
+      html[data-theme="dark"] .bs-glow {
+        background: radial-gradient(circle, rgba(90, 120, 255, 0.34) 0%, rgba(30, 123, 255, 0.1) 52%, transparent 72%);
+      }
+      .bs-hd {
+        position: relative;
+        width: clamp(104px, 28vw, 134px);
+        height: auto;
+        overflow: visible;
+        filter: drop-shadow(0 12px 24px rgba(90, 120, 255, 0.22));
+      }
+      .bs-hd-h {
+        animation: bsBlockIn 460ms cubic-bezier(0.22, 1, 0.36, 1) 20ms both;
+      }
+      .bs-hd-dot {
+        animation: bsDropIn 440ms cubic-bezier(0.34, 1.56, 0.64, 1) 160ms both;
+      }
+      .bs-hd-stem {
+        animation: bsBlockIn 440ms cubic-bezier(0.22, 1, 0.36, 1) 100ms both;
+      }
+      .bs-hd-d {
+        animation: bsSlideRight 480ms cubic-bezier(0.22, 1, 0.36, 1) 200ms both;
+      }
+      .bs-divider {
+        width: 34px;
+        height: 2.5px;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #5a78ff, #1e7bff);
+        animation: bsLineGrow 420ms cubic-bezier(0.22, 1, 0.36, 1) 360ms both;
+      }
+      .bs-brand {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 7px;
+        animation: bsTitleIn 520ms cubic-bezier(0.22, 1, 0.36, 1) 440ms both;
+      }
+      .bs-title {
+        margin: 0;
+        font-size: clamp(28px, 7.6vw, 36px);
+        font-weight: 900;
+        letter-spacing: 0.12em;
+        text-indent: 0.12em;
+        line-height: 1.1;
+      }
+      .bs-title span {
+        color: #1e7bff;
+      }
+      html[data-theme="dark"] .bs-title span {
+        color: #549eff;
+      }
+      .bs-sub {
+        font-size: 10.5px;
+        font-weight: 700;
+        letter-spacing: 0.28em;
+        text-indent: 0.28em;
+        color: #6b84a6;
+        opacity: 0.85;
+      }
+      html[data-theme="dark"] .bs-sub {
+        color: #7ea3cf;
+      }
+      .bs-bar {
+        margin-top: 10px;
+        width: 112px;
+        height: 3px;
+        border-radius: 999px;
+        background: rgba(30, 123, 255, 0.14);
+        overflow: hidden;
+        animation: bsFadeIn 400ms ease 740ms both;
+      }
+      .bs-bar > i {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, #5a78ff, #1e7bff);
+        transform-origin: left center;
+        animation: bsProgress 1.95s cubic-bezier(0.35, 0, 0.2, 1) 120ms both;
+      }
+      @keyframes bsBlockIn {
+        from { opacity: 0; transform: translateY(18px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      @keyframes bsDropIn {
+        from { opacity: 0; transform: translateY(-20px) scale(0.8); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+      }
+      @keyframes bsSlideRight {
+        from { opacity: 0; transform: translateX(-16px); }
+        to { opacity: 1; transform: translateX(0); }
+      }
+      @keyframes bsLineGrow {
+        from { opacity: 0; transform: scaleX(0); }
+        to { opacity: 1; transform: scaleX(1); }
+      }
+      @keyframes bsTitleIn {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      @keyframes bsFadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+      }
+      @keyframes bsProgress {
+        from { transform: scaleX(0.06); }
+        to { transform: scaleX(1); }
+      }
+      @keyframes bsGlow {
+        0%, 100% { transform: scale(0.95); opacity: 0.85; }
+        50% { transform: scale(1.06); opacity: 1; }
+      }
+    </style>
   </head>
   <body>
+    <div id="boot-splash" aria-label="小蓝调度员启动画面">
+      <div class="bs-stage">
+        <span class="bs-glow" aria-hidden="true"></span>
+        <svg class="bs-hd" viewBox="0 0 476 268" fill="none" aria-hidden="true">
+          <path class="bs-hd-h" d="M12 11H79V105H162V164H79V256H12V11Z" fill="#5A78FF" />
+          <rect class="bs-hd-dot" x="175" y="11" width="67" height="60" fill="#5A78FF" />
+          <rect class="bs-hd-stem" x="175" y="105" width="67" height="151" fill="#5A78FF" />
+          <path class="bs-hd-d" d="M257 11H341A123 122.5 0 0 1 341 256H257V105H324V196H336A58 62.5 0 0 0 336 71H257V11Z" fill="#5A78FF" />
+        </svg>
+        <span class="bs-divider" aria-hidden="true"></span>
+        <div class="bs-brand">
+          <p class="bs-title"><span>小蓝</span>调度员</p>
+          <span class="bs-sub">XIAOLAN DISPATCH</span>
+        </div>
+        <div class="bs-bar" aria-hidden="true"><i></i></div>
+      </div>
+    </div>
+    <script>
+      window.__XIAOLAN_SPLASH_START = performance.now();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -14,6 +14,7 @@ interface SettingsModalProps {
   musicVolume?: number;
   soundVolume?: number;
   debugEnabled: boolean;
+  showDebugSection?: boolean;
   onThemeChange: (theme: MapTheme) => void;
   onMusicChange: (enabled: boolean) => void;
   onSoundChange: (enabled: boolean) => void;
@@ -32,6 +33,7 @@ export function SettingsModal({
   musicVolume = 80,
   soundVolume = 80,
   debugEnabled,
+  showDebugSection = false,
   onThemeChange,
   onMusicChange,
   onSoundChange,
@@ -210,37 +212,41 @@ export function SettingsModal({
           </div>
         </div>
 
-        <label className={styles.settingRow}>
-          <span className={styles.icon}><Icon name="debug" size={18} /></span>
-          <span>
-            <strong>调试功能</strong>
-            <small>显示调试入口，并开放全部关卡</small>
-          </span>
-          <input
-            type="checkbox"
-            checked={debugEnabled}
-            onChange={(event) => {
-              const next = event.target.checked;
-              audioManager.playSfx(next ? "toggleOn" : "toggleOff");
-              onDebugChange(next);
-            }}
-          />
-          <i className={styles.switch} />
-        </label>
-        {debugEnabled && onResetFreshPlay && (
-          <button
-            type="button"
-            data-sfx="task"
-            className={styles.debugActionBtn}
-            onClick={onResetFreshPlay}
-          >
-            <span className={styles.icon}><Icon name="restart" size={17} /></span>
-            <span>
-              <strong>以全新游玩模式刷新测试</strong>
-              <small>清空关卡进度、局内存档与教学标记并关闭调试后刷新</small>
-            </span>
-            <span className={styles.debugActionTag}>重置</span>
-          </button>
+        {(showDebugSection || debugEnabled) && (
+          <>
+            <label className={styles.settingRow}>
+              <span className={styles.icon}><Icon name="debug" size={18} /></span>
+              <span>
+                <strong>调试功能</strong>
+                <small>显示调试入口，并开放全部关卡</small>
+              </span>
+              <input
+                type="checkbox"
+                checked={debugEnabled}
+                onChange={(event) => {
+                  const next = event.target.checked;
+                  audioManager.playSfx(next ? "toggleOn" : "toggleOff");
+                  onDebugChange(next);
+                }}
+              />
+              <i className={styles.switch} />
+            </label>
+            {debugEnabled && onResetFreshPlay && (
+              <button
+                type="button"
+                data-sfx="task"
+                className={styles.debugActionBtn}
+                onClick={onResetFreshPlay}
+              >
+                <span className={styles.icon}><Icon name="restart" size={17} /></span>
+                <span>
+                  <strong>以全新游玩模式刷新测试</strong>
+                  <small>清空关卡进度、局内存档与教学标记并关闭调试后刷新</small>
+                </span>
+                <span className={styles.debugActionTag}>重置</span>
+              </button>
+            )}
+          </>
         )}
       </div>
     </GameModal>

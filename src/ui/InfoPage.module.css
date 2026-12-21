@@ -61,9 +61,11 @@
 .creditList { display: flex; flex-direction: column; gap: 8px; }
 .creditList article { padding: 10px 12px; border-radius: 12px; background: var(--mg-panel); }
 .creditList article > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 8px; }
+.creditIdentity { display: inline-flex; align-items: center; gap: 8px; }
+.creditLogo { display: block; height: 22px; width: auto; object-fit: contain; flex-shrink: 0; }
 .creditList strong { font-size: 13.5px; font-weight: 800; }
 
-.creditList span {
+.creditRole {
   flex-shrink: 0;
   white-space: nowrap;
   padding: 2px 8px;

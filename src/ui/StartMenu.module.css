@@ -167,14 +167,14 @@
 .crestBadge {
   display: grid;
   place-items: center;
-  width: 82px;
+  width: 88px;
   height: 82px;
-  padding: 9px;
+  padding: 7px 8px;
   border: 1.5px solid var(--mg-panel-edge);
   border-radius: 23px;
   background: var(--mg-panel);
   box-shadow: var(--mg-neu-float);
-  animation: mg-float 3.6s ease-in-out infinite;
+  overflow: hidden;
 }
 
 .crestSvg {
@@ -185,30 +185,86 @@
 }
 
 .crestRoad { fill: var(--mg-panel-sunk); }
-.crestDash { stroke: var(--mg-panel); stroke-width: 1.8; stroke-linecap: round; }
+.crestDash { stroke: var(--mg-panel); stroke-width: 2; stroke-linecap: round; }
+
+.crestRoadTrack {
+  animation: crestRoadRoll 0.62s linear infinite;
+}
+
+.crestEbike {
+  animation: crestCruiseBob 0.72s ease-in-out infinite;
+}
+
+.crestWind {
+  animation: crestWindFlow 1.05s ease-in-out infinite;
+}
+
+.windLineA,
+.windLineB {
+  stroke: var(--mg-blue);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  opacity: 0.45;
+}
+
+.windLineB {
+  opacity: 0.28;
+}
+
+.headlightBeam {
+  fill: rgba(30, 123, 255, 0.14);
+}
+
+[data-theme="dark"] .headlightBeam {
+  fill: rgba(96, 178, 255, 0.24);
+}
+
+.headlightLamp {
+  fill: #fff7cf;
+  stroke: var(--mg-blue-deep);
+  stroke-width: 1.4;
+}
 
 .wheelRear {
   transform-box: fill-box;
   transform-origin: center;
-  animation: mg-wheel-spin 7.5s linear infinite;
+  animation: mg-wheel-spin 0.95s linear infinite;
 }
 
 .wheelFront {
   transform-box: fill-box;
   transform-origin: center;
-  animation: mg-wheel-spin 7.5s linear infinite;
+  animation: mg-wheel-spin 0.95s linear infinite;
 }
 
-.wheelTire { fill: var(--mg-panel); stroke: var(--mg-ink); stroke-width: 3.6; }
-.wheelRim { fill: var(--mg-blue-tint); stroke: var(--mg-blue); stroke-width: 1.6; }
-.wheelSpoke { stroke: var(--mg-panel-edge); stroke-width: 1.5; stroke-linecap: round; }
+.wheelTire { fill: var(--mg-panel); stroke: var(--mg-ink); stroke-width: 3.8; }
+.wheelRim { fill: var(--mg-blue-tint); stroke: var(--mg-blue); stroke-width: 1.5; }
+.wheelSpoke { stroke: var(--mg-panel-edge); stroke-width: 1.6; stroke-linecap: round; }
 .wheelHub { fill: var(--mg-blue); }
+.ebikeShell { fill: none; stroke: var(--mg-blue); stroke-width: 4.6; stroke-linecap: round; stroke-linejoin: round; }
 .bikeFrame { fill: none; stroke: var(--mg-blue); stroke-width: 4.8; stroke-linecap: round; stroke-linejoin: round; }
 .bikeFork { fill: none; stroke: var(--mg-blue-deep); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 .bikeSeat { fill: var(--mg-ink); }
 .bikeBasket { fill: var(--mg-blue-tint-strong); stroke: var(--mg-blue); stroke-width: 2; stroke-linejoin: round; }
 .bikeBasketLine { stroke: var(--mg-blue); stroke-width: 1.4; stroke-linecap: round; opacity: 0.7; }
 .bikeBattery { fill: var(--mg-blue-deep); stroke: var(--mg-panel); stroke-width: 1.4; }
+.batteryBolt { fill: #ffe27a; }
+
+@keyframes crestRoadRoll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-24px); }
+}
+
+@keyframes crestCruiseBob {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(1.2px, -1.8px); }
+}
+
+@keyframes crestWindFlow {
+  0% { opacity: 0.15; transform: translateX(4px); }
+  45% { opacity: 0.9; transform: translateX(-3px); }
+  100% { opacity: 0.15; transform: translateX(-9px); }
+}
 
 .titleStack {
   display: flex;

@@ -121,6 +121,11 @@ export default function App() {
   const [debugEnabled, setDebugEnabled] = useState(
     () => localStorage.getItem("xiaolan-debug") === "on",
   );
+  const [debugEntryUnlocked, setDebugEntryUnlocked] = useState(
+    () =>
+      localStorage.getItem("xiaolan-debug-unlocked") === "1" ||
+      localStorage.getItem("xiaolan-debug") === "on",
+  );
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -356,7 +361,17 @@ export default function App() {
     void prepareCampaignLevel(Math.min(campaignLevels.length, activeLevelNumber + 1), "levels");
   };
 
+  const unlockDebugEntry = useCallback(() => {
+    setDebugEntryUnlocked(true);
+    try {
+      localStorage.setItem("xiaolan-debug-unlocked", "1");
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
   const unlockAllLevels = () => {
+    unlockDebugEntry();
     setDebugEnabled(true);
     const next = { ...progress, unlocked: campaignLevels.length };
     setProgress(next);
@@ -395,12 +410,14 @@ export default function App() {
           musicVolume={musicVolume}
           soundVolume={soundVolume}
           debugEnabled={debugEnabled}
+          debugEntryUnlocked={debugEntryUnlocked}
           onThemeChange={setTheme}
           onMusicChange={setMusicEnabled}
           onSoundChange={setSoundEnabled}
           onMusicVolumeChange={setMusicVolume}
           onSoundVolumeChange={setSoundVolume}
           onDebugChange={setDebugEnabled}
+          onUnlockDebugEntry={unlockDebugEntry}
           onResetFreshPlay={resetFreshPlayTest}
           onEnterLevel={(index, source) => {
             recordLastAction({ mode: "campaign", levelIndex: index });
@@ -471,6 +488,7 @@ export default function App() {
             levelNumber={activeLevelNumber}
             theme={theme}
             debugEnabled={debugEnabled}
+            debugEntryUnlocked={debugEntryUnlocked}
             loading={loading && !gameReady}
             musicEnabled={musicEnabled}
             soundEnabled={soundEnabled}

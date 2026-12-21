@@ -1,12 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
     <linearGradient id="g" x1="8" y1="5" x2="56" y2="59" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#2589ff"/>
-      <stop offset="1" stop-color="#0752b8"/>
+      <stop stop-color="#288cff"/>
+      <stop offset="1" stop-color="#0b57c4"/>
     </linearGradient>
   </defs>
   <rect width="64" height="64" rx="15" fill="url(#g)"/>
-  <circle cx="19" cy="43" r="10" fill="none" stroke="#fff" stroke-width="4"/>
-  <circle cx="46" cy="43" r="10" fill="none" stroke="#fff" stroke-width="4"/>
-  <path d="M19 43l9-17h12l6 17M28 26h13M26 34h15M33 20h8" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- 小蓝共享电动自行车图标 -->
+  <circle cx="18" cy="45" r="8.5" fill="none" stroke="#fff" stroke-width="4"/>
+  <circle cx="18" cy="45" r="2.2" fill="#fff"/>
+  <circle cx="46.5" cy="45" r="8.5" fill="none" stroke="#fff" stroke-width="4"/>
+  <circle cx="46.5" cy="45" r="2.2" fill="#fff"/>
+  <!-- 踏板电池仓与U型车架 -->
+  <path d="M13 36.5c2.2-3 7.5-3.4 10.5 0l3.5 7h11.5l3.5-21.5h5.5" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M41.5 28l5 17" fill="none" stroke="#fff" stroke-width="3.8" stroke-linecap="round"/>
+  <!-- 宽大电动车座垫与前车筐 -->
+  <rect x="14" y="25.5" width="13.5" height="5" rx="2.5" fill="#fff"/>
+  <path d="M43.5 25.5h8.5l-1.6 8.5h-7.5z" fill="#bfe0ff"/>
+  <!-- 电池闪电标识 -->
+  <path d="M32.5 34.5l-3 5h3l-1.5 4.5 4.2-5.5h-2.8z" fill="#ffe27a"/>
 </svg>

@@ -35,6 +35,7 @@ interface StartMenuProps {
   musicVolume?: number;
   soundVolume?: number;
   debugEnabled: boolean;
+  debugEntryUnlocked?: boolean;
   onEnterLevel: (index: number, source?: "menu" | "levels") => void;
   onThemeChange: (theme: MapTheme) => void;
   onMusicChange: (enabled: boolean) => void;
@@ -42,6 +43,7 @@ interface StartMenuProps {
   onMusicVolumeChange?: (volume: number) => void;
   onSoundVolumeChange?: (volume: number) => void;
   onDebugChange: (enabled: boolean) => void;
+  onUnlockDebugEntry?: () => void;
   onResetFreshPlay?: () => void;
   onOpenWorkshop: () => void;
   onOpenEditor?: () => void;
@@ -50,33 +52,74 @@ interface StartMenuProps {
   onOpenChangelog: () => void;
 }
 
-/** 蓝白轻拟态动态小蓝单车主徽标（双轮轻旋 + 柔和浮动） */
+/** 蓝白轻拟态动态小蓝电动自行车主徽标（公路向后滚流 + 双轮疾转 + 车身轻盈前行） */
 function XiaolanCrest() {
   return (
     <div className={styles.crestBadge} aria-hidden="true">
-      <svg viewBox="0 0 112 86" className={styles.crestSvg}>
-        <rect x="16" y="69" width="80" height="5.5" rx="2.75" className={styles.crestRoad} />
-        <path d="M 24 71.75 H 34 M 44 71.75 H 54 M 64 71.75 H 74 M 84 71.75 H 90" className={styles.crestDash} />
+      <svg viewBox="0 0 116 86" className={styles.crestSvg}>
+        <defs>
+          <clipPath id="xiaolan-road-clip">
+            <rect x="10" y="68" width="96" height="7" rx="3.5" />
+          </clipPath>
+        </defs>
 
-        <g className={styles.wheelRear}>
-          <circle cx="34" cy="53" r="14" className={styles.wheelTire} />
-          <circle cx="34" cy="53" r="9" className={styles.wheelRim} />
-          <path d="M 34 44 V 62 M 25 53 H 43" className={styles.wheelSpoke} />
-          <circle cx="34" cy="53" r="3" className={styles.wheelHub} />
-        </g>
-        <g className={styles.wheelFront}>
-          <circle cx="78" cy="53" r="14" className={styles.wheelTire} />
-          <circle cx="78" cy="53" r="9" className={styles.wheelRim} />
-          <path d="M 78 44 V 62 M 69 53 H 87" className={styles.wheelSpoke} />
-          <circle cx="78" cy="53" r="3" className={styles.wheelHub} />
+        {/* 向后流动的校园车道 */}
+        <rect x="10" y="68" width="96" height="6.5" rx="3.25" className={styles.crestRoad} />
+        <g clipPath="url(#xiaolan-road-clip)">
+          <g className={styles.crestRoadTrack}>
+            <path
+              d="M 10 71.25 H 22 M 34 71.25 H 46 M 58 71.25 H 70 M 82 71.25 H 94 M 106 71.25 H 118 M 130 71.25 H 142"
+              className={styles.crestDash}
+            />
+          </g>
         </g>
 
-        <path d="M 34 53 L 50 33 L 69 33 L 55 53 Z" className={styles.bikeFrame} />
-        <path d="M 55 53 L 47 26 M 78 53 L 68 22 L 76 19" className={styles.bikeFork} />
-        <rect x="39" y="22" width="15" height="5.5" rx="2.75" className={styles.bikeSeat} />
-        <path d="M 72 26 H 89 L 86 39 H 73 Z" className={styles.bikeBasket} />
-        <path d="M 75 31 H 87 M 75.5 35.5 H 86" className={styles.bikeBasketLine} />
-        <rect x="47" y="42.5" width="14" height="6.5" rx="3.2" className={styles.bikeBattery} />
+        {/* 行驶速度风痕 */}
+        <g className={styles.crestWind}>
+          <path d="M 8 34 H 20" className={styles.windLineA} />
+          <path d="M 4 44 H 17" className={styles.windLineB} />
+        </g>
+
+        {/* 电动自行车主体（轻盈前行起伏） */}
+        <g className={styles.crestEbike}>
+          {/* 车头柔光灯束 */}
+          <path d="M 89 30 L 112 24 L 112 39 L 89 34 Z" className={styles.headlightBeam} />
+
+          {/* 后轮（带电动轮毂电机） */}
+          <g className={styles.wheelRear}>
+            <circle cx="33" cy="54" r="13.2" className={styles.wheelTire} />
+            <circle cx="33" cy="54" r="8.2" className={styles.wheelRim} />
+            <path d="M 33 45.8 V 62.2 M 24.8 54 H 41.2" className={styles.wheelSpoke} />
+            <circle cx="33" cy="54" r="4" className={styles.wheelHub} />
+          </g>
+
+          {/* 前轮 */}
+          <g className={styles.wheelFront}>
+            <circle cx="81" cy="54" r="13.2" className={styles.wheelTire} />
+            <circle cx="81" cy="54" r="8.2" className={styles.wheelRim} />
+            <path d="M 81 45.8 V 62.2 M 72.8 54 H 89.2" className={styles.wheelSpoke} />
+            <circle cx="81" cy="54" r="3.4" className={styles.wheelHub} />
+          </g>
+
+          {/* 后挡泥板与车身后壳 */}
+          <path d="M 20 46 C 24 37 39 36 45 45 L 48 54 H 67" className={styles.ebikeShell} />
+          {/* 底部电池仓与踏板 */}
+          <rect x="46" y="47" width="23" height="10" rx="4.5" className={styles.bikeBattery} />
+          <path d="M 58.2 48.8 L 55.4 52.3 H 57.7 L 56.6 55.2 L 60.2 51.5 H 57.9 Z" className={styles.batteryBolt} />
+
+          {/* U型低跨车架与直立前叉 */}
+          <path d="M 41 44 L 46 53 H 69 L 76 22 L 84 20" className={styles.bikeFrame} />
+          <path d="M 74 32 L 81 54" className={styles.bikeFork} />
+
+          {/* 电动车加厚坐垫与座管 */}
+          <path d="M 41 43 L 38 32" className={styles.bikeFork} />
+          <rect x="28" y="27" width="18" height="6.5" rx="3.25" className={styles.bikeSeat} />
+
+          {/* 经典小蓝前车筐与前大灯 */}
+          <path d="M 79 27 H 95 L 92 40 H 78 Z" className={styles.bikeBasket} />
+          <path d="M 81.5 31.5 H 93.2 M 82 36 H 92" className={styles.bikeBasketLine} />
+          <rect x="86" y="29" width="5.5" height="5" rx="2.5" className={styles.headlightLamp} />
+        </g>
       </svg>
     </div>
   );
@@ -99,6 +142,7 @@ export function StartMenu({
   musicVolume = 80,
   soundVolume = 80,
   debugEnabled = false,
+  debugEntryUnlocked = false,
   onEnterLevel,
   onThemeChange,
   onMusicChange,
@@ -106,6 +150,7 @@ export function StartMenu({
   onMusicVolumeChange,
   onSoundVolumeChange,
   onDebugChange,
+  onUnlockDebugEntry,
   onResetFreshPlay,
   onOpenWorkshop,
   onOpenEditor,
@@ -121,7 +166,28 @@ export function StartMenu({
   const levelSheetRef = useRef<HTMLElement>(null);
   const levelCloseTimerRef = useRef<number | null>(null);
   const tipTimerRef = useRef<number | null>(null);
+  const versionTapCountRef = useRef(0);
+  const versionTapTimerRef = useRef<number | null>(null);
   const backHandlerRef = useRef<() => boolean>(() => false);
+
+  const handleVersionTap = () => {
+    if (debugEntryUnlocked) return;
+    versionTapCountRef.current += 1;
+    if (versionTapTimerRef.current !== null && typeof window !== "undefined") {
+      window.clearTimeout(versionTapTimerRef.current);
+    }
+    if (versionTapCountRef.current >= 5) {
+      versionTapCountRef.current = 0;
+      onUnlockDebugEntry?.();
+      return;
+    }
+    if (typeof window !== "undefined") {
+      versionTapTimerRef.current = window.setTimeout(() => {
+        versionTapCountRef.current = 0;
+        versionTapTimerRef.current = null;
+      }, 2800);
+    }
+  };
 
   const closeLevelMenu = () => {
     if (levelMenuClosing) return;
@@ -566,6 +632,7 @@ export function StartMenu({
         musicVolume={musicVolume}
         soundVolume={soundVolume}
         debugEnabled={debugEnabled}
+        showDebugSection={debugEntryUnlocked}
         onThemeChange={onThemeChange}
         onMusicChange={onMusicChange}
         onSoundChange={onSoundChange}
@@ -577,7 +644,7 @@ export function StartMenu({
       />
 
       <footer className={styles.siteFooter}>
-        <span>v{appVersion}</span>
+        <span onClick={handleVersionTap}>v{appVersion}</span>
         <a href="https://hd.berorg.com" target="_blank" rel="noreferrer">黄导</a>
         <button type="button" data-sfx="none" onClick={() => onOpenChangelog?.()}>更新日志</button>
         <button type="button" data-sfx="none" onClick={() => onOpenCredits?.()}>鸣谢</button>
