@@ -129,6 +129,19 @@
   box-shadow: var(--mg-neu-btn-blue);
 }
 
+.roundBtnFrozen {
+  border-color: var(--mg-blue);
+  background: var(--mg-blue);
+  color: #ffffff;
+  box-shadow: 0 0 0 3px rgba(30, 123, 255, 0.2), var(--mg-neu-btn-blue);
+  animation: tacticalBtnPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes tacticalBtnPulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(30, 123, 255, 0.16), var(--mg-neu-btn-blue); }
+  50% { box-shadow: 0 0 0 6px rgba(30, 123, 255, 0.28), var(--mg-neu-btn-blue); }
+}
+
 .speedBtn {
   display: inline-flex;
   align-items: center;
@@ -148,6 +161,13 @@
 }
 
 .speedBtn:active { transform: scale(0.9); }
+
+.speedFrozen {
+  border-color: var(--mg-blue-tint-strong);
+  background: var(--mg-blue-tint);
+  color: var(--mg-blue-deep);
+  opacity: 0.92;
+}
 
 .speed2 {
   border-color: var(--mg-blue);
@@ -171,7 +191,7 @@
   max-width: 186px;
   padding: 5px 10px 6px;
   border: 1.5px solid var(--mg-panel-edge);
-  border-radius: 14px;
+  border-radius: 8px;
   background: var(--mg-glass);
   color: var(--mg-ink);
   box-shadow: var(--mg-neu-float);
@@ -182,6 +202,61 @@
 
 .clockPillOpen { border-color: var(--mg-blue); }
 .clockPillDone { border-color: var(--mg-green); }
+
+.clockPillFrozen {
+  border-color: var(--mg-blue);
+  background: linear-gradient(135deg, rgba(235, 244, 255, 0.95), rgba(246, 250, 255, 0.94));
+  animation: clockFreezeBreathe 2.3s ease-in-out infinite;
+}
+
+[data-theme="dark"] .clockPillFrozen {
+  background: linear-gradient(135deg, rgba(20, 52, 92, 0.94), rgba(15, 39, 72, 0.94));
+}
+
+@keyframes clockFreezeBreathe {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(30, 123, 255, 0.14), 0 4px 14px rgba(30, 123, 255, 0.14);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(30, 123, 255, 0.26), 0 6px 20px rgba(30, 123, 255, 0.24);
+  }
+}
+
+.phaseTagFrozen {
+  display: inline-flex;
+  align-items: center;
+  gap: 3.5px;
+  font-style: normal;
+  padding: 1.5px 6px;
+  border-radius: 999px;
+  background: var(--mg-blue);
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.freezeDot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffffff;
+  animation: freezeDotBlink 1.5s ease-in-out infinite;
+}
+
+@keyframes freezeDotBlink {
+  0%, 100% { opacity: 0.5; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.12); }
+}
+
+.stageSubFrozen {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--mg-blue);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 .clockTop {
   display: flex;
@@ -409,7 +484,7 @@
   width: 38px;
   height: 40px;
   border: 1px solid var(--mg-panel-edge);
-  border-radius: 12px;
+  border-radius: 6px;
   background: var(--mg-glass);
   color: var(--mg-blue-deep);
   box-shadow: var(--mg-neu-float);
@@ -464,7 +539,7 @@
   gap: 6px;
   padding: 8px 9px;
   border: 1px solid var(--mg-panel-edge);
-  border-radius: 14px;
+  border-radius: 8px;
   background: var(--mg-glass);
   color: var(--mg-ink);
   box-shadow: var(--mg-neu-card);
@@ -485,7 +560,7 @@
   gap: 6px;
   padding: 8px 9px;
   border: 1px solid var(--mg-panel-edge);
-  border-radius: 14px;
+  border-radius: 8px;
   background: var(--mg-glass);
   color: var(--mg-ink);
   box-shadow: var(--mg-neu-card);
@@ -557,7 +632,7 @@
 .missionGoal {
   margin: 0;
   padding: 5px 7px;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--mg-panel-soft);
   font-size: 11px;
   font-weight: 600;
@@ -571,7 +646,7 @@
   align-items: center;
   gap: 5px;
   padding: 4px 6px;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--mg-panel-soft);
   font-size: 11px;
 }
@@ -603,7 +678,7 @@
   width: 100%;
   padding: 5px 6px;
   border: 1px solid var(--mg-panel-line);
-  border-radius: 9px;
+  border-radius: 6px;
   background: var(--mg-panel-soft);
   color: var(--mg-ink);
   text-align: left;
@@ -644,7 +719,7 @@
   align-items: flex-start;
   gap: 5px;
   padding: 5px 7px;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--mg-panel-soft);
 }
 
@@ -660,7 +735,7 @@
   align-items: flex-start;
   gap: 6px;
   padding: 5px 7px;
-  border-radius: 9px;
+  border-radius: 6px;
   background: var(--mg-panel-soft);
   border-left: 2.5px solid var(--mg-blue);
 }
@@ -727,28 +802,28 @@
 .pauseBackdrop {
   position: fixed;
   inset: 0;
-  z-index: 26;
+  z-index: 42;
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgba(16, 40, 78, 0.18);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: rgba(14, 34, 68, 0.28);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   animation: mg-fade-in 200ms ease both;
 }
 
 [data-theme="dark"] .pauseBackdrop {
-  background: rgba(4, 12, 26, 0.34);
+  background: rgba(4, 12, 26, 0.48);
 }
 
 .pauseCard {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: min(82vw, 276px);
+  width: min(86vw, 300px);
   padding: 22px 18px 16px;
   border: 1.5px solid var(--mg-panel-edge);
-  border-radius: 22px;
+  border-radius: 10px;
   background: var(--mg-glass);
   color: var(--mg-ink);
   text-align: center;
@@ -762,7 +837,7 @@
   place-items: center;
   width: 52px;
   height: 52px;
-  border-radius: 17px;
+  border-radius: 8px;
   background: var(--mg-blue-tint);
   color: var(--mg-blue);
 }
@@ -774,10 +849,18 @@
 }
 
 .pauseCard p {
-  margin: 0 0 16px;
+  margin: 0 0 4px;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--mg-ink-soft);
+}
+
+.pauseSaveHint {
+  display: block;
+  margin-bottom: 15px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mg-ink-faint);
 }
 
 .pauseResumeBtn {
@@ -788,8 +871,8 @@
 .pauseSubActions {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
   margin-top: 9px;
 }
 
@@ -825,6 +908,32 @@
 .toast_success { background: var(--mg-green); }
 .toast_error { background: var(--mg-red); }
 
+.toastInteractive {
+  pointer-events: auto;
+  padding: 5px 6px 5px 12px;
+}
+
+.toastUndoBtn {
+  height: 22px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 100ms ease, background 120ms ease;
+}
+
+.toastUndoBtn:hover {
+  background: rgba(255, 255, 255, 0.34);
+}
+
+.toastUndoBtn:active {
+  transform: scale(0.93);
+}
+
 /* ===== 超紧致居中浮岛操控卡（站点 / 拖车 / 工人）：严格限宽 248px，彻底杜绝空洞拉宽 ===== */
 .compactControlCard {
   position: absolute;
@@ -832,14 +941,14 @@
   bottom: calc(60px + var(--mg-safe-bottom));
   transform: translateX(-50%);
   z-index: 18;
-  width: min(calc(100% - 96px), 252px);
-  min-width: 224px;
+  width: min(calc(100% - 92px), 268px);
+  min-width: 232px;
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding: 8px 9px;
   border: 1px solid var(--mg-panel-edge);
-  border-radius: 15px;
+  border-radius: 8px;
   background: var(--mg-glass);
   color: var(--mg-ink);
   box-shadow: var(--mg-neu-card);
@@ -855,13 +964,13 @@
 .stationFloatDesktop {
   position: absolute;
   z-index: 18;
-  width: 244px !important;
+  width: 264px !important;
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding: 8px 9px;
   border: 1px solid var(--mg-panel-edge);
-  border-radius: 14px;
+  border-radius: 8px;
   background: var(--mg-glass);
   color: var(--mg-ink);
   box-shadow: var(--mg-neu-card);
@@ -882,7 +991,7 @@
   width: 22px;
   height: 22px;
   flex-shrink: 0;
-  border-radius: 7px;
+  border-radius: 4px;
   background: var(--mg-panel-soft);
 }
 
@@ -919,7 +1028,7 @@
   justify-content: space-between;
   gap: 4px;
   padding: 4px 6px;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--mg-panel-soft);
   font-size: 10px;
   font-weight: 600;
@@ -964,7 +1073,7 @@
   align-items: center;
   gap: 5px;
   padding: 3px 7px;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--mg-panel-soft);
   font-size: 11.5px;
 }
@@ -990,7 +1099,7 @@
   height: 22px;
   flex-shrink: 0;
   border: 1px solid var(--mg-panel-edge);
-  border-radius: 7px;
+  border-radius: 4px;
   background: var(--mg-panel);
   color: var(--mg-blue-deep);
   font: 800 14px/1 var(--mg-font);
@@ -1018,7 +1127,7 @@
   height: 23px;
   padding: 0 5px;
   border: 1px solid var(--mg-panel-line);
-  border-radius: 7px;
+  border-radius: 4px;
   background: var(--mg-panel-soft);
   color: var(--mg-ink-soft);
   font: 800 10.5px/1 var(--mg-font-num);
@@ -1046,7 +1155,7 @@
   height: 26px;
   margin-top: 2px;
   border: 1px solid var(--mg-blue-tint-strong);
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--mg-blue-tint);
   color: var(--mg-blue-deep);
   font-size: 11px;
@@ -1062,7 +1171,7 @@
 .stockChip {
   flex-shrink: 0;
   padding: 2px 5px;
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--mg-panel-soft);
   color: var(--mg-ink-soft);
   font: 700 10px/1 var(--mg-font-num);
@@ -1085,7 +1194,7 @@
   align-items: center;
   gap: 5px;
   padding: 4px 5px;
-  border-radius: 9px;
+  border-radius: 6px;
   background: var(--mg-panel-soft);
 }
 
@@ -1096,7 +1205,7 @@
   height: 22px;
   flex-shrink: 0;
   border: 1px solid var(--mg-panel-edge);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--mg-panel);
   color: var(--mg-blue-deep);
   font: 800 13px/1 var(--mg-font);
@@ -1152,7 +1261,7 @@
   height: 23px;
   padding: 0;
   border: 1px solid var(--mg-panel-line);
-  border-radius: 7px;
+  border-radius: 4px;
   background: var(--mg-panel-soft);
   color: var(--mg-ink-soft);
   font-size: 10.5px;
@@ -1172,11 +1281,107 @@
   color: #ffffff;
 }
 
+/* 拖车单次 / 循环切换条 + 循环状态卡（与同级按钮风格统一） */
+.modeSegRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--mg-panel-soft);
+}
+
+.modeSegBtn,
+.modeSegActive {
+  height: 24px;
+  border: 0;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, transform 100ms ease;
+}
+
+.modeSegBtn {
+  background: transparent;
+  color: var(--mg-ink-soft);
+}
+
+.modeSegActive {
+  background: var(--mg-panel);
+  color: var(--mg-blue-deep);
+  box-shadow: 0 1px 4px rgba(16, 46, 94, 0.12);
+}
+
+.loopStatusCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 7px;
+  border: 1px solid var(--mg-blue-tint-strong);
+  border-radius: 6px;
+  background: var(--mg-blue-tint);
+}
+
+.loopStatusHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.loopStatusHead strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--mg-blue-deep);
+  white-space: nowrap;
+}
+
+.loopStatusHead span {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--mg-ink-soft);
+  white-space: nowrap;
+}
+
+.loopInlineActions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.loopInlineActions small {
+  margin-right: auto;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--mg-blue-deep);
+}
+
+.loopMiniBtn {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--mg-blue-tint-strong);
+  border-radius: 4px;
+  background: var(--mg-panel);
+  color: var(--mg-blue-deep);
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.loopMiniBtn:active {
+  transform: scale(0.95);
+}
+
 /* 同级操作按钮：等宽统一样式，仅在已选中/待选地图目标时高亮为实心主蓝 */
 .compactActions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-  gap: 6px;
+  gap: 5px;
 }
 
 .miniBtnPeer,
@@ -1184,12 +1389,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
   height: 31px;
-  padding: 0 8px;
-  border-radius: 9px;
-  font-size: 11.5px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 11px;
   font-weight: 800;
   cursor: pointer;
   white-space: nowrap;
@@ -1231,7 +1436,7 @@
   flex-direction: column;
   gap: 4px;
   padding: 5px 7px;
-  border-radius: 9px;
+  border-radius: 6px;
   background: var(--mg-panel-soft);
 }
 
@@ -1388,7 +1593,7 @@
   width: min(100%, 304px);
   padding: 18px 16px 14px;
   border: 1.5px solid var(--mg-panel-edge);
-  border-radius: 20px;
+  border-radius: 10px;
   background: var(--mg-panel);
   color: var(--mg-ink);
   text-align: center;
@@ -1403,7 +1608,7 @@
   place-items: center;
   width: 40px;
   height: 40px;
-  border-radius: 13px;
+  border-radius: 8px;
   background: var(--mg-blue-tint);
   color: var(--mg-blue);
 }

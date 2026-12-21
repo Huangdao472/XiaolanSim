@@ -14,12 +14,15 @@ const { tutorialLevel, parseLevelConfig, GameEngine, saveRunSnapshot, loadRunSna
 
 function setup() {
   const level = structuredClone(tutorialLevel);
+  level.disableMaintenance = false;
   level.demandWindows = [];
   for (const station of level.stations) {
     station.initialWaiting = 0;
     station.initialLowBattery = 0;
     station.initialUnavailable = 0;
+    station.initialWorkers = station.id === 'library' ? 1 : 0;
   }
+  level.unit.workerCount = 1;
   return new GameEngine(level, 42);
 }
 const total = e => e.getState().stations.reduce((n, s) => n + s.availableBikes + s.lowBatteryBikes + s.unavailableBikes, 0) +

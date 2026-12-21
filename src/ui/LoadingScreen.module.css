@@ -65,7 +65,7 @@
   width: min(100%, 372px);
   padding: 28px 22px 22px;
   border: 2px solid rgba(255, 255, 255, 0.96);
-  border-radius: 28px;
+  border-radius: 10px;
   background: var(--mg-panel);
   color: var(--mg-ink);
   text-align: center;
@@ -103,7 +103,7 @@
   place-items: center;
   width: 64px;
   height: 64px;
-  border-radius: 20px;
+  border-radius: 10px;
   background: var(--mg-blue);
   color: #ffffff;
   box-shadow: var(--mg-neu-btn-blue);
@@ -199,7 +199,7 @@
   align-items: flex-start;
   gap: 7px;
   padding: 10px 12px;
-  border-radius: 14px;
+  border-radius: 8px;
   background: var(--mg-panel-soft);
   color: var(--mg-ink-soft);
   font-size: 12px;

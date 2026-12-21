@@ -26,10 +26,30 @@ export const CAMPAIGN_WAYPOINTS: RouteWaypoint[] = [
   { index: 9, x: 736, y: 448, mx: 200, my: 974, chapter: "进阶海岸" },
 ];
 
-export function waypointForLevel(levelIndex: number): RouteWaypoint {
+export const CHAPTER_ONE_WAYPOINTS: RouteWaypoint[] = [
+  { index: 1, x: 100, y: 344, mx: 112, my: 98, chapter: "第一章" },
+  { index: 2, x: 260, y: 174, mx: 288, my: 220, chapter: "第一章" },
+  { index: 3, x: 420, y: 348, mx: 112, my: 342, chapter: "第一章" },
+  { index: 4, x: 580, y: 174, mx: 288, my: 464, chapter: "第一章" },
+  { index: 5, x: 740, y: 348, mx: 112, my: 586, chapter: "第一章" },
+  { index: 6, x: 900, y: 186, mx: 288, my: 708, chapter: "第一章" },
+];
+
+export const CHAPTER_TWO_WAYPOINTS: RouteWaypoint[] = [
+  { index: 7, x: 180, y: 342, mx: 116, my: 168, chapter: "第二章" },
+  { index: 8, x: 500, y: 196, mx: 284, my: 340, chapter: "第二章" },
+  { index: 9, x: 820, y: 330, mx: 156, my: 512, chapter: "第二章" },
+];
+
+export function waypointsForChapter(chapter: 1 | 2): RouteWaypoint[] {
+  return chapter === 1 ? CHAPTER_ONE_WAYPOINTS : CHAPTER_TWO_WAYPOINTS;
+}
+
+export function waypointForLevel(levelIndex: number, chapter?: 1 | 2): RouteWaypoint {
+  const pool = chapter ? waypointsForChapter(chapter) : CAMPAIGN_WAYPOINTS;
   return (
-    CAMPAIGN_WAYPOINTS.find((point) => point.index === levelIndex) ??
-    CAMPAIGN_WAYPOINTS[Math.max(0, Math.min(CAMPAIGN_WAYPOINTS.length - 1, levelIndex - 1))]!
+    pool.find((point) => point.index === levelIndex) ??
+    pool[Math.max(0, Math.min(pool.length - 1, levelIndex - 1))]!
   );
 }
 
@@ -74,23 +94,34 @@ export function buildCampaignRouteSegments(
     y: mode === "desktop" ? item.y : item.my,
   }));
 
+  const isDesktopWave =
+    mode === "desktop" &&
+    pts.length >= 2 &&
+    pts.every((pt, idx) => idx === 0 || pt.x > pts[idx - 1]!.x + 40);
+
   for (let i = 0; i < pts.length - 1; i += 1) {
     const a = pts[i]!;
     const b = pts[i + 1]!;
     let d: string;
 
     if (mode === "desktop") {
-      const ta = DESKTOP_TANGENTS[i];
-      const tb = DESKTOP_TANGENTS[i + 1];
-      if (ta && tb) {
-        const c1x = a.x + ta.tx * ta.outLen;
-        const c1y = a.y + ta.ty * ta.outLen;
-        const c2x = b.x - tb.tx * tb.inLen;
-        const c2y = b.y - tb.ty * tb.inLen;
-        d = `M ${a.x} ${a.y} C ${fmt(c1x)} ${fmt(c1y)}, ${fmt(c2x)} ${fmt(c2y)}, ${b.x} ${b.y}`;
-      } else {
+      if (isDesktopWave) {
+        // 水平切线三次贝塞尔拟合正弦函数波浪（峰谷平滑无折角）
         const dx = (b.x - a.x) * 0.44;
         d = `M ${a.x} ${a.y} C ${fmt(a.x + dx)} ${a.y}, ${fmt(b.x - dx)} ${b.y}, ${b.x} ${b.y}`;
+      } else {
+        const ta = DESKTOP_TANGENTS[i];
+        const tb = DESKTOP_TANGENTS[i + 1];
+        if (ta && tb) {
+          const c1x = a.x + ta.tx * ta.outLen;
+          const c1y = a.y + ta.ty * ta.outLen;
+          const c2x = b.x - tb.tx * tb.inLen;
+          const c2y = b.y - tb.ty * tb.inLen;
+          d = `M ${a.x} ${a.y} C ${fmt(c1x)} ${fmt(c1y)}, ${fmt(c2x)} ${fmt(c2y)}, ${b.x} ${b.y}`;
+        } else {
+          const dx = (b.x - a.x) * 0.44;
+          d = `M ${a.x} ${a.y} C ${fmt(a.x + dx)} ${a.y}, ${fmt(b.x - dx)} ${b.y}, ${b.x} ${b.y}`;
+        }
       }
     } else {
       const dy = (b.y - a.y) * 0.55;

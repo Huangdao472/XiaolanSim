@@ -7,45 +7,27 @@
   },
   "id": "campaign-03",
   "name": "双楼压力",
-  "subtitle": "校园调度 · 第三关",
-  "description": "两栋教学建筑同时进入高峰，尝试用双车队保持平衡。",
+  "subtitle": "第一章 现场调度",
+  "description": "工程学院开放后并发客流加剧，解锁战术停表与地图拖拽派车，从容指挥多车联动。",
   "startMinute": 450,
   "endMinute": 600,
   "startingFunds": 5800,
   "bankruptcyLine": -850,
   "simulationStepMinutes": 0.1,
   "complaintFailure": 58,
+  "complaintFailureMinutes": 20,
   "tutorial": {
-    "eyebrow": "第 3 关 · 多车队协作",
-    "title": "协调两栋教学楼与学院楼",
-    "description": "多栋教学建筑会形成分行流。车队能并行出发，合理分工比单点抢修更有效。",
-    "goal": "到 10:00 时将投诉控制在 25% 以下，并完成至少 3 次调运。",
+    "eyebrow": "第 3 关 停表与拖拽",
+    "title": "停表规划并用拖拽连线快速派车",
+    "description": "两栋教学楼与学院楼同步上峰。随时暂停时间理清局势，按住站点直接拖向目标站即可一步派车。",
+    "goal": "到 10:00 前控制投诉低于 25%，体验停表规划与拖拽派车。",
     "steps": [
-      "在车队列表切换拖车",
-      "多辆拖车可以同时执行任务",
-      "通过地图情报判断主要流向"
+      "点右上角停表键冻结时间，可从容下达全部指令",
+      "直接从余车站拖线到缺车站，自动调最近拖车发车",
+      "误操作后 4 秒内可点击顶部撤回按钮退回"
     ]
   },
   "stations": [
-    {
-      "id": "tinghai",
-      "name": "听海苑",
-      "shortName": "听海",
-      "kind": "dormitory",
-      "glyph": "dormitory",
-      "position": {
-        "x": 1580,
-        "y": 1070.4
-      },
-      "capacity": 90,
-      "initialAvailable": 56,
-      "initialLowBattery": 5,
-      "initialUnavailable": 0,
-      "initialWaiting": 2,
-      "initialTrucks": 0,
-      "initialWorkers": 0,
-      "population": 90
-    },
     {
       "id": "teaching",
       "name": "公共教学楼",
@@ -53,17 +35,74 @@
       "kind": "teaching",
       "glyph": "teaching",
       "position": {
-        "x": 1916,
-        "y": 998.4
+        "x": 2000,
+        "y": 600
       },
-      "capacity": 56,
-      "initialAvailable": 18,
+      "capacity": 60,
+      "initialAvailable": 24,
       "initialLowBattery": 2,
       "initialUnavailable": 0,
-      "initialWaiting": 1,
+      "initialWaiting": 0,
       "initialTrucks": 1,
       "initialWorkers": 1,
-      "population": 56
+      "population": 58
+    },
+    {
+      "id": "engineering",
+      "name": "工程学院",
+      "shortName": "工程",
+      "kind": "teaching",
+      "glyph": "academy",
+      "position": {
+        "x": 2800,
+        "y": 600
+      },
+      "capacity": 48,
+      "initialAvailable": 14,
+      "initialLowBattery": 1,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 1,
+      "population": 46
+    },
+    {
+      "id": "tinghai",
+      "name": "听海苑",
+      "shortName": "听海",
+      "kind": "dormitory",
+      "glyph": "dormitory",
+      "position": {
+        "x": 1200,
+        "y": 1180
+      },
+      "capacity": 90,
+      "initialAvailable": 48,
+      "initialLowBattery": 3,
+      "initialUnavailable": 0,
+      "initialWaiting": 2,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "population": 90
+    },
+    {
+      "id": "academy",
+      "name": "明德学院",
+      "shortName": "明德",
+      "kind": "academy",
+      "glyph": "academy",
+      "position": {
+        "x": 2000,
+        "y": 1180
+      },
+      "capacity": 56,
+      "initialAvailable": 20,
+      "initialLowBattery": 2,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 1,
+      "initialWorkers": 0,
+      "population": 54
     },
     {
       "id": "library",
@@ -72,13 +111,13 @@
       "kind": "study",
       "glyph": "study",
       "position": {
-        "x": 2264,
-        "y": 1063.2
+        "x": 2800,
+        "y": 1180
       },
-      "capacity": 48,
-      "initialAvailable": 25,
-      "initialLowBattery": 4,
-      "initialUnavailable": 1,
+      "capacity": 50,
+      "initialAvailable": 24,
+      "initialLowBattery": 2,
+      "initialUnavailable": 0,
       "initialWaiting": 0,
       "initialTrucks": 0,
       "initialWorkers": 0,
@@ -91,14 +130,14 @@
       "kind": "life",
       "glyph": "food",
       "position": {
-        "x": 1820,
-        "y": 1351.2
+        "x": 1200,
+        "y": 1740
       },
-      "capacity": 34,
+      "capacity": 40,
       "initialAvailable": 18,
-      "initialLowBattery": 2,
+      "initialLowBattery": 1,
       "initialUnavailable": 0,
-      "initialWaiting": 1,
+      "initialWaiting": 0,
       "initialTrucks": 0,
       "initialWorkers": 0,
       "population": 34
@@ -110,55 +149,17 @@
       "kind": "life",
       "glyph": "gate",
       "position": {
-        "x": 2384,
-        "y": 1329.6
+        "x": 2800,
+        "y": 1740
       },
-      "capacity": 24,
-      "initialAvailable": 10,
+      "capacity": 32,
+      "initialAvailable": 12,
       "initialLowBattery": 1,
       "initialUnavailable": 0,
       "initialWaiting": 0,
       "initialTrucks": 0,
       "initialWorkers": 0,
       "population": 24
-    },
-    {
-      "id": "academy",
-      "name": "明德学院",
-      "shortName": "明德",
-      "kind": "academy",
-      "glyph": "academy",
-      "position": {
-        "x": 2134.8,
-        "y": 1185.7
-      },
-      "capacity": 54,
-      "initialAvailable": 16,
-      "initialLowBattery": 1,
-      "initialUnavailable": 0,
-      "initialWaiting": 1,
-      "initialTrucks": 1,
-      "initialWorkers": 0,
-      "population": 54
-    },
-    {
-      "id": "engineering",
-      "name": "工程学院",
-      "shortName": "工程",
-      "kind": "teaching",
-      "glyph": "academy",
-      "position": {
-        "x": 2402.96,
-        "y": 797.33
-      },
-      "capacity": 46,
-      "initialAvailable": 11,
-      "initialLowBattery": 1,
-      "initialUnavailable": 0,
-      "initialWaiting": 0,
-      "initialTrucks": 0,
-      "initialWorkers": 1,
-      "population": 46
     }
   ],
   "edges": [
@@ -168,197 +169,21 @@
       "to": "teaching",
       "points": [
         {
-          "x": 1580,
-          "y": 1070.4
+          "x": 1200,
+          "y": 1180
         },
         {
-          "x": 1724,
-          "y": 969.6
+          "x": 1200,
+          "y": 600
         },
         {
-          "x": 1916,
-          "y": 998.4
+          "x": 2000,
+          "y": 600
         }
       ],
-      "minutes": 2.6,
+      "minutes": 2.3,
       "arterial": true,
-      "peakCongestion": 1.375
-    },
-    {
-      "id": "edge-teaching-library",
-      "from": "teaching",
-      "to": "library",
-      "points": [
-        {
-          "x": 1916,
-          "y": 998.4
-        },
-        {
-          "x": 2096,
-          "y": 940.8
-        },
-        {
-          "x": 2264,
-          "y": 1063.2
-        }
-      ],
-      "minutes": 2.1,
-      "arterial": true,
-      "peakCongestion": 1.275
-    },
-    {
-      "id": "edge-library-eastgate",
-      "from": "library",
-      "to": "eastgate",
-      "points": [
-        {
-          "x": 2264,
-          "y": 1063.2
-        },
-        {
-          "x": 2432,
-          "y": 1164
-        },
-        {
-          "x": 2384,
-          "y": 1329.6
-        }
-      ],
-      "minutes": 2.4,
-      "arterial": false,
-      "peakCongestion": 1.125
-    },
-    {
-      "id": "edge-eastgate-canteen",
-      "from": "eastgate",
-      "to": "canteen",
-      "points": [
-        {
-          "x": 2384,
-          "y": 1329.6
-        },
-        {
-          "x": 2132,
-          "y": 1430.4
-        },
-        {
-          "x": 1820,
-          "y": 1351.2
-        }
-      ],
-      "minutes": 2.8,
-      "arterial": true,
-      "peakCongestion": 1.225
-    },
-    {
-      "id": "edge-canteen-dorm",
-      "from": "canteen",
-      "to": "tinghai",
-      "points": [
-        {
-          "x": 1820,
-          "y": 1351.2
-        },
-        {
-          "x": 1583.23,
-          "y": 1295.33
-        },
-        {
-          "x": 1580,
-          "y": 1070.4
-        }
-      ],
-      "minutes": 2.2,
-      "arterial": false,
-      "peakCongestion": 1.175
-    },
-    {
-      "id": "edge-teaching-canteen",
-      "from": "teaching",
-      "to": "canteen",
-      "points": [
-        {
-          "x": 1916,
-          "y": 998.4
-        },
-        {
-          "x": 1951.3,
-          "y": 1202.1
-        },
-        {
-          "x": 1820,
-          "y": 1351.2
-        }
-      ],
-      "minutes": 3.4,
-      "arterial": false,
-      "peakCongestion": 1.325
-    },
-    {
-      "id": "edge-teaching-academy",
-      "from": "teaching",
-      "to": "academy",
-      "points": [
-        {
-          "x": 1916,
-          "y": 998.4
-        },
-        {
-          "x": 2034.67,
-          "y": 1116.97
-        },
-        {
-          "x": 2134.8,
-          "y": 1185.7
-        }
-      ],
-      "minutes": 1.8,
-      "arterial": true,
-      "peakCongestion": 1.305
-    },
-    {
-      "id": "edge-academy-library",
-      "from": "academy",
-      "to": "library",
-      "points": [
-        {
-          "x": 2134.8,
-          "y": 1185.7
-        },
-        {
-          "x": 2203.95,
-          "y": 1141.48
-        },
-        {
-          "x": 2264,
-          "y": 1063.2
-        }
-      ],
-      "minutes": 1.6,
-      "arterial": false,
-      "peakCongestion": 1.225
-    },
-    {
-      "id": "edge-academy-canteen",
-      "from": "academy",
-      "to": "canteen",
-      "points": [
-        {
-          "x": 2134.8,
-          "y": 1185.7
-        },
-        {
-          "x": 1981.06,
-          "y": 1291.61
-        },
-        {
-          "x": 1820,
-          "y": 1351.2
-        }
-      ],
-      "minutes": 2.1,
-      "arterial": false,
-      "peakCongestion": 1.185
+      "peakCongestion": 1.3
     },
     {
       "id": "edge-teaching-engineering",
@@ -366,21 +191,71 @@
       "to": "engineering",
       "points": [
         {
-          "x": 1916,
-          "y": 998.4
+          "x": 2000,
+          "y": 600
         },
         {
-          "x": 1898.39,
-          "y": 789.06
-        },
-        {
-          "x": 2402.96,
-          "y": 797.33
+          "x": 2800,
+          "y": 600
         }
       ],
-      "minutes": 2.3,
+      "minutes": 2.1,
       "arterial": true,
-      "peakCongestion": 1.345
+      "peakCongestion": 1.32
+    },
+    {
+      "id": "edge-dorm-academy",
+      "from": "tinghai",
+      "to": "academy",
+      "points": [
+        {
+          "x": 1200,
+          "y": 1180
+        },
+        {
+          "x": 2000,
+          "y": 1180
+        }
+      ],
+      "minutes": 2,
+      "arterial": true,
+      "peakCongestion": 1.24
+    },
+    {
+      "id": "edge-academy-library",
+      "from": "academy",
+      "to": "library",
+      "points": [
+        {
+          "x": 2000,
+          "y": 1180
+        },
+        {
+          "x": 2800,
+          "y": 1180
+        }
+      ],
+      "minutes": 1.8,
+      "arterial": true,
+      "peakCongestion": 1.22
+    },
+    {
+      "id": "edge-teaching-academy",
+      "from": "teaching",
+      "to": "academy",
+      "points": [
+        {
+          "x": 2000,
+          "y": 600
+        },
+        {
+          "x": 2000,
+          "y": 1180
+        }
+      ],
+      "minutes": 1.7,
+      "arterial": true,
+      "peakCongestion": 1.28
     },
     {
       "id": "edge-engineering-library",
@@ -388,140 +263,194 @@
       "to": "library",
       "points": [
         {
-          "x": 2402.96,
-          "y": 797.33
+          "x": 2800,
+          "y": 600
         },
         {
-          "x": 2341.33,
-          "y": 957.93
-        },
-        {
-          "x": 2264,
-          "y": 1063.2
+          "x": 2800,
+          "y": 1180
         }
       ],
-      "minutes": 1.5,
+      "minutes": 1.6,
       "arterial": false,
-      "peakCongestion": 1.225
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-canteen-dorm",
+      "from": "canteen",
+      "to": "tinghai",
+      "points": [
+        {
+          "x": 1200,
+          "y": 1740
+        },
+        {
+          "x": 1200,
+          "y": 1180
+        }
+      ],
+      "minutes": 1.9,
+      "arterial": false,
+      "peakCongestion": 1.16
+    },
+    {
+      "id": "edge-academy-canteen",
+      "from": "academy",
+      "to": "canteen",
+      "points": [
+        {
+          "x": 2000,
+          "y": 1180
+        },
+        {
+          "x": 2000,
+          "y": 1740
+        },
+        {
+          "x": 1200,
+          "y": 1740
+        }
+      ],
+      "minutes": 2.2,
+      "arterial": false,
+      "peakCongestion": 1.18
+    },
+    {
+      "id": "edge-library-eastgate",
+      "from": "library",
+      "to": "eastgate",
+      "points": [
+        {
+          "x": 2800,
+          "y": 1180
+        },
+        {
+          "x": 2800,
+          "y": 1740
+        }
+      ],
+      "minutes": 2,
+      "arterial": false,
+      "peakCongestion": 1.15
+    },
+    {
+      "id": "edge-eastgate-canteen",
+      "from": "eastgate",
+      "to": "canteen",
+      "points": [
+        {
+          "x": 2800,
+          "y": 1740
+        },
+        {
+          "x": 1200,
+          "y": 1740
+        }
+      ],
+      "minutes": 2.7,
+      "arterial": true,
+      "peakCongestion": 1.2
     }
   ],
   "decorations": [
     {
-      "id": "deco-pond",
+      "id": "l3-park-nw",
+      "type": "park",
+      "x": 1340,
+      "y": 720,
+      "width": 520,
+      "height": 340,
+      "rotation": 0
+    },
+    {
+      "id": "l3-lab-ne",
+      "type": "building",
+      "x": 2160,
+      "y": 720,
+      "width": 220,
+      "height": 140,
+      "rotation": 0
+    },
+    {
+      "id": "l3-lab-ne2",
+      "type": "building",
+      "x": 2440,
+      "y": 720,
+      "width": 220,
+      "height": 140,
+      "rotation": 0
+    },
+    {
+      "id": "l3-park-ne",
+      "type": "park",
+      "x": 2160,
+      "y": 910,
+      "width": 500,
+      "height": 150,
+      "rotation": 0
+    },
+    {
+      "id": "l3-park-sw",
+      "type": "park",
+      "x": 1340,
+      "y": 1310,
+      "width": 520,
+      "height": 300,
+      "rotation": 0
+    },
+    {
+      "id": "l3-pond-se",
       "type": "water",
-      "x": 2094.2,
-      "y": 1186.87,
-      "width": 262.87,
-      "height": 166.3,
-      "rotation": -0.18,
+      "x": 2160,
+      "y": 1320,
+      "width": 480,
+      "height": 280,
+      "rotation": 0,
       "rings": 4
     },
     {
-      "id": "deco-south-park",
-      "type": "park",
-      "x": 1568.53,
-      "y": 1320.57,
-      "width": 570.9,
-      "height": 101.33,
-      "rotation": 0.22689280275926285
-    },
-    {
-      "id": "deco-building-1",
+      "id": "l3-dorm-1",
       "type": "building",
-      "x": 2482,
-      "y": 1036.3,
-      "width": 16.5,
-      "height": 512.73,
-      "rotation": 0.2792526803190927
-    },
-    {
-      "id": "deco-building-2",
-      "type": "building",
-      "x": 1450.7,
-      "y": 1100.07,
-      "width": 108,
-      "height": 47,
+      "x": 920,
+      "y": 1050,
+      "width": 160,
+      "height": 62,
       "rotation": 0
     },
     {
-      "id": "deco-building-3",
+      "id": "l3-dorm-2",
       "type": "building",
-      "x": 1448.63,
-      "y": 1173,
-      "width": 108,
-      "height": 47,
+      "x": 920,
+      "y": 1145,
+      "width": 160,
+      "height": 62,
       "rotation": 0
     },
     {
-      "id": "deco-building-4",
+      "id": "l3-dorm-3",
       "type": "building",
-      "x": 1447.9,
-      "y": 1244.5,
-      "width": 108,
-      "height": 47,
+      "x": 920,
+      "y": 1240,
+      "width": 160,
+      "height": 62,
       "rotation": 0
     },
     {
-      "id": "deco-building-5",
+      "id": "l3-eng-b",
       "type": "building",
-      "x": 1784.43,
-      "y": 839.3,
-      "width": 114.3,
-      "height": 106.93,
-      "rotation": 0.19198621771937624
+      "x": 2680,
+      "y": 410,
+      "width": 240,
+      "height": 95,
+      "rotation": 0
     },
     {
-      "id": "deco-building-6",
+      "id": "l3-teach-b",
       "type": "building",
-      "x": 2220.7464224487203,
-      "y": 809.7477376493172,
-      "width": 163.37,
-      "height": 147.6,
-      "rotation": 0.6283185307179586
-    },
-    {
-      "id": "deco-building-7",
-      "type": "building",
-      "x": 1693.27,
-      "y": 1177.2,
-      "width": 154.73,
-      "height": 103.33,
-      "rotation": 0.2617993877991494
-    },
-    {
-      "id": "deco-building-8",
-      "type": "building",
-      "x": 1910.6,
-      "y": 857.5,
-      "width": 115,
-      "height": 114.63,
-      "rotation": -0.3665191429188092
-    },
-    {
-      "id": "deco-park-1",
-      "type": "park",
-      "x": 1691.17,
-      "y": 1021.9,
-      "width": 229.73,
-      "height": 134.77,
-      "rotation": 0.24434609527920614
-    },
-    {
-      "id": "deco-building-9",
-      "type": "building",
-      "x": 2018.5053643466908,
-      "y": 1054.1575872803123,
-      "width": 121.63,
-      "height": 110.02,
-      "rotation": -0.7504915783575616
-    },
-    {
-      "id": "deco-building-10",
-      "type": "building",
-      "x": 2166.4271549966875,
-      "y": 630.5780091712264,
-      "width": 166.39,
-      "height": 139.86,
+      "x": 1870,
+      "y": 410,
+      "width": 260,
+      "height": 95,
       "rotation": 0
     }
   ],
@@ -531,7 +460,7 @@
       "label": "早课高峰",
       "startMinute": 450,
       "endMinute": 525,
-      "baseRate": 5.8,
+      "baseRate": 5.6,
       "originWeights": {
         "tinghai": 0.6,
         "canteen": 0.14,
@@ -546,9 +475,34 @@
       },
       "flow": {
         "sources": [
-          { "kind": "dormitory", "share": 0.72, "destinationKindWeights": { "teaching": 0.42, "academy": 0.28, "study": 0.2, "life": 0.1 } },
-          { "kind": "study", "share": 0.06, "destinationKindWeights": { "teaching": 0.35, "academy": 0.3, "life": 0.2, "dormitory": 0.15 } },
-          { "kind": "life", "share": 0.1, "destinationKindWeights": { "teaching": 0.3, "academy": 0.2, "study": 0.2, "dormitory": 0.3 } }
+          {
+            "kind": "dormitory",
+            "share": 0.7,
+            "destinationKindWeights": {
+              "teaching": 0.42,
+              "academy": 0.3,
+              "study": 0.16,
+              "life": 0.12
+            }
+          },
+          {
+            "kind": "study",
+            "share": 0.12,
+            "destinationKindWeights": {
+              "teaching": 0.45,
+              "academy": 0.35,
+              "life": 0.2
+            }
+          },
+          {
+            "kind": "life",
+            "share": 0.18,
+            "destinationKindWeights": {
+              "teaching": 0.42,
+              "academy": 0.34,
+              "study": 0.24
+            }
+          }
         ]
       }
     },
@@ -581,6 +535,5 @@
     "workerCount": 2,
     "truckWage": 320,
     "truckName": "校园调度平板车"
-  },
-  "complaintFailureMinutes": 20
+  }
 }

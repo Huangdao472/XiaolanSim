@@ -8,6 +8,7 @@ import {
 } from "./content/campaignProgress";
 import { clearRunSnapshot, loadRunSnapshot } from "./content/runSave";
 import {
+  clearLevelTutorialsSeen,
   hasPlayedTutorial,
   loadLastPlayAction,
   markTutorialPlayed,
@@ -370,8 +371,19 @@ export default function App() {
     }
   }, []);
 
+  const handleDebugChange = useCallback((next: boolean) => {
+    setDebugEnabled((prev) => {
+      if (next && !prev) {
+        // 调试模式解锁全部关卡时保留各关新手教学，便于逐关测试引导流程
+        clearLevelTutorialsSeen();
+      }
+      return next;
+    });
+  }, []);
+
   const unlockAllLevels = () => {
     unlockDebugEntry();
+    clearLevelTutorialsSeen();
     setDebugEnabled(true);
     const next = { ...progress, unlocked: campaignLevels.length };
     setProgress(next);
@@ -385,7 +397,7 @@ export default function App() {
     const firstLevel = campaignLevels[0]?.level;
     const hasPlayedFirstLevel =
       tutorialPlayed ||
-      progress.unlocked > 1 ||
+      (!debugEnabled && progress.unlocked > 1) ||
       (progress.stars[1] ?? 0) > 0 ||
       lastAction?.mode === "campaign" ||
       (firstLevel ? loadRunSnapshot(firstLevel) !== null : false);
@@ -416,7 +428,7 @@ export default function App() {
           onSoundChange={setSoundEnabled}
           onMusicVolumeChange={setMusicVolume}
           onSoundVolumeChange={setSoundVolume}
-          onDebugChange={setDebugEnabled}
+          onDebugChange={handleDebugChange}
           onUnlockDebugEntry={unlockDebugEntry}
           onResetFreshPlay={resetFreshPlayTest}
           onEnterLevel={(index, source) => {
@@ -486,6 +498,8 @@ export default function App() {
             key={`${activeLevel.id}-${runKey}`}
             level={activeLevel}
             levelNumber={activeLevelNumber}
+            highestUnlocked={progress.unlocked}
+            customRun={customRun}
             theme={theme}
             debugEnabled={debugEnabled}
             debugEntryUnlocked={debugEntryUnlocked}
@@ -499,7 +513,7 @@ export default function App() {
             onSoundChange={setSoundEnabled}
             onMusicVolumeChange={setMusicVolume}
             onSoundVolumeChange={setSoundVolume}
-            onDebugChange={setDebugEnabled}
+            onDebugChange={handleDebugChange}
             onExit={() => {
               setBriefingOpen(false);
               setReturnToLevelMenu(false);
@@ -563,7 +577,7 @@ export default function App() {
         eyebrow={infoMeta.eyebrow}
         title={infoMeta.title}
         size="lg"
-        footerNote={`小蓝调度员 v${appVersion} · 黄导`}
+        footerNote={`小蓝调度员 v${appVersion} 黄导`}
         onClose={() => setInfoModal(null)}
       >
         <Suspense fallback={<ModalLoadingBody label={`正在加载${infoMeta.title}…`} />}>

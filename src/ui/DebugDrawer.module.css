@@ -59,7 +59,7 @@
   flex-direction: column;
   gap: 9px;
   padding: 12px;
-  border-radius: 16px;
+  border-radius: 8px;
   background: var(--mg-panel-soft);
   border: 1px solid var(--mg-panel-line);
 }
@@ -71,7 +71,7 @@
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--mg-blue-tint);
   color: var(--mg-blue-deep);
   font: 800 11.5px/1 var(--mg-font-num);
@@ -89,7 +89,7 @@
   gap: 2px;
   padding: 7px 4px;
   border: 1px solid var(--mg-panel-edge);
-  border-radius: 10px;
+  border-radius: 6px;
   background: var(--mg-panel);
   color: var(--mg-ink);
   cursor: pointer;
@@ -108,7 +108,7 @@
   min-height: 36px;
   padding: 0 10px;
   border: 1.5px solid var(--mg-panel-edge);
-  border-radius: 11px;
+  border-radius: 6px;
   background: var(--mg-panel);
   color: var(--mg-blue-deep);
   font-size: 12.5px;
@@ -124,7 +124,7 @@
 }
 
 .stateBox { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.stateBox > div { padding: 7px 9px; border-radius: 10px; background: var(--mg-panel); }
+.stateBox > div { padding: 7px 9px; border-radius: 6px; background: var(--mg-panel); }
 .stateBox span { display: block; font-size: 10.5px; color: var(--mg-ink-soft); }
 .stateBox strong { font: 800 14.5px/1.2 var(--mg-font-num); }
 
@@ -137,7 +137,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 9px 10px;
-  border-radius: 11px;
+  border-radius: 6px;
   background: var(--mg-panel);
   font-size: 12.5px;
   font-weight: 700;
@@ -175,7 +175,7 @@
 .error {
   margin: 0;
   padding: 8px 10px;
-  border-radius: 10px;
+  border-radius: 6px;
   background: var(--mg-red-soft);
   color: var(--mg-red);
   font-size: 12px;
@@ -199,7 +199,7 @@
 
 .footer kbd {
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--mg-panel);
   border: 1px solid var(--mg-panel-edge);
   font: 800 11px/1 var(--mg-font-num);

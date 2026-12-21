@@ -18,6 +18,8 @@ interface DebugDrawerProps {
   onRestart: () => void;
   onExit: () => void;
   onUnlockAll: () => void;
+  onReplayTutorial?: () => void;
+  onResetTutorials?: () => void;
   onResetFreshPlay?: () => void;
   onImportLevel: (raw: unknown) => void;
 }
@@ -35,6 +37,8 @@ export function DebugDrawer({
   onRestart,
   onExit,
   onUnlockAll,
+  onReplayTutorial,
+  onResetTutorials,
   onResetFreshPlay,
   onImportLevel,
 }: DebugDrawerProps) {
@@ -204,8 +208,20 @@ export function DebugDrawer({
             </div>
             <button type="button" className={styles.wideButton} onClick={onUnlockAll}>
               <Icon name="flag" size={16} />
-              解锁全部关卡
+              解锁全部关卡（保留教学）
             </button>
+            {onReplayTutorial && (
+              <button type="button" className={styles.wideButton} onClick={onReplayTutorial}>
+                <Icon name="lightbulb" size={16} />
+                重播本关新手教学
+              </button>
+            )}
+            {onResetTutorials && (
+              <button type="button" className={styles.wideButton} onClick={onResetTutorials}>
+                <Icon name="spark" size={16} />
+                重置全部关卡教学标记
+              </button>
+            )}
             {onResetFreshPlay && (
               <button type="button" className={styles.wideButton} onClick={onResetFreshPlay}>
                 <Icon name="restart" size={16} />

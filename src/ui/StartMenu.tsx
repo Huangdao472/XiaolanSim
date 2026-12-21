@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { audioManager } from "../audio/audioManager";
-import { mainMenuMap, type CampaignLevel } from "../content/campaign";
+import { campaignChapters, mainMenuMap, type CampaignLevel } from "../content/campaign";
 import type { CampaignProgress } from "../content/campaignProgress";
 import type { LastPlayAction } from "../content/lastAction";
 import { appVersion } from "../content/siteContent";
@@ -12,6 +12,7 @@ import {
   DESKTOP_ROUTE_VIEWBOX,
   MOBILE_ROUTE_VIEWBOX,
   waypointForLevel,
+  waypointsForChapter,
 } from "./campaignRouteLayout";
 import { Icon } from "./Icons";
 import { LiveMenuBackdrop } from "./LiveMenuBackdrop";
@@ -161,6 +162,7 @@ export function StartMenu({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [levelMenuOpen, setLevelMenuOpen] = useState(initialLevelMenuOpen);
   const [levelMenuClosing, setLevelMenuClosing] = useState(false);
+  const [activeChapter, setActiveChapter] = useState<1 | 2>(() => (selectedIndex >= 7 ? 2 : 1));
   const [hoveredLevelIndex, setHoveredLevelIndex] = useState<number | null>(null);
   const [comingSoonTip, setComingSoonTip] = useState(false);
   const levelSheetRef = useRef<HTMLElement>(null);
@@ -292,15 +294,24 @@ export function StartMenu({
 
   const totalStars = levels.reduce((sum, item) => sum + (progress.stars[item.index] ?? 0), 0);
   const maxStars = levels.length * 5;
-  const unlockedCount = debugEnabled ? levels.length : Math.min(levels.length, Math.max(1, progress.unlocked));
+  const chapterLevels = levels.filter((item) => (item.chapter ?? (item.index >= 7 ? 2 : 1)) === activeChapter);
+  const chapterWaypoints = waypointsForChapter(activeChapter);
+  const chapterUnlockedCount = chapterLevels.filter((item) => unlocked(item.index)).length;
   const frontierIndex = Math.min(levels.length, Math.max(1, progress.unlocked));
   const activeRoadIndex =
-    hoveredLevelIndex !== null && unlocked(hoveredLevelIndex)
+    hoveredLevelIndex !== null && chapterLevels.some((l) => l.index === hoveredLevelIndex) && unlocked(hoveredLevelIndex)
       ? hoveredLevelIndex
-      : unlocked(selected.index)
+      : chapterLevels.some((l) => l.index === selected.index) && unlocked(selected.index)
         ? selected.index
-        : frontierIndex;
-  const previewedLevel = levels.find((item) => item.index === activeRoadIndex) ?? selected;
+        : chapterLevels.find((l) => l.index === frontierIndex)?.index ??
+          chapterLevels.find((l) => unlocked(l.index))?.index ??
+          chapterLevels[0]?.index ??
+          selected.index;
+  const previewedLevel = chapterLevels.find((item) => item.index === activeRoadIndex) ?? chapterLevels[0] ?? selected;
+  const previewedChapterPos = Math.max(
+    1,
+    chapterLevels.findIndex((item) => item.index === previewedLevel.index) + 1,
+  );
 
   // 智能主按钮：默认记忆并展示上一次游玩的模式与进度
   const campaignTarget =
@@ -313,7 +324,7 @@ export function StartMenu({
     if (lastAction?.mode === "workshop") {
       return {
         label: "继续创意工坊",
-        sub: lastAction.mapName ? `上次地图 · ${lastAction.mapName}` : "社区与精选校园地图",
+        sub: lastAction.mapName ? `上次地图 ${lastAction.mapName}` : "社区与精选校园地图",
         icon: "build" as const,
         stars: null as number | null,
         onClick: () => onOpenWorkshop?.(),
@@ -322,7 +333,7 @@ export function StartMenu({
     if (lastAction?.mode === "editor") {
       return {
         label: "继续地图编辑",
-        sub: lastAction.mapName ? `编辑中 · ${lastAction.mapName}` : "自定义校园路网与站点",
+        sub: lastAction.mapName ? `编辑中 ${lastAction.mapName}` : "自定义校园路网与站点",
         icon: "build" as const,
         stars: null as number | null,
         onClick: () => (onOpenEditor ? onOpenEditor() : onOpenWorkshop?.()),
@@ -339,7 +350,7 @@ export function StartMenu({
     }
     return {
       label: hasCampaignHistory ? "继续闯关" : "开始闯关",
-      sub: `第 ${String(campaignTarget.index).padStart(2, "0")} 关 · ${campaignTarget.name}`,
+      sub: `${campaignTarget.stageCode ?? `第 ${String(campaignTarget.index).padStart(2, "0")} 关`} ${campaignTarget.name}`,
       icon: "play" as const,
       stars: progress.stars[campaignTarget.index] ?? 0,
       onClick: () => onEnterLevel(campaignTarget.index, "menu"),
@@ -536,21 +547,50 @@ export function StartMenu({
               </div>
             </header>
 
+            <div className={styles.chapterBar}>
+              <div className={styles.chapterTabs} role="tablist" aria-label="选择章节">
+                {campaignChapters.map((chapter) => {
+                  const active = activeChapter === chapter.id;
+                  const chapterStars = levels
+                    .filter((item) => (item.chapter ?? (item.index >= 7 ? 2 : 1)) === chapter.id)
+                    .reduce((sum, item) => sum + (progress.stars[item.index] ?? 0), 0);
+                  const chapterMaxStars = chapter.levelCount * 5;
+                  return (
+                    <button
+                      key={chapter.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      data-sfx="select"
+                      className={active ? styles.chapterTabActive : styles.chapterTab}
+                      onClick={() => {
+                        setActiveChapter(chapter.id);
+                        setHoveredLevelIndex(null);
+                      }}
+                    >
+                      <strong>{chapter.code} {chapter.name}</strong>
+                      <small>★ {chapterStars}/{chapterMaxStars}</small>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className={styles.sheetSubBar}>
               <div className={styles.sheetPreviewPill}>
                 <span className={styles.previewNum} style={{ background: previewedLevel.accent }}>
-                  {String(previewedLevel.index).padStart(2, "0")}
+                  {String(previewedChapterPos).padStart(2, "0")}
                 </span>
                 <b>{previewedLevel.name}</b>
                 <small>{previewedLevel.difficulty}</small>
               </div>
 
               <div className={styles.sheetProgress}>
-                <small>{debugEnabled ? "调试：全部开放" : `进度 ${progress.unlocked}/${levels.length}`}</small>
+                <small>{debugEnabled ? "调试全部开放" : `本章进度 ${chapterUnlockedCount}/${chapterLevels.length}`}</small>
                 <div className={styles.sheetProgressTrack}>
                   <span
                     style={{
-                      width: `${Math.round((unlockedCount / Math.max(1, levels.length)) * 100)}%`,
+                      width: `${Math.round((chapterUnlockedCount / Math.max(1, chapterLevels.length)) * 100)}%`,
                     }}
                   />
                 </div>
@@ -561,16 +601,17 @@ export function StartMenu({
               <div className={styles.routeMapCanvas}>
                 <CampaignRoadScene
                   activeIndex={activeRoadIndex}
-                  unlockedCount={unlockedCount}
-                  totalLevels={levels.length}
+                  unlockedCount={chapterUnlockedCount}
+                  totalLevels={chapterLevels.length}
+                  waypointsOverride={chapterWaypoints}
                 />
 
-                {levels.map((item, idx) => {
+                {chapterLevels.map((item, idx) => {
                   const open = unlocked(item.index);
                   const stars = progress.stars[item.index] ?? 0;
                   const isFrontier = open && item.index === frontierIndex && stars < 5;
                   const isActiveTarget = open && item.index === activeRoadIndex;
-                  const wp = waypointForLevel(item.index);
+                  const wp = waypointForLevel(item.index, activeChapter);
                   return (
                     <button
                       type="button"
@@ -602,7 +643,7 @@ export function StartMenu({
                     >
                       <span className={styles.nodePin}>
                         <span className={styles.nodeDisc}>
-                          {open ? String(item.index).padStart(2, "0") : <Icon name="lock" size={17} />}
+                          {open ? String(idx + 1).padStart(2, "0") : <Icon name="lock" size={17} />}
                         </span>
                         {isFrontier && <span className={styles.frontierFlag}>当前</span>}
                       </span>

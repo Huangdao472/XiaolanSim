@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "coordinateSystem": {
-    "width": 1200,
-    "height": 720,
+    "width": 1941,
+    "height": 1319,
     "precision": 2
   },
-  "id": "custom-1794628341851",
+  "id": "community-mx9bpga5-a58b78",
   "name": "西海岸校区",
-  "subtitle": "自定义关卡",
-  "description": "西海岸校区简化模型。",
+  "subtitle": "黄导 创作",
+  "description": "西海岸校区的精细化地图，仍待更新测试，可先试玩。",
   "startMinute": 390,
   "endMinute": 1410,
   "startingFunds": 5000,
@@ -35,15 +35,15 @@
       "kind": "life",
       "glyph": "hospital",
       "position": {
-        "x": 89.94,
-        "y": 58.49
+        "x": 457.11,
+        "y": 298.05
       },
-      "capacity": 12,
+      "capacity": 50,
       "initialAvailable": 12,
       "initialLowBattery": 0,
       "initialUnavailable": 0,
       "initialWaiting": 0,
-      "population": 12,
+      "population": 30,
       "initialTrucks": 0,
       "initialWorkers": 0
     },
@@ -54,8 +54,8 @@
       "kind": "dormitory",
       "glyph": "dormitory",
       "position": {
-        "x": 87.31,
-        "y": 246.37
+        "x": 358.67,
+        "y": 510.11
       },
       "capacity": 30,
       "initialAvailable": 12,
@@ -73,15 +73,15 @@
       "kind": "dormitory",
       "glyph": "dormitory",
       "position": {
-        "x": 295.38,
-        "y": 244.61
+        "x": 706.03,
+        "y": 513.14
       },
       "capacity": 300,
-      "initialAvailable": 280,
+      "initialAvailable": 300,
       "initialLowBattery": 0,
       "initialUnavailable": 0,
       "initialWaiting": 0,
-      "population": 400,
+      "population": 800,
       "initialTrucks": 0,
       "initialWorkers": 1
     },
@@ -92,46 +92,46 @@
       "kind": "life",
       "glyph": "food",
       "position": {
-        "x": 481.5,
-        "y": 247.24
+        "x": 847.25,
+        "y": 517.32
       },
-      "capacity": 150,
+      "capacity": 300,
       "initialAvailable": 20,
       "initialLowBattery": 0,
       "initialUnavailable": 0,
       "initialWaiting": 0,
-      "population": 200,
+      "population": 500,
       "initialTrucks": 0,
       "initialWorkers": 0
     },
     {
       "id": "station-5",
-      "name": "新站点 5",
-      "shortName": "食品材料",
+      "name": "食品学院",
+      "shortName": "食品",
       "kind": "academy",
       "glyph": "academy",
       "position": {
-        "x": 295.38,
-        "y": 412.29
+        "x": 648.6,
+        "y": 771.39
       },
-      "capacity": 50,
+      "capacity": 110,
       "initialAvailable": 12,
       "initialLowBattery": 0,
       "initialUnavailable": 0,
       "initialWaiting": 0,
-      "population": 50,
+      "population": 120,
       "initialTrucks": 0,
       "initialWorkers": 0
     },
     {
       "id": "station-6",
-      "name": "新站点 6",
-      "shortName": "校门",
-      "kind": "study",
+      "name": "高峪路校门东",
+      "shortName": "校门东",
+      "kind": "life",
       "glyph": "gate",
       "position": {
-        "x": 683.52,
-        "y": 254.24
+        "x": 1155.35,
+        "y": 483.85
       },
       "capacity": 50,
       "initialAvailable": 12,
@@ -144,39 +144,39 @@
     },
     {
       "id": "station-7",
-      "name": "新站点 7",
+      "name": "听海餐厅",
       "shortName": "听海餐厅",
       "kind": "life",
       "glyph": "food",
       "position": {
-        "x": 929.29,
-        "y": 252.05
+        "x": 1445.65,
+        "y": 531.22
       },
-      "capacity": 80,
+      "capacity": 200,
       "initialAvailable": 12,
       "initialLowBattery": 0,
       "initialUnavailable": 0,
       "initialWaiting": 0,
-      "population": 80,
+      "population": 500,
       "initialTrucks": 0,
       "initialWorkers": 0
     },
     {
       "id": "station-8",
-      "name": "新站点 8",
-      "shortName": "听海",
+      "name": "听海苑西",
+      "shortName": "听海西",
       "kind": "dormitory",
       "glyph": "dormitory",
       "position": {
-        "x": 1106.59,
-        "y": 96.43
+        "x": 1393.84,
+        "y": 440.85
       },
-      "capacity": 400,
-      "initialAvailable": 280,
+      "capacity": 200,
+      "initialAvailable": 160,
       "initialLowBattery": 0,
       "initialUnavailable": 0,
       "initialWaiting": 0,
-      "population": 500,
+      "population": 300,
       "initialTrucks": 0,
       "initialWorkers": 1
     },
@@ -187,15 +187,15 @@
       "kind": "teaching",
       "glyph": "teaching",
       "position": {
-        "x": 876.28,
-        "y": 476.86
+        "x": 1380.37,
+        "y": 742.66
       },
       "capacity": 150,
       "initialAvailable": 12,
       "initialLowBattery": 0,
       "initialUnavailable": 0,
       "initialWaiting": 0,
-      "population": 100,
+      "population": 400,
       "initialTrucks": 1,
       "initialWorkers": 1
     },
@@ -206,15 +206,15 @@
       "kind": "teaching",
       "glyph": "teaching",
       "position": {
-        "x": 888.84,
-        "y": 655.47
+        "x": 1389.62,
+        "y": 958.5
       },
-      "capacity": 300,
+      "capacity": 400,
       "initialAvailable": 12,
       "initialLowBattery": 0,
       "initialUnavailable": 0,
       "initialWaiting": 0,
-      "population": 300,
+      "population": 600,
       "initialTrucks": 1,
       "initialWorkers": 1
     },
@@ -225,10 +225,10 @@
       "kind": "academy",
       "glyph": "academy",
       "position": {
-        "x": 1130.98,
-        "y": 656.86
+        "x": 1652.03,
+        "y": 942.66
       },
-      "capacity": 50,
+      "capacity": 80,
       "initialAvailable": 12,
       "initialLowBattery": 0,
       "initialUnavailable": 0,
@@ -239,39 +239,39 @@
     },
     {
       "id": "station-12",
-      "name": "新站点 12",
+      "name": "信息北楼",
       "shortName": "信北",
       "kind": "academy",
       "glyph": "academy",
       "position": {
-        "x": 776.99,
-        "y": 472.08
+        "x": 1225.65,
+        "y": 743
       },
-      "capacity": 30,
+      "capacity": 80,
       "initialAvailable": 12,
       "initialLowBattery": 0,
       "initialUnavailable": 0,
       "initialWaiting": 0,
-      "population": 30,
+      "population": 150,
       "initialTrucks": 0,
       "initialWorkers": 0
     },
     {
       "id": "station-13",
-      "name": "新站点 13",
+      "name": "信息南楼",
       "shortName": "信南",
       "kind": "academy",
       "glyph": "academy",
       "position": {
-        "x": 760.3,
-        "y": 661.54
+        "x": 1217.13,
+        "y": 915.02
       },
-      "capacity": 50,
+      "capacity": 100,
       "initialAvailable": 12,
       "initialLowBattery": 0,
       "initialUnavailable": 0,
       "initialWaiting": 0,
-      "population": 50,
+      "population": 120,
       "initialTrucks": 0,
       "initialWorkers": 0
     },
@@ -282,15 +282,15 @@
       "kind": "life",
       "glyph": "parcel",
       "position": {
-        "x": 1097.3,
-        "y": 270.25
+        "x": 1585.67,
+        "y": 478.29
       },
-      "capacity": 30,
+      "capacity": 50,
       "initialAvailable": 12,
       "initialLowBattery": 0,
       "initialUnavailable": 0,
       "initialWaiting": 0,
-      "population": 30,
+      "population": 80,
       "initialTrucks": 0,
       "initialWorkers": 0
     },
@@ -301,27 +301,27 @@
       "kind": "academy",
       "glyph": "academy",
       "position": {
-        "x": 539.52,
-        "y": 416.41
+        "x": 1019.26,
+        "y": 633.21
       },
-      "capacity": 50,
+      "capacity": 100,
       "initialAvailable": 12,
       "initialLowBattery": 0,
       "initialUnavailable": 0,
       "initialWaiting": 0,
-      "population": 50,
+      "population": 150,
       "initialTrucks": 0,
       "initialWorkers": 0
     },
     {
       "id": "station-16",
-      "name": "校门",
+      "name": "三沙路校门",
       "shortName": "校门",
-      "kind": "study",
+      "kind": "life",
       "glyph": "gate",
       "position": {
-        "x": 681.85,
-        "y": 624.81
+        "x": 1145.73,
+        "y": 943.62
       },
       "capacity": 100,
       "initialAvailable": 10,
@@ -331,337 +331,1004 @@
       "population": 20,
       "initialTrucks": 0,
       "initialWorkers": 0
+    },
+    {
+      "id": "station-17",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 561.35,
+        "y": 511.8
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-18",
+      "name": "望海苑北",
+      "shortName": "望海北",
+      "kind": "dormitory",
+      "glyph": "dormitory",
+      "position": {
+        "x": 698.53,
+        "y": 334.38
+      },
+      "population": 300,
+      "capacity": 150,
+      "initialAvailable": 100,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0
+    },
+    {
+      "id": "station-19",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1383.85,
+        "y": 528.89
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-20",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1123.25,
+        "y": 524.47
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-21",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1121.31,
+        "y": 227.93
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-22",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1115.85,
+        "y": 1142
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-23",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1164.31,
+        "y": 530.18
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-24",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1157.71,
+        "y": 626.5
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-25",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 882.16,
+        "y": 518.33
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-26",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1083.93,
+        "y": 522.19
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-27",
+      "name": "高峪路校门西",
+      "shortName": "校门西",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1097.74,
+        "y": 566.53
+      },
+      "population": 30,
+      "capacity": 30,
+      "initialAvailable": 12,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0
+    },
+    {
+      "id": "station-28",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 881.99,
+        "y": 399.62
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-29",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1627.69,
+        "y": 644.45
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-30",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1628.53,
+        "y": 802.05
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-31",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1520.65,
+        "y": 801.17
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-33",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1389.62,
+        "y": 802.05
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-34",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1388.72,
+        "y": 894.78
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-35",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1524.23,
+        "y": 893.88
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-36",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1642.76,
+        "y": 894.07
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-37",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1628.14,
+        "y": 532.83
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-38",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1599.2,
+        "y": 531.7
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-39",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1578.08,
+        "y": 361.15
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-40",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1492.42,
+        "y": 358.5
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-41",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1583.1,
+        "y": 405.8
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-42",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1490.66,
+        "y": 419.46
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-43",
+      "name": "听海苑东",
+      "shortName": "听海东",
+      "kind": "dormitory",
+      "glyph": "dormitory",
+      "position": {
+        "x": 1659.63,
+        "y": 479.87
+      },
+      "capacity": 200,
+      "initialAvailable": 180,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "population": 500,
+      "initialTrucks": 1,
+      "initialWorkers": 1
+    },
+    {
+      "id": "station-44",
+      "name": "听海苑中",
+      "shortName": "听海中",
+      "kind": "dormitory",
+      "glyph": "dormitory",
+      "position": {
+        "x": 1505.62,
+        "y": 460.41
+      },
+      "population": 200,
+      "capacity": 150,
+      "initialAvailable": 120,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0
+    },
+    {
+      "id": "station-45",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1501.98,
+        "y": 529.2
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-46",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1371.76,
+        "y": 658.77
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-47",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1170.4,
+        "y": 802.61
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-48",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1186.48,
+        "y": 728.63
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-49",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1172.15,
+        "y": 880.33
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-50",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1387.84,
+        "y": 1047.43
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-51",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 1513.06,
+        "y": 1045.48
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-52",
+      "name": "材料学院",
+      "shortName": "材料",
+      "kind": "academy",
+      "glyph": "academy",
+      "position": {
+        "x": 763.7,
+        "y": 772.12
+      },
+      "capacity": 110,
+      "initialAvailable": 12,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "population": 100,
+      "initialTrucks": 0,
+      "initialWorkers": 0
+    },
+    {
+      "id": "station-53",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 711.61,
+        "y": 772
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-54",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 972.56,
+        "y": 520.68
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-55",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 885.23,
+        "y": 764.84
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-56",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 888.76,
+        "y": 619.02
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-57",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 709.93,
+        "y": 620.02
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-58",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 811.5,
+        "y": 619.14
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-59",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 774.25,
+        "y": 460.75
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-60",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 609.26,
+        "y": 459.29
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-61",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 706.38,
+        "y": 460.62
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-62",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 618.96,
+        "y": 378.91
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-63",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 797.45,
+        "y": 377.64
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-64",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 703.75,
+        "y": 378.03
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-65",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 802.18,
+        "y": 514.07
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
+    },
+    {
+      "id": "station-66",
+      "name": "路口",
+      "shortName": "路口",
+      "kind": "life",
+      "glyph": "gate",
+      "position": {
+        "x": 794.53,
+        "y": 331.51
+      },
+      "population": 0,
+      "capacity": 1,
+      "initialAvailable": 0,
+      "initialLowBattery": 0,
+      "initialUnavailable": 0,
+      "initialWaiting": 0,
+      "initialTrucks": 0,
+      "initialWorkers": 0,
+      "isIntersection": true
     }
   ],
   "edges": [
-    {
-      "id": "edge-station-1-station-3",
-      "from": "station-1",
-      "to": "station-3",
-      "points": [
-        {
-          "x": 89.94,
-          "y": 58.49
-        },
-        {
-          "x": 289.83,
-          "y": 58.72
-        },
-        {
-          "x": 295.38,
-          "y": 244.61
-        }
-      ],
-      "minutes": 3.5,
-      "arterial": false,
-      "peakCongestion": 1.2
-    },
-    {
-      "id": "edge-station-2-station-3",
-      "from": "station-2",
-      "to": "station-3",
-      "points": [
-        {
-          "x": 87.31,
-          "y": 246.37
-        },
-        {
-          "x": 198,
-          "y": 245.08
-        },
-        {
-          "x": 295.38,
-          "y": 244.61
-        }
-      ],
-      "minutes": 0.25,
-      "arterial": true,
-      "peakCongestion": 1.2
-    },
-    {
-      "id": "edge-station-5-station-3",
-      "from": "station-5",
-      "to": "station-3",
-      "points": [
-        {
-          "x": 295.38,
-          "y": 412.29
-        },
-        {
-          "x": 296.58,
-          "y": 331.51
-        },
-        {
-          "x": 295.38,
-          "y": 244.61
-        }
-      ],
-      "minutes": 1.2,
-      "arterial": false,
-      "peakCongestion": 1.2
-    },
-    {
-      "id": "edge-station-3-station-4",
-      "from": "station-3",
-      "to": "station-4",
-      "points": [
-        {
-          "x": 295.38,
-          "y": 244.61
-        },
-        {
-          "x": 387.06,
-          "y": 246.43
-        },
-        {
-          "x": 481.5,
-          "y": 247.24
-        }
-      ],
-      "minutes": 0.7,
-      "arterial": true,
-      "peakCongestion": 1.2
-    },
-    {
-      "id": "edge-station-4-station-6",
-      "from": "station-4",
-      "to": "station-6",
-      "points": [
-        {
-          "x": 481.5,
-          "y": 247.24
-        },
-        {
-          "x": 600.42,
-          "y": 251.83
-        },
-        {
-          "x": 683.52,
-          "y": 254.24
-        }
-      ],
-      "minutes": 2,
-      "arterial": true,
-      "peakCongestion": 1.2
-    },
-    {
-      "id": "edge-station-6-station-12",
-      "from": "station-6",
-      "to": "station-12",
-      "points": [
-        {
-          "x": 683.52,
-          "y": 254.24
-        },
-        {
-          "x": 681.01,
-          "y": 467.07
-        },
-        {
-          "x": 776.99,
-          "y": 472.08
-        }
-      ],
-      "minutes": 2,
-      "arterial": true,
-      "peakCongestion": 1.2
-    },
     {
       "id": "edge-station-12-station-9",
       "from": "station-12",
       "to": "station-9",
       "points": [
         {
-          "x": 776.99,
-          "y": 472.08
+          "x": 1225.65,
+          "y": 743
         },
         {
-          "x": 812.43,
-          "y": 476
+          "x": 1279.84,
+          "y": 743.5799999999999
         },
         {
-          "x": 876.28,
-          "y": 476.86
+          "x": 1380.37,
+          "y": 742.66
         }
       ],
-      "minutes": 1.7,
-      "arterial": true,
-      "peakCongestion": 1.2
-    },
-    {
-      "id": "edge-station-6-station-7",
-      "from": "station-6",
-      "to": "station-7",
-      "points": [
-        {
-          "x": 683.52,
-          "y": 254.24
-        },
-        {
-          "x": 819.19,
-          "y": 250.48
-        },
-        {
-          "x": 929.29,
-          "y": 252.05
-        }
-      ],
-      "minutes": 1.5,
-      "arterial": true,
-      "peakCongestion": 1.2
-    },
-    {
-      "id": "edge-station-7-station-9",
-      "from": "station-7",
-      "to": "station-9",
-      "points": [
-        {
-          "x": 929.29,
-          "y": 252.05
-        },
-        {
-          "x": 874.55,
-          "y": 340.96
-        },
-        {
-          "x": 876.28,
-          "y": 476.86
-        }
-      ],
-      "minutes": 2.1,
-      "arterial": true,
-      "peakCongestion": 1.2
-    },
-    {
-      "id": "edge-station-7-station-14",
-      "from": "station-7",
-      "to": "station-14",
-      "points": [
-        {
-          "x": 929.29,
-          "y": 252.05
-        },
-        {
-          "x": 1017.69,
-          "y": 259.93
-        },
-        {
-          "x": 1097.3,
-          "y": 270.25
-        }
-      ],
-      "minutes": 1.6,
-      "arterial": true,
-      "peakCongestion": 1.2
-    },
-    {
-      "id": "edge-station-14-station-8",
-      "from": "station-14",
-      "to": "station-8",
-      "points": [
-        {
-          "x": 1097.3,
-          "y": 270.25
-        },
-        {
-          "x": 1104.12,
-          "y": 160
-        },
-        {
-          "x": 1106.59,
-          "y": 96.43
-        }
-      ],
-      "minutes": 0.8,
-      "arterial": true,
-      "peakCongestion": 1.2
-    },
-    {
-      "id": "edge-station-8-station-7",
-      "from": "station-8",
-      "to": "station-7",
-      "points": [
-        {
-          "x": 1106.59,
-          "y": 96.43
-        },
-        {
-          "x": 933.69,
-          "y": 92.31
-        },
-        {
-          "x": 929.29,
-          "y": 252.05
-        }
-      ],
-      "minutes": 3.2,
-      "arterial": true,
-      "peakCongestion": 1.2
-    },
-    {
-      "id": "edge-station-9-station-10",
-      "from": "station-9",
-      "to": "station-10",
-      "points": [
-        {
-          "x": 876.28,
-          "y": 476.86
-        },
-        {
-          "x": 859.7,
-          "y": 565.13
-        },
-        {
-          "x": 888.84,
-          "y": 655.47
-        }
-      ],
-      "minutes": 0.68,
-      "arterial": true,
-      "peakCongestion": 1.2
-    },
-    {
-      "id": "edge-station-10-station-11",
-      "from": "station-10",
-      "to": "station-11",
-      "points": [
-        {
-          "x": 888.84,
-          "y": 655.47
-        },
-        {
-          "x": 1027.15,
-          "y": 662.35
-        },
-        {
-          "x": 1130.98,
-          "y": 656.86
-        }
-      ],
-      "minutes": 2.2,
-      "arterial": true,
-      "peakCongestion": 1.2
-    },
-    {
-      "id": "edge-station-9-station-11",
-      "from": "station-9",
-      "to": "station-11",
-      "points": [
-        {
-          "x": 876.28,
-          "y": 476.86
-        },
-        {
-          "x": 1131.13,
-          "y": 478.7
-        },
-        {
-          "x": 1130.98,
-          "y": 656.86
-        }
-      ],
-      "minutes": 2.6,
-      "arterial": true,
+      "minutes": 0.6,
+      "arterial": false,
       "peakCongestion": 1.2
     },
     {
@@ -670,16 +1337,278 @@
       "to": "station-10",
       "points": [
         {
-          "x": 760.3,
-          "y": 661.54
+          "x": 1217.13,
+          "y": 915.02
         },
         {
-          "x": 812.43,
-          "y": 661
+          "x": 1349.67,
+          "y": 916.54
         },
         {
-          "x": 888.84,
-          "y": 655.47
+          "x": 1389.62,
+          "y": 958.5
+        }
+      ],
+      "minutes": 0.7,
+      "arterial": false,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-2-station-17",
+      "from": "station-2",
+      "to": "station-17",
+      "points": [
+        {
+          "x": 358.67,
+          "y": 510.11
+        },
+        {
+          "x": 561.35,
+          "y": 511.8
+        }
+      ],
+      "minutes": 0.8,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-1-station-17",
+      "from": "station-1",
+      "to": "station-17",
+      "points": [
+        {
+          "x": 457.11,
+          "y": 298.05
+        },
+        {
+          "x": 360.08,
+          "y": 296.76
+        },
+        {
+          "x": 359.2,
+          "y": 367.41
+        },
+        {
+          "x": 457.87,
+          "y": 365.4
+        },
+        {
+          "x": 459.29,
+          "y": 422.8
+        },
+        {
+          "x": 559.85,
+          "y": 426.58
+        },
+        {
+          "x": 561.35,
+          "y": 511.8
+        }
+      ],
+      "minutes": 3.5,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-21-station-20",
+      "from": "station-21",
+      "to": "station-20",
+      "points": [
+        {
+          "x": 1121.31,
+          "y": 227.93
+        },
+        {
+          "x": 1123.25,
+          "y": 524.47
+        }
+      ],
+      "minutes": 3.5,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-20-station-22",
+      "from": "station-20",
+      "to": "station-22",
+      "points": [
+        {
+          "x": 1123.25,
+          "y": 524.47
+        },
+        {
+          "x": 1115.85,
+          "y": 1142
+        }
+      ],
+      "minutes": 4.9,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-6-station-23",
+      "from": "station-6",
+      "to": "station-23",
+      "points": [
+        {
+          "x": 1155.35,
+          "y": 483.85
+        },
+        {
+          "x": 1164.31,
+          "y": 530.18
+        }
+      ],
+      "minutes": 0.2,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-23-station-19",
+      "from": "station-23",
+      "to": "station-19",
+      "points": [
+        {
+          "x": 1164.31,
+          "y": 530.18
+        },
+        {
+          "x": 1383.85,
+          "y": 528.89
+        }
+      ],
+      "minutes": 0.8,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-23-station-20",
+      "from": "station-23",
+      "to": "station-20",
+      "points": [
+        {
+          "x": 1164.31,
+          "y": 530.18
+        },
+        {
+          "x": 1123.25,
+          "y": 524.47
+        }
+      ],
+      "minutes": 0.8,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-23-station-24",
+      "from": "station-23",
+      "to": "station-24",
+      "points": [
+        {
+          "x": 1164.31,
+          "y": 530.18
+        },
+        {
+          "x": 1157.71,
+          "y": 626.5
+        }
+      ],
+      "minutes": 0.4,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-26-station-27",
+      "from": "station-26",
+      "to": "station-27",
+      "points": [
+        {
+          "x": 1083.93,
+          "y": 522.19
+        },
+        {
+          "x": 1097.74,
+          "y": 566.53
+        }
+      ],
+      "minutes": 0.2,
+      "arterial": false,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-28-station-25",
+      "from": "station-28",
+      "to": "station-25",
+      "points": [
+        {
+          "x": 881.99,
+          "y": 399.62
+        },
+        {
+          "x": 882.16,
+          "y": 518.33
+        }
+      ],
+      "minutes": 2.2,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-26-station-28",
+      "from": "station-26",
+      "to": "station-28",
+      "points": [
+        {
+          "x": 1083.93,
+          "y": 522.19
+        },
+        {
+          "x": 1103.94,
+          "y": 506.36
+        },
+        {
+          "x": 1103.94,
+          "y": 401.59
+        },
+        {
+          "x": 881.99,
+          "y": 399.62
+        }
+      ],
+      "minutes": 2.2,
+      "arterial": false,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-26-station-20",
+      "from": "station-26",
+      "to": "station-20",
+      "points": [
+        {
+          "x": 1083.93,
+          "y": 522.19
+        },
+        {
+          "x": 1123.25,
+          "y": 524.47
+        }
+      ],
+      "minutes": 0.5,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-31-station-30",
+      "from": "station-31",
+      "to": "station-30",
+      "points": [
+        {
+          "x": 1520.65,
+          "y": 801.17
+        },
+        {
+          "x": 1628.53,
+          "y": 802.05
         }
       ],
       "minutes": 0.7,
@@ -687,68 +1616,678 @@
       "peakCongestion": 1.2
     },
     {
-      "id": "edge-station-5-station-15",
-      "from": "station-5",
-      "to": "station-15",
+      "id": "edge-station-30-station-29",
+      "from": "station-30",
+      "to": "station-29",
       "points": [
         {
-          "x": 295.38,
-          "y": 412.29
+          "x": 1628.53,
+          "y": 802.05
         },
         {
-          "x": 416.09,
-          "y": 412.88
-        },
-        {
-          "x": 539.52,
-          "y": 416.41
+          "x": 1627.69,
+          "y": 644.45
         }
       ],
-      "minutes": 2.6,
+      "minutes": 2.4,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-31-station-9",
+      "from": "station-31",
+      "to": "station-9",
+      "points": [
+        {
+          "x": 1520.65,
+          "y": 801.17
+        },
+        {
+          "x": 1517.99,
+          "y": 742.33
+        },
+        {
+          "x": 1380.37,
+          "y": 742.66
+        }
+      ],
+      "minutes": 0.6,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-9-station-33",
+      "from": "station-9",
+      "to": "station-33",
+      "points": [
+        {
+          "x": 1380.37,
+          "y": 742.66
+        },
+        {
+          "x": 1389.62,
+          "y": 802.05
+        }
+      ],
+      "minutes": 0.2,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-33-station-34",
+      "from": "station-33",
+      "to": "station-34",
+      "points": [
+        {
+          "x": 1389.62,
+          "y": 802.05
+        },
+        {
+          "x": 1388.72,
+          "y": 894.78
+        }
+      ],
+      "minutes": 0.5,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-34-station-10",
+      "from": "station-34",
+      "to": "station-10",
+      "points": [
+        {
+          "x": 1388.72,
+          "y": 894.78
+        },
+        {
+          "x": 1389.62,
+          "y": 958.5
+        }
+      ],
+      "minutes": 0.2,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-33-station-31",
+      "from": "station-33",
+      "to": "station-31",
+      "points": [
+        {
+          "x": 1389.62,
+          "y": 802.05
+        },
+        {
+          "x": 1520.65,
+          "y": 801.17
+        }
+      ],
+      "minutes": 0.5,
       "arterial": false,
       "peakCongestion": 1.2
     },
     {
-      "id": "edge-station-4-station-15",
-      "from": "station-4",
-      "to": "station-15",
+      "id": "edge-station-35-station-34",
+      "from": "station-35",
+      "to": "station-34",
       "points": [
         {
-          "x": 481.5,
-          "y": 247.24
+          "x": 1524.23,
+          "y": 893.88
         },
         {
-          "x": 537.61,
-          "y": 348.6
-        },
-        {
-          "x": 539.52,
-          "y": 416.41
+          "x": 1388.72,
+          "y": 894.78
         }
       ],
-      "minutes": 2.5,
+      "minutes": 0.5,
       "arterial": false,
       "peakCongestion": 1.2
     },
     {
-      "id": "edge-station-12-station-16",
+      "id": "edge-station-30-station-36",
+      "from": "station-30",
+      "to": "station-36",
+      "points": [
+        {
+          "x": 1628.53,
+          "y": 802.05
+        },
+        {
+          "x": 1642.76,
+          "y": 894.07
+        }
+      ],
+      "minutes": 0.5,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-36-station-11",
+      "from": "station-36",
+      "to": "station-11",
+      "points": [
+        {
+          "x": 1642.76,
+          "y": 894.07
+        },
+        {
+          "x": 1652.03,
+          "y": 942.66
+        }
+      ],
+      "minutes": 0.2,
+      "arterial": false,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-36-station-35",
+      "from": "station-36",
+      "to": "station-35",
+      "points": [
+        {
+          "x": 1642.76,
+          "y": 894.07
+        },
+        {
+          "x": 1524.23,
+          "y": 893.88
+        }
+      ],
+      "minutes": 0.7,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-35-station-31",
+      "from": "station-35",
+      "to": "station-31",
+      "points": [
+        {
+          "x": 1524.23,
+          "y": 893.88
+        },
+        {
+          "x": 1520.65,
+          "y": 801.17
+        }
+      ],
+      "minutes": 0.5,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-14-station-41",
+      "from": "station-14",
+      "to": "station-41",
+      "points": [
+        {
+          "x": 1585.67,
+          "y": 478.29
+        },
+        {
+          "x": 1583.1,
+          "y": 405.8
+        }
+      ],
+      "minutes": 1.8,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-41-station-39",
+      "from": "station-41",
+      "to": "station-39",
+      "points": [
+        {
+          "x": 1583.1,
+          "y": 405.8
+        },
+        {
+          "x": 1578.08,
+          "y": 361.15
+        }
+      ],
+      "minutes": 2,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-41-station-42",
+      "from": "station-41",
+      "to": "station-42",
+      "points": [
+        {
+          "x": 1583.1,
+          "y": 405.8
+        },
+        {
+          "x": 1570.46,
+          "y": 391.06
+        },
+        {
+          "x": 1490.66,
+          "y": 419.46
+        }
+      ],
+      "minutes": 1.9,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-39-station-40",
+      "from": "station-39",
+      "to": "station-40",
+      "points": [
+        {
+          "x": 1578.08,
+          "y": 361.15
+        },
+        {
+          "x": 1492.42,
+          "y": 358.5
+        }
+      ],
+      "minutes": 0.8,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-42-station-40",
+      "from": "station-42",
+      "to": "station-40",
+      "points": [
+        {
+          "x": 1490.66,
+          "y": 419.46
+        },
+        {
+          "x": 1492.42,
+          "y": 358.5
+        }
+      ],
+      "minutes": 1.8,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-40-station-8",
+      "from": "station-40",
+      "to": "station-8",
+      "points": [
+        {
+          "x": 1492.42,
+          "y": 358.5
+        },
+        {
+          "x": 1396.16,
+          "y": 356.74
+        },
+        {
+          "x": 1393.84,
+          "y": 440.85
+        }
+      ],
+      "minutes": 0.8,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-8-station-19",
+      "from": "station-8",
+      "to": "station-19",
+      "points": [
+        {
+          "x": 1393.84,
+          "y": 440.85
+        },
+        {
+          "x": 1383.85,
+          "y": 528.89
+        }
+      ],
+      "minutes": 0.4,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-14-station-43",
+      "from": "station-14",
+      "to": "station-43",
+      "points": [
+        {
+          "x": 1585.67,
+          "y": 478.29
+        },
+        {
+          "x": 1659.63,
+          "y": 479.87
+        }
+      ],
+      "minutes": 0.2,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-14-station-38",
+      "from": "station-14",
+      "to": "station-38",
+      "points": [
+        {
+          "x": 1585.67,
+          "y": 478.29
+        },
+        {
+          "x": 1599.2,
+          "y": 531.7
+        }
+      ],
+      "minutes": 0.3,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-38-station-37",
+      "from": "station-38",
+      "to": "station-37",
+      "points": [
+        {
+          "x": 1599.2,
+          "y": 531.7
+        },
+        {
+          "x": 1628.14,
+          "y": 532.83
+        }
+      ],
+      "minutes": 1.7,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-7-station-19",
+      "from": "station-7",
+      "to": "station-19",
+      "points": [
+        {
+          "x": 1445.65,
+          "y": 531.22
+        },
+        {
+          "x": 1383.85,
+          "y": 528.89
+        }
+      ],
+      "minutes": 0.2,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-42-station-44",
+      "from": "station-42",
+      "to": "station-44",
+      "points": [
+        {
+          "x": 1490.66,
+          "y": 419.46
+        },
+        {
+          "x": 1505.62,
+          "y": 460.41
+        }
+      ],
+      "minutes": 2,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-7-station-45",
+      "from": "station-7",
+      "to": "station-45",
+      "points": [
+        {
+          "x": 1445.65,
+          "y": 531.22
+        },
+        {
+          "x": 1501.98,
+          "y": 529.2
+        }
+      ],
+      "minutes": 0.2,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-45-station-38",
+      "from": "station-45",
+      "to": "station-38",
+      "points": [
+        {
+          "x": 1501.98,
+          "y": 529.2
+        },
+        {
+          "x": 1599.2,
+          "y": 531.7
+        }
+      ],
+      "minutes": 0.5,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-45-station-44",
+      "from": "station-45",
+      "to": "station-44",
+      "points": [
+        {
+          "x": 1501.98,
+          "y": 529.2
+        },
+        {
+          "x": 1505.62,
+          "y": 460.41
+        }
+      ],
+      "minutes": 1.8,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-19-station-46",
+      "from": "station-19",
+      "to": "station-46",
+      "points": [
+        {
+          "x": 1383.85,
+          "y": 528.89
+        },
+        {
+          "x": 1371.76,
+          "y": 658.77
+        }
+      ],
+      "minutes": 0.4,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-46-station-9",
+      "from": "station-46",
+      "to": "station-9",
+      "points": [
+        {
+          "x": 1371.76,
+          "y": 658.77
+        },
+        {
+          "x": 1380.37,
+          "y": 742.66
+        }
+      ],
+      "minutes": 0.3,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-24-station-46",
+      "from": "station-24",
+      "to": "station-46",
+      "points": [
+        {
+          "x": 1157.71,
+          "y": 626.5
+        },
+        {
+          "x": 1257.82,
+          "y": 626.87
+        },
+        {
+          "x": 1276.37,
+          "y": 596.84
+        },
+        {
+          "x": 1349.67,
+          "y": 596.84
+        },
+        {
+          "x": 1371.76,
+          "y": 658.77
+        }
+      ],
+      "minutes": 0.9,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-12-station-48",
       "from": "station-12",
+      "to": "station-48",
+      "points": [
+        {
+          "x": 1225.65,
+          "y": 743
+        },
+        {
+          "x": 1186.48,
+          "y": 728.63
+        }
+      ],
+      "minutes": 0.2,
+      "arterial": false,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-48-station-24",
+      "from": "station-48",
+      "to": "station-24",
+      "points": [
+        {
+          "x": 1186.48,
+          "y": 728.63
+        },
+        {
+          "x": 1157.71,
+          "y": 626.5
+        }
+      ],
+      "minutes": 0.4,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-48-station-47",
+      "from": "station-48",
+      "to": "station-47",
+      "points": [
+        {
+          "x": 1186.48,
+          "y": 728.63
+        },
+        {
+          "x": 1170.4,
+          "y": 802.61
+        }
+      ],
+      "minutes": 0.25,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-47-station-9",
+      "from": "station-47",
+      "to": "station-9",
+      "points": [
+        {
+          "x": 1170.4,
+          "y": 802.61
+        },
+        {
+          "x": 1226.09,
+          "y": 764.93
+        },
+        {
+          "x": 1380.37,
+          "y": 742.66
+        }
+      ],
+      "minutes": 0.8,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-47-station-49",
+      "from": "station-47",
+      "to": "station-49",
+      "points": [
+        {
+          "x": 1170.4,
+          "y": 802.61
+        },
+        {
+          "x": 1172.15,
+          "y": 880.33
+        }
+      ],
+      "minutes": 0.2,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-49-station-16",
+      "from": "station-49",
       "to": "station-16",
       "points": [
         {
-          "x": 776.99,
-          "y": 472.08
+          "x": 1172.15,
+          "y": 880.33
         },
         {
-          "x": 692.7,
-          "y": 502.96
-        },
-        {
-          "x": 681.85,
-          "y": 624.81
+          "x": 1145.73,
+          "y": 943.62
         }
       ],
-      "minutes": 0.89,
+      "minutes": 0.2,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-49-station-34",
+      "from": "station-49",
+      "to": "station-34",
+      "points": [
+        {
+          "x": 1172.15,
+          "y": 880.33
+        },
+        {
+          "x": 1388.72,
+          "y": 894.78
+        }
+      ],
+      "minutes": 0.7,
       "arterial": true,
       "peakCongestion": 1.2
     },
@@ -758,101 +2297,670 @@
       "to": "station-13",
       "points": [
         {
-          "x": 681.85,
-          "y": 624.81
+          "x": 1145.73,
+          "y": 943.62
         },
         {
-          "x": 710.22,
-          "y": 648.18
-        },
-        {
-          "x": 760.3,
-          "y": 661.54
+          "x": 1217.13,
+          "y": 915.02
         }
       ],
-      "minutes": 0.23,
+      "minutes": 0.4,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-50-station-16",
+      "from": "station-50",
+      "to": "station-16",
+      "points": [
+        {
+          "x": 1387.84,
+          "y": 1047.43
+        },
+        {
+          "x": 1147.08,
+          "y": 1046.26
+        },
+        {
+          "x": 1145.73,
+          "y": 943.62
+        }
+      ],
+      "minutes": 1.2,
+      "arterial": false,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-50-station-10",
+      "from": "station-50",
+      "to": "station-10",
+      "points": [
+        {
+          "x": 1387.84,
+          "y": 1047.43
+        },
+        {
+          "x": 1389.62,
+          "y": 958.5
+        }
+      ],
+      "minutes": 0.4,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-50-station-51",
+      "from": "station-50",
+      "to": "station-51",
+      "points": [
+        {
+          "x": 1387.84,
+          "y": 1047.43
+        },
+        {
+          "x": 1513.06,
+          "y": 1045.48
+        }
+      ],
+      "minutes": 2.4,
+      "arterial": false,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-53-station-5",
+      "from": "station-53",
+      "to": "station-5",
+      "points": [
+        {
+          "x": 711.61,
+          "y": 772
+        },
+        {
+          "x": 648.6,
+          "y": 771.39
+        }
+      ],
+      "minutes": 0.2,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-53-station-52",
+      "from": "station-53",
+      "to": "station-52",
+      "points": [
+        {
+          "x": 711.61,
+          "y": 772
+        },
+        {
+          "x": 763.7,
+          "y": 772.12
+        }
+      ],
+      "minutes": 0.2,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-4-station-25",
+      "from": "station-4",
+      "to": "station-25",
+      "points": [
+        {
+          "x": 847.25,
+          "y": 517.32
+        },
+        {
+          "x": 882.16,
+          "y": 518.33
+        }
+      ],
+      "minutes": 0.2,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-3-station-17",
+      "from": "station-3",
+      "to": "station-17",
+      "points": [
+        {
+          "x": 706.03,
+          "y": 513.14
+        },
+        {
+          "x": 561.35,
+          "y": 511.8
+        }
+      ],
+      "minutes": 0.6,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-54-station-26",
+      "from": "station-54",
+      "to": "station-26",
+      "points": [
+        {
+          "x": 972.56,
+          "y": 520.68
+        },
+        {
+          "x": 1083.93,
+          "y": 522.19
+        }
+      ],
+      "minutes": 0.35,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-54-station-25",
+      "from": "station-54",
+      "to": "station-25",
+      "points": [
+        {
+          "x": 972.56,
+          "y": 520.68
+        },
+        {
+          "x": 882.16,
+          "y": 518.33
+        }
+      ],
+      "minutes": 0.3,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-54-station-15",
+      "from": "station-54",
+      "to": "station-15",
+      "points": [
+        {
+          "x": 972.56,
+          "y": 520.68
+        },
+        {
+          "x": 975.62,
+          "y": 632.39
+        },
+        {
+          "x": 1019.26,
+          "y": 633.21
+        }
+      ],
+      "minutes": 0.8,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-15-station-27",
+      "from": "station-15",
+      "to": "station-27",
+      "points": [
+        {
+          "x": 1019.26,
+          "y": 633.21
+        },
+        {
+          "x": 1094.65,
+          "y": 636.87
+        },
+        {
+          "x": 1097.74,
+          "y": 566.53
+        }
+      ],
+      "minutes": 0.6,
+      "arterial": false,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-56-station-55",
+      "from": "station-56",
+      "to": "station-55",
+      "points": [
+        {
+          "x": 888.76,
+          "y": 619.02
+        },
+        {
+          "x": 885.23,
+          "y": 764.84
+        }
+      ],
+      "minutes": 2,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-56-station-25",
+      "from": "station-56",
+      "to": "station-25",
+      "points": [
+        {
+          "x": 888.76,
+          "y": 619.02
+        },
+        {
+          "x": 882.16,
+          "y": 518.33
+        }
+      ],
+      "minutes": 0.3,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-56-station-58",
+      "from": "station-56",
+      "to": "station-58",
+      "points": [
+        {
+          "x": 888.76,
+          "y": 619.02
+        },
+        {
+          "x": 811.5,
+          "y": 619.14
+        }
+      ],
+      "minutes": 0.2,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-58-station-57",
+      "from": "station-58",
+      "to": "station-57",
+      "points": [
+        {
+          "x": 811.5,
+          "y": 619.14
+        },
+        {
+          "x": 709.93,
+          "y": 620.02
+        }
+      ],
+      "minutes": 0.3,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-58-station-52",
+      "from": "station-58",
+      "to": "station-52",
+      "points": [
+        {
+          "x": 811.5,
+          "y": 619.14
+        },
+        {
+          "x": 813.26,
+          "y": 772.8
+        },
+        {
+          "x": 763.7,
+          "y": 772.12
+        }
+      ],
+      "minutes": 0.6,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-57-station-53",
+      "from": "station-57",
+      "to": "station-53",
+      "points": [
+        {
+          "x": 709.93,
+          "y": 620.02
+        },
+        {
+          "x": 711.61,
+          "y": 772
+        }
+      ],
+      "minutes": 0.5,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-57-station-3",
+      "from": "station-57",
+      "to": "station-3",
+      "points": [
+        {
+          "x": 709.93,
+          "y": 620.02
+        },
+        {
+          "x": 706.03,
+          "y": 513.14
+        }
+      ],
+      "minutes": 0.3,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-57-station-5",
+      "from": "station-57",
+      "to": "station-5",
+      "points": [
+        {
+          "x": 709.93,
+          "y": 620.02
+        },
+        {
+          "x": 545.63,
+          "y": 620.3
+        },
+        {
+          "x": 549.17,
+          "y": 770.44
+        },
+        {
+          "x": 648.6,
+          "y": 771.39
+        }
+      ],
+      "minutes": 1.6,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-61-station-3",
+      "from": "station-61",
+      "to": "station-3",
+      "points": [
+        {
+          "x": 706.38,
+          "y": 460.62
+        },
+        {
+          "x": 706.03,
+          "y": 513.14
+        }
+      ],
+      "minutes": 0.22,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-61-station-59",
+      "from": "station-61",
+      "to": "station-59",
+      "points": [
+        {
+          "x": 706.38,
+          "y": 460.62
+        },
+        {
+          "x": 774.25,
+          "y": 460.75
+        }
+      ],
+      "minutes": 1.9,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-61-station-64",
+      "from": "station-61",
+      "to": "station-64",
+      "points": [
+        {
+          "x": 706.38,
+          "y": 460.62
+        },
+        {
+          "x": 703.75,
+          "y": 378.03
+        }
+      ],
+      "minutes": 0.2,
+      "arterial": false,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-18-station-64",
+      "from": "station-18",
+      "to": "station-64",
+      "points": [
+        {
+          "x": 698.53,
+          "y": 334.38
+        },
+        {
+          "x": 703.75,
+          "y": 378.03
+        }
+      ],
+      "minutes": 0.22,
+      "arterial": false,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-63-station-64",
+      "from": "station-63",
+      "to": "station-64",
+      "points": [
+        {
+          "x": 797.45,
+          "y": 377.64
+        },
+        {
+          "x": 703.75,
+          "y": 378.03
+        }
+      ],
+      "minutes": 1.9,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-64-station-62",
+      "from": "station-64",
+      "to": "station-62",
+      "points": [
+        {
+          "x": 703.75,
+          "y": 378.03
+        },
+        {
+          "x": 618.96,
+          "y": 378.91
+        }
+      ],
+      "minutes": 1.9,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-61-station-60",
+      "from": "station-61",
+      "to": "station-60",
+      "points": [
+        {
+          "x": 706.38,
+          "y": 460.62
+        },
+        {
+          "x": 609.26,
+          "y": 459.29
+        }
+      ],
+      "minutes": 1.9,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-65-station-63",
+      "from": "station-65",
+      "to": "station-63",
+      "points": [
+        {
+          "x": 802.18,
+          "y": 514.07
+        },
+        {
+          "x": 797.45,
+          "y": 377.64
+        }
+      ],
+      "minutes": 0.4,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-63-station-66",
+      "from": "station-63",
+      "to": "station-66",
+      "points": [
+        {
+          "x": 797.45,
+          "y": 377.64
+        },
+        {
+          "x": 794.53,
+          "y": 331.51
+        }
+      ],
+      "minutes": 0.25,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-66-station-18",
+      "from": "station-66",
+      "to": "station-18",
+      "points": [
+        {
+          "x": 794.53,
+          "y": 331.51
+        },
+        {
+          "x": 698.53,
+          "y": 334.38
+        }
+      ],
+      "minutes": 0.4,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-65-station-3",
+      "from": "station-65",
+      "to": "station-3",
+      "points": [
+        {
+          "x": 802.18,
+          "y": 514.07
+        },
+        {
+          "x": 706.03,
+          "y": 513.14
+        }
+      ],
+      "minutes": 0.4,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-4-station-65",
+      "from": "station-4",
+      "to": "station-65",
+      "points": [
+        {
+          "x": 847.25,
+          "y": 517.32
+        },
+        {
+          "x": 802.18,
+          "y": 514.07
+        }
+      ],
+      "minutes": 0.2,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-66-station-28",
+      "from": "station-66",
+      "to": "station-28",
+      "points": [
+        {
+          "x": 794.53,
+          "y": 331.51
+        },
+        {
+          "x": 883.13,
+          "y": 335.88
+        },
+        {
+          "x": 881.99,
+          "y": 399.62
+        }
+      ],
+      "minutes": 0.4,
+      "arterial": true,
+      "peakCongestion": 1.2
+    },
+    {
+      "id": "edge-station-10-station-35",
+      "from": "station-10",
+      "to": "station-35",
+      "points": [
+        {
+          "x": 1389.62,
+          "y": 958.5
+        },
+        {
+          "x": 1524.73,
+          "y": 956.23
+        },
+        {
+          "x": 1524.23,
+          "y": 893.88
+        }
+      ],
+      "minutes": 0.6,
       "arterial": true,
       "peakCongestion": 1.2
     }
   ],
   "decorations": [
     {
-      "id": "deco-building-1",
-      "type": "building",
-      "x": 642.298742369188,
-      "y": 0,
-      "width": 15.5,
-      "height": 719,
-      "rotation": 0
-    },
-    {
-      "id": "deco-building-2",
-      "type": "building",
-      "x": 4.18826203137386,
-      "y": 85.63633828823554,
-      "width": 81.63,
-      "height": 23.59,
-      "rotation": 0
-    },
-    {
       "id": "deco-building-3",
       "type": "building",
-      "x": 181.93696314143656,
-      "y": 83.49406556267095,
+      "x": 403.2943031369828,
+      "y": 472.9589267970932,
       "width": 66.1,
       "height": 25.73,
       "rotation": 0
     },
     {
-      "id": "deco-building-4",
-      "type": "building",
-      "x": 49.64088489238324,
-      "y": 122.37319888072501,
-      "width": 73.9,
-      "height": 25.33,
-      "rotation": 0
-    },
-    {
-      "id": "deco-building-5",
-      "type": "building",
-      "x": 135.2944268263331,
-      "y": 121.06519261396858,
-      "width": 78.92,
-      "height": 25.15,
-      "rotation": 0
-    },
-    {
-      "id": "deco-building-6",
-      "type": "building",
-      "x": 32.26152277252816,
-      "y": 190.36464439225003,
-      "width": 76.01,
-      "height": 23.07,
-      "rotation": 0
-    },
-    {
-      "id": "deco-building-7",
-      "type": "building",
-      "x": 102.20782982338255,
-      "y": 84.81380441054397,
-      "width": 70.38,
-      "height": 27.43,
-      "rotation": 0
-    },
-    {
       "id": "deco-building-8",
       "type": "building",
-      "x": 306.02081672972577,
-      "y": 119.89382918803454,
-      "width": 22.88,
-      "height": 42.96,
-      "rotation": 0
+      "x": 611.2800517994423,
+      "y": 387.47684911544735,
+      "width": 30.49,
+      "height": 62.26,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-building-9",
       "type": "building",
-      "x": 304.39579239613556,
-      "y": 77.38501921616705,
+      "x": 624.6705995804352,
+      "y": 343.2036095158077,
       "width": 63.89,
       "height": 20.23,
       "rotation": 0
@@ -860,35 +2968,38 @@
     {
       "id": "deco-building-10",
       "type": "building",
-      "x": 326.74621640973464,
-      "y": 120.03275287117376,
-      "width": 40.92,
-      "height": 16.36,
-      "rotation": 0
+      "x": 631.1790541024337,
+      "y": 387.61068821779344,
+      "width": 65.35,
+      "height": 29.44,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-building-11",
       "type": "building",
-      "x": 188.26622864377663,
-      "y": 320.657860428161,
-      "width": 96.94,
-      "height": 74.84,
-      "rotation": 0
+      "x": 723.688391956284,
+      "y": 626.7176834105569,
+      "width": 81.89,
+      "height": 121.12,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-building-12",
       "type": "building",
-      "x": 309.0292436313735,
-      "y": 328.2131818952447,
-      "width": 86.33,
-      "height": 72.82,
-      "rotation": 0
+      "x": 968.047760148997,
+      "y": 641.5787137631842,
+      "width": 80.95,
+      "height": 117,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-building-13",
       "type": "building",
-      "x": 740.0948724011515,
-      "y": 396.5490157551766,
+      "x": 1262.2581203504137,
+      "y": 627.9189069480428,
       "width": 97.57,
       "height": 65.06,
       "rotation": 0
@@ -896,71 +3007,28 @@
     {
       "id": "deco-building-14",
       "type": "building",
-      "x": 472.70581124634305,
-      "y": 186.06153712950865,
-      "width": 50.67,
-      "height": 42.64,
-      "rotation": 0
+      "x": 810.6528840662804,
+      "y": 450.9910115252912,
+      "width": 61.63,
+      "height": 46.42,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-building-15",
       "type": "building",
-      "x": 550.1707747496608,
-      "y": 310.19920229349697,
-      "width": 81.18,
-      "height": 89.85,
-      "rotation": 0
-    },
-    {
-      "id": "deco-building-16",
-      "type": "building",
-      "x": 129.73237285501628,
-      "y": 192.92678082217677,
-      "width": 88.71,
-      "height": 24.25,
-      "rotation": 0
-    },
-    {
-      "id": "deco-building-17",
-      "type": "building",
-      "x": 185.09689151182712,
-      "y": 158.15855552410468,
-      "width": 79.65,
-      "height": 23.5,
-      "rotation": 0
-    },
-    {
-      "id": "deco-building-18",
-      "type": "building",
-      "x": 10.516000832667778,
-      "y": 155.1551334515586,
-      "width": 76.01,
-      "height": 27.27,
-      "rotation": 0
-    },
-    {
-      "id": "deco-building-19",
-      "type": "building",
-      "x": 93.76196426731968,
-      "y": 158.16673960499446,
-      "width": 79.66,
-      "height": 26.52,
-      "rotation": 0
-    },
-    {
-      "id": "deco-building-20",
-      "type": "building",
-      "x": 225.59189813512668,
-      "y": 120.89159416923383,
-      "width": 56.65,
-      "height": 22.92,
-      "rotation": 0
+      "x": 1053.9118357607344,
+      "y": 653.3510936074528,
+      "width": 55.05,
+      "height": 90.01,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-building-21",
       "type": "building",
-      "x": 385.68332485589644,
-      "y": 79.04769051781989,
+      "x": 723.6233248558964,
+      "y": 346.6276905178199,
       "width": 58.31,
       "height": 22.27,
       "rotation": 0
@@ -968,8 +3036,8 @@
     {
       "id": "deco-building-22",
       "type": "building",
-      "x": 474.91246820820675,
-      "y": 77.79850667367253,
+      "x": 812.8524682082067,
+      "y": 345.3785066736726,
       "width": 62.62,
       "height": 21.66,
       "rotation": 0
@@ -977,8 +3045,8 @@
     {
       "id": "deco-building-23",
       "type": "building",
-      "x": 385.6763237849426,
-      "y": 117.21186900719776,
+      "x": 723.6163237849426,
+      "y": 384.79186900719776,
       "width": 69.39,
       "height": 19.19,
       "rotation": 0
@@ -986,8 +3054,8 @@
     {
       "id": "deco-building-24",
       "type": "building",
-      "x": 469.3844152919639,
-      "y": 124.5931636059116,
+      "x": 811.7429467025244,
+      "y": 383.340443907788,
       "width": 55.22,
       "height": 50.57,
       "rotation": 0
@@ -995,207 +3063,188 @@
     {
       "id": "deco-building-25",
       "type": "building",
-      "x": 437.3800302275579,
-      "y": 134.42619815255813,
-      "width": 17.07,
-      "height": 43.2,
-      "rotation": 0
+      "x": 768.060015113779,
+      "y": 402.00809907627917,
+      "width": 24.33,
+      "height": 44.18,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-building-26",
       "type": "building",
-      "x": 386.29374760234197,
-      "y": 132.57709294576622,
-      "width": 15.84,
-      "height": 43.2,
-      "rotation": 0
+      "x": 724.2318738011709,
+      "y": 400.1585464728832,
+      "width": 23.52,
+      "height": 48.68,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-building-27",
       "type": "building",
-      "x": 306.27949069823853,
-      "y": 205.20030462330905,
-      "width": 67.55,
-      "height": 20.43,
-      "rotation": 0
+      "x": 597.4221461418477,
+      "y": 476.3107233762644,
+      "width": 91.28,
+      "height": 26.53,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-building-28",
       "type": "building",
-      "x": 385.67539898680644,
-      "y": 207.05811523138715,
-      "width": 68.15,
-      "height": 18.57,
-      "rotation": 0
+      "x": 723.6176994934033,
+      "y": 474.6390576156936,
+      "width": 79.24,
+      "height": 26.77,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-building-29",
       "type": "building",
-      "x": 530.9276006101293,
-      "y": 184.28218939192192,
-      "width": 103.23,
-      "height": 49.97,
-      "rotation": 0
+      "x": 975.4132700020007,
+      "y": 441.27150812442676,
+      "width": 60.28,
+      "height": 78.96,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-building-30",
       "type": "building",
-      "x": 420.75750290001463,
-      "y": 338.146918342788,
-      "width": 65.08,
-      "height": 55.5,
-      "rotation": 0
+      "x": 905.8079036676115,
+      "y": 654.240421386881,
+      "width": 57.28,
+      "height": 83.75,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-park-1",
       "type": "park",
-      "x": 105.59795395324036,
-      "y": 256.63460513377237,
-      "width": 534,
-      "height": 48.24,
-      "rotation": 0
-    },
-    {
-      "id": "deco-water-1",
-      "type": "water",
-      "x": 110.22689999599243,
-      "y": 268.9818688163837,
-      "width": 520.11,
-      "height": 12.74,
+      "x": 187.7679194242677,
+      "y": 519.529087751084,
+      "width": 912.72,
+      "height": 97.42,
       "rotation": 0,
-      "rings": 3
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-building-31",
       "type": "building",
-      "x": 749.6208325706262,
-      "y": 673.3031740804544,
-      "width": 90.96,
-      "height": 45.17,
-      "rotation": 0
+      "x": 1231.8735240193357,
+      "y": 924.975030047183,
+      "width": 106.86,
+      "height": 71.83,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-building-32",
       "type": "building",
-      "x": 909.6848998065868,
-      "y": 609.358272597002,
-      "width": 84.69,
-      "height": 39.64,
-      "rotation": 0
+      "x": 1408.3421794117814,
+      "y": 899.2221290844916,
+      "width": 97.17,
+      "height": 54.38,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-building-33",
       "type": "building",
-      "x": 906.4759692469335,
-      "y": 489.6897429503799,
-      "width": 84.19,
-      "height": 41.76,
-      "rotation": 0
+      "x": 1407.7549447478846,
+      "y": 750.1385697519271,
+      "width": 95.07,
+      "height": 46.76,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-building-34",
       "type": "building",
-      "x": 898.5925072104417,
-      "y": 535.8822755258283,
-      "width": 110.55,
-      "height": 70.03,
-      "rotation": 0
+      "x": 1397.2102462016137,
+      "y": 804.3512855997473,
+      "width": 123.45,
+      "height": 87.74,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-building-35",
       "type": "building",
-      "x": 1147.2009482667777,
-      "y": 670.431239518402,
-      "width": 48.7,
-      "height": 45.39,
-      "rotation": 0
+      "x": 1663.8904235964035,
+      "y": 897.7107029507952,
+      "width": 117.82,
+      "height": 73.28,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-building-36",
       "type": "building",
-      "x": 1050.0835739725082,
-      "y": 673.9027446923945,
-      "width": 65.93,
-      "height": 46.91,
-      "rotation": 0
+      "x": 1535.6777297201959,
+      "y": 899.4407339708667,
+      "width": 103.54,
+      "height": 61.11,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-park-2",
       "type": "park",
-      "x": 1015.6224690540971,
-      "y": 507.17956753101157,
-      "width": 109.22,
-      "height": 141.2,
-      "rotation": 0
+      "x": 1526.3418635045412,
+      "y": 808.4757376389532,
+      "width": 220.88,
+      "height": 84.49,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-park-3",
       "type": "park",
-      "x": 904.238132216923,
-      "y": 399.47403924333025,
-      "width": 137.57,
-      "height": 67.85,
-      "rotation": 0
+      "x": 1386.6686145809517,
+      "y": 644.9788343749808,
+      "width": 233.25,
+      "height": 86.98,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-building-37",
       "type": "building",
-      "x": 1046.534403330282,
-      "y": 409.7390138159589,
-      "width": 74.48,
-      "height": 52.13,
-      "rotation": 0
-    },
-    {
-      "id": "deco-building-38",
-      "type": "building",
-      "x": 910.2544868348516,
-      "y": 294.1317162258776,
-      "width": 225.73,
-      "height": 77.15,
-      "rotation": 0
+      "x": 1529.108315397678,
+      "y": 740.6109165380977,
+      "width": 86.05,
+      "height": 54.69,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-building-39",
       "type": "building",
-      "x": 735.4190983612781,
-      "y": 283.8616048864516,
-      "width": 66.73,
-      "height": 51.04,
-      "rotation": 0
-    },
-    {
-      "id": "deco-park-4",
-      "type": "park",
-      "x": 724.553174597629,
-      "y": 501.1546208345304,
-      "width": 121.87,
-      "height": 131.94,
-      "rotation": 0
+      "x": 1179.877582493661,
+      "y": 569.9865282911418,
+      "width": 75.56,
+      "height": 46.4,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-park-5",
       "type": "park",
-      "x": 671.4977093605862,
-      "y": 32.32446744718689,
-      "width": 213.99,
-      "height": 199.39,
-      "rotation": 0
-    },
-    {
-      "id": "deco-park-6",
-      "type": "park",
-      "x": 697.1769537256426,
-      "y": 375.2042815638472,
-      "width": 491.57,
-      "height": 25.01,
-      "rotation": 0
+      "x": 1124.7804088824892,
+      "y": 324.03068003254174,
+      "width": 247.19,
+      "height": 197.34,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-building-40",
       "type": "building",
-      "x": 939.11299046795,
-      "y": 187.3354985497096,
+      "x": 1406.52299046795,
+      "y": 454.91549854970964,
       "width": 93.82,
       "height": 59.53,
       "rotation": 0
@@ -1203,8 +3252,8 @@
     {
       "id": "deco-building-41",
       "type": "building",
-      "x": 936.6999742725272,
-      "y": 158.66220149744018,
+      "x": 1404.1099742725273,
+      "y": 426.24220149744013,
       "width": 111.42,
       "height": 17.76,
       "rotation": 0
@@ -1212,8 +3261,8 @@
     {
       "id": "deco-building-43",
       "type": "building",
-      "x": 1042.4008034103952,
-      "y": 155.64792872800746,
+      "x": 1509.8108034103952,
+      "y": 423.2279287280075,
       "width": 93.73,
       "height": 19.56,
       "rotation": 0.3316125578789226
@@ -1221,8 +3270,8 @@
     {
       "id": "deco-building-44",
       "type": "building",
-      "x": 1113.4297324235638,
-      "y": 108.82523932122207,
+      "x": 1580.8397324235639,
+      "y": 376.4052393212221,
       "width": 83.01,
       "height": 18.38,
       "rotation": 0
@@ -1230,8 +3279,8 @@
     {
       "id": "deco-building-45",
       "type": "building",
-      "x": 942.9113220903419,
-      "y": 104.51740057031778,
+      "x": 1410.321322090342,
+      "y": 372.0974005703178,
       "width": 76.91,
       "height": 18.99,
       "rotation": 0
@@ -1239,8 +3288,8 @@
     {
       "id": "deco-building-46",
       "type": "building",
-      "x": 1108.5153260822317,
-      "y": 239.05194374338913,
+      "x": 1575.9253260822318,
+      "y": 506.6319437433892,
       "width": 88.53,
       "height": 18.62,
       "rotation": 0
@@ -1248,8 +3297,8 @@
     {
       "id": "deco-building-42",
       "type": "building",
-      "x": 1038.9877727433384,
-      "y": 221.78211917215282,
+      "x": 1506.3977727433385,
+      "y": 489.36211917215286,
       "width": 78.03,
       "height": 25.4,
       "rotation": 0.17453292519943295
@@ -1257,8 +3306,8 @@
     {
       "id": "deco-building-47",
       "type": "building",
-      "x": 1109.5196546373002,
-      "y": 186.1858405947766,
+      "x": 1576.9296546373002,
+      "y": 453.76584059477665,
       "width": 86.3,
       "height": 19.17,
       "rotation": 0
@@ -1266,8 +3315,8 @@
     {
       "id": "deco-building-48",
       "type": "building",
-      "x": 1026.5430111917244,
-      "y": 106.1966660418059,
+      "x": 1493.9530111917245,
+      "y": 373.7766660418059,
       "width": 73.27,
       "height": 21.01,
       "rotation": 0
@@ -1275,8 +3324,8 @@
     {
       "id": "deco-building-49",
       "type": "building",
-      "x": 1043.9685207145237,
-      "y": 198.47755632441934,
+      "x": 1511.3785207145238,
+      "y": 466.0575563244194,
       "width": 50.31,
       "height": 22.88,
       "rotation": 0
@@ -1284,8 +3333,8 @@
     {
       "id": "deco-building-50",
       "type": "building",
-      "x": 944.2849455031004,
-      "y": 133.2367267308402,
+      "x": 1411.6949455031004,
+      "y": 400.81672673084023,
       "width": 74.3,
       "height": 18.58,
       "rotation": 0
@@ -1293,8 +3342,8 @@
     {
       "id": "deco-building-51",
       "type": "building",
-      "x": 1026.7388203477853,
-      "y": 133.86827381563722,
+      "x": 1494.1488203477854,
+      "y": 401.44827381563726,
       "width": 68.15,
       "height": 19.19,
       "rotation": 0
@@ -1302,8 +3351,8 @@
     {
       "id": "deco-building-52",
       "type": "building",
-      "x": 1120.9273710999646,
-      "y": 136.93552819779308,
+      "x": 1588.3373710999647,
+      "y": 404.5155281977931,
       "width": 76.74,
       "height": 24.73,
       "rotation": 0
@@ -1311,20 +3360,391 @@
     {
       "id": "deco-park-7",
       "type": "park",
-      "x": 542.294379015929,
-      "y": 76.54999079745049,
-      "width": 87.68,
-      "height": 95.49,
-      "rotation": 0
+      "x": 889.98498011196,
+      "y": 408.579759503804,
+      "width": 81.89,
+      "height": 110.76,
+      "rotation": 0,
+      "rotationOrigin": "center"
     },
     {
       "id": "deco-park-8",
       "type": "park",
-      "x": 0,
-      "y": 526.54,
-      "width": 635.82,
+      "x": 543.5799999999999,
+      "y": 794.1199999999999,
+      "width": 559.65,
       "height": 192.46,
+      "rotation": 0,
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-building-2",
+      "type": "building",
+      "x": 486.4626031622923,
+      "y": 472.2219727645834,
+      "width": 66.1,
+      "height": 25.73,
       "rotation": 0
+    },
+    {
+      "id": "deco-building-4",
+      "type": "building",
+      "x": 286.15344736889386,
+      "y": 472.3882684110406,
+      "width": 66.1,
+      "height": 25.73,
+      "rotation": 0
+    },
+    {
+      "id": "deco-building-5",
+      "type": "building",
+      "x": 369.3204435061215,
+      "y": 408.9514188687433,
+      "width": 66.1,
+      "height": 25.73,
+      "rotation": 0
+    },
+    {
+      "id": "deco-building-1",
+      "type": "building",
+      "x": 1049.604636473206,
+      "y": 441.0972168388238,
+      "width": 57.54,
+      "height": 76.48,
+      "rotation": 0,
+      "shape": "rectangle",
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-building-6",
+      "type": "building",
+      "x": 994.8404958907665,
+      "y": 411.06075446860484,
+      "width": 112.17,
+      "height": 47,
+      "rotation": 0,
+      "shape": "rectangle",
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-park-9",
+      "type": "park",
+      "x": 885.9548211904753,
+      "y": 323.18376891404125,
+      "width": 229,
+      "height": 60.16,
+      "rotation": 0,
+      "shape": "rectangle",
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-building-7",
+      "type": "building",
+      "x": 1391.0217283079169,
+      "y": 543.7045757225956,
+      "width": 94.63,
+      "height": 95.04,
+      "rotation": 0,
+      "shape": "ellipse",
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-building-16",
+      "type": "building",
+      "x": 1445.676828448942,
+      "y": 539.2699362005123,
+      "width": 119.55,
+      "height": 104.11,
+      "rotation": 0,
+      "shape": "ellipse",
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-building-17",
+      "type": "building",
+      "x": 1533.669089705678,
+      "y": 543.6789277753867,
+      "width": 91.09,
+      "height": 92.39,
+      "rotation": 0,
+      "shape": "ellipse",
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-building-18",
+      "type": "building",
+      "x": 1239.4515762942342,
+      "y": 673.9956973526922,
+      "width": 97.57,
+      "height": 65.06,
+      "rotation": 0
+    },
+    {
+      "id": "deco-building-19",
+      "type": "building",
+      "x": 1256.7549722697756,
+      "y": 967.5173582786923,
+      "width": 106.86,
+      "height": 71.83,
+      "rotation": 0,
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-park-4",
+      "type": "park",
+      "x": 1169.0215576149672,
+      "y": 741.2607734020836,
+      "width": 215.74,
+      "height": 173.21,
+      "rotation": 0,
+      "shape": "rectangle",
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-building-20",
+      "type": "building",
+      "x": 1185.5324867168974,
+      "y": 539.8980843354179,
+      "width": 152.04,
+      "height": 21.73,
+      "rotation": 0,
+      "shape": "rectangle",
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-building-38",
+      "type": "building",
+      "x": 1275.6216362479477,
+      "y": 571.6935274543864,
+      "width": 63.72,
+      "height": 19.08,
+      "rotation": 0,
+      "shape": "rectangle",
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-building-53",
+      "type": "building",
+      "x": 820.4840672040931,
+      "y": 648.2695645084408,
+      "width": 55.79,
+      "height": 83.46,
+      "rotation": 0,
+      "shape": "rectangle",
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-building-54",
+      "type": "building",
+      "x": 557.118842262815,
+      "y": 638.4723142349733,
+      "width": 141.33,
+      "height": 108.12,
+      "rotation": 0,
+      "shape": "rectangle",
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-building-55",
+      "type": "building",
+      "x": 211.23146929440227,
+      "y": 453.99070944277463,
+      "width": 66.1,
+      "height": 25.73,
+      "rotation": 0
+    },
+    {
+      "id": "deco-building-56",
+      "type": "building",
+      "x": 191.95420395216559,
+      "y": 410.8661665190314,
+      "width": 66.1,
+      "height": 25.73,
+      "rotation": 0
+    },
+    {
+      "id": "deco-building-57",
+      "type": "building",
+      "x": 271.60455719269936,
+      "y": 411.89624299337015,
+      "width": 66.1,
+      "height": 25.73,
+      "rotation": 0
+    },
+    {
+      "id": "deco-building-58",
+      "type": "building",
+      "x": 485.18325697214414,
+      "y": 436.485880798718,
+      "width": 66.1,
+      "height": 25.73,
+      "rotation": 0
+    },
+    {
+      "id": "deco-building-59",
+      "type": "building",
+      "x": 465.90641691539884,
+      "y": 361.57130192146116,
+      "width": 66.1,
+      "height": 25.73,
+      "rotation": 0
+    },
+    {
+      "id": "deco-building-60",
+      "type": "building",
+      "x": 491.67124773579917,
+      "y": 389.9806936663024,
+      "width": 66.1,
+      "height": 25.73,
+      "rotation": 0
+    },
+    {
+      "id": "deco-building-61",
+      "type": "building",
+      "x": 252.89010610832463,
+      "y": 315.4738960140658,
+      "width": 80.7,
+      "height": 42.22,
+      "rotation": 0,
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-building-62",
+      "type": "building",
+      "x": 304.9988702755691,
+      "y": 442.4912452446819,
+      "width": 66.1,
+      "height": 24.14,
+      "rotation": 0,
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-building-63",
+      "type": "building",
+      "x": 192.9867535597449,
+      "y": 369.5068512485289,
+      "width": 66.1,
+      "height": 25.73,
+      "rotation": 0
+    },
+    {
+      "id": "deco-building-64",
+      "type": "building",
+      "x": 280.5749788964729,
+      "y": 372.30554302220025,
+      "width": 66.1,
+      "height": 25.73,
+      "rotation": 0
+    },
+    {
+      "id": "deco-building-65",
+      "type": "building",
+      "x": 370.8106510803332,
+      "y": 326.5297681061537,
+      "width": 134.76,
+      "height": 30.03,
+      "rotation": 0,
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-building-66",
+      "type": "building",
+      "x": 378.3066257848191,
+      "y": 375.54081061358454,
+      "width": 66.1,
+      "height": 25.73,
+      "rotation": 0
+    },
+    {
+      "id": "deco-building-67",
+      "type": "building",
+      "x": 413.7892811570245,
+      "y": 441.75810954173335,
+      "width": 66.1,
+      "height": 24.14,
+      "rotation": 0,
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-water-1",
+      "type": "water",
+      "x": 454.9120545312465,
+      "y": 548.6550096448888,
+      "width": 214.93,
+      "height": 28.34,
+      "rotation": 0,
+      "shape": "rectangle",
+      "rings": 3,
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-water-2",
+      "type": "water",
+      "x": 720.6178714885128,
+      "y": 547.5743457966568,
+      "width": 152.29,
+      "height": 26.18,
+      "rotation": 0,
+      "shape": "rectangle",
+      "rings": 3,
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-park-6",
+      "type": "park",
+      "x": 1393.5182301929256,
+      "y": 967.7219466655158,
+      "width": 390.98,
+      "height": 74.79,
+      "rotation": 0,
+      "shape": "rectangle",
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-water-3",
+      "type": "water",
+      "x": 1417.2817346824133,
+      "y": 981.7826732909995,
+      "width": 132.84,
+      "height": 49.93,
+      "rotation": 0,
+      "shape": "ellipse",
+      "rings": 3,
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-building-68",
+      "type": "building",
+      "x": 898.3766070181545,
+      "y": 428.4347758934374,
+      "width": 58.32,
+      "height": 82.09,
+      "rotation": 0,
+      "shape": "ellipse",
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-building-69",
+      "type": "building",
+      "x": 907.0215138318963,
+      "y": 438.42468079949634,
+      "width": 41.03,
+      "height": 55.9,
+      "rotation": 0,
+      "shape": "ellipse",
+      "rotationOrigin": "center"
+    },
+    {
+      "id": "deco-water-4",
+      "type": "water",
+      "x": 904.8617381138888,
+      "y": 433.5879201937238,
+      "width": 44.27,
+      "height": 71.53,
+      "rotation": 0,
+      "shape": "ellipse",
+      "rings": 3,
+      "rotationOrigin": "center"
     }
   ],
   "demandWindows": [
@@ -1333,57 +3753,53 @@
       "label": "晨间预热",
       "startMinute": 390,
       "endMinute": 450,
-      "baseRate": 0.8,
+      "baseRate": 2.25,
       "flow": {
         "sources": [
           {
             "kind": "dormitory",
-            "share": 0.85,
+            "share": 0.72,
             "destinationKindWeights": {
-              "teaching": 0.5,
-              "academy": 0.35,
-              "study": 0.1,
-              "life": 0.05
-            }
-          },
-          {
-            "kind": "life",
-            "share": 0.05,
-            "destinationKindWeights": {
-              "teaching": 0.5,
-              "academy": 0.35,
-              "study": 0.1,
-              "life": 0.05
-            }
-          },
-          {
-            "kind": "study",
-            "share": 0.05,
-            "destinationKindWeights": {
-              "teaching": 0.5,
-              "academy": 0.35,
-              "study": 0.1,
-              "life": 0.05
+              "teaching": 0.42,
+              "academy": 0.28,
+              "study": 0.2,
+              "life": 0.1
             }
           },
           {
             "kind": "teaching",
-            "share": 0.02,
+            "share": 0.08,
             "destinationKindWeights": {
-              "teaching": 0.5,
-              "academy": 0.35,
-              "study": 0.1,
-              "life": 0.05
+              "study": 0.15,
+              "life": 0.85
             }
           },
           {
             "kind": "academy",
-            "share": 0,
+            "share": 0.04,
             "destinationKindWeights": {
-              "teaching": 0.5,
-              "academy": 0.35,
-              "study": 0.1,
-              "life": 0.05
+              "study": 0.15,
+              "life": 0.85
+            }
+          },
+          {
+            "kind": "study",
+            "share": 0.06,
+            "destinationKindWeights": {
+              "teaching": 0.35,
+              "academy": 0.3,
+              "life": 0.2,
+              "dormitory": 0.15
+            }
+          },
+          {
+            "kind": "life",
+            "share": 0.1,
+            "destinationKindWeights": {
+              "teaching": 0.3,
+              "academy": 0.2,
+              "study": 0.2,
+              "dormitory": 0.3
             }
           }
         ]
@@ -1394,7 +3810,7 @@
       "label": "早八潮汐",
       "startMinute": 450,
       "endMinute": 510,
-      "baseRate": 3.6,
+      "baseRate": 9,
       "flow": {
         "sources": [
           {
@@ -1455,7 +3871,7 @@
       "label": "课间回流",
       "startMinute": 510,
       "endMinute": 690,
-      "baseRate": 1.05,
+      "baseRate": 3.25,
       "flow": {
         "sources": [
           {
@@ -1521,7 +3937,7 @@
       "label": "午间迁移",
       "startMinute": 690,
       "endMinute": 810,
-      "baseRate": 4.15,
+      "baseRate": 8,
       "flow": {
         "sources": [
           {
@@ -1562,7 +3978,7 @@
           },
           {
             "kind": "dormitory",
-            "share": 0,
+            "share": 0.2,
             "destinationKindWeights": {
               "life": 0.55,
               "dormitory": 0.2,
@@ -1577,7 +3993,7 @@
       "label": "午后平峰",
       "startMinute": 810,
       "endMinute": 1050,
-      "baseRate": 1.15,
+      "baseRate": 2,
       "flow": {
         "sources": [
           {
@@ -1638,7 +4054,7 @@
       "label": "傍晚分流",
       "startMinute": 1050,
       "endMinute": 1170,
-      "baseRate": 2.15,
+      "baseRate": 5.25,
       "flow": {
         "sources": [
           {
@@ -1694,7 +4110,7 @@
       "label": "夜间返程",
       "startMinute": 1170,
       "endMinute": 1350,
-      "baseRate": 1.45,
+      "baseRate": 3.25,
       "flow": {
         "sources": [
           {
@@ -1750,7 +4166,7 @@
       "label": "闭馆回潮",
       "startMinute": 1310,
       "endMinute": 1410,
-      "baseRate": 2.45,
+      "baseRate": 1.5,
       "flow": {
         "sources": [
           {
@@ -1807,8 +4223,9 @@
     "truckCapacity": 30,
     "truckWage": 300,
     "truckName": "平板货车 01",
-    "truckCount": 2,
+    "truckCount": 3,
     "bikeLimit": 300,
-    "workerCount": 4
-  }
+    "workerCount": 5
+  },
+  "complaintFailureMinutes": 20
 }

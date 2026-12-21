@@ -127,6 +127,7 @@ export interface LevelConfig {
   simulationStepMinutes: number;
   complaintFailure: number;
   complaintFailureMinutes?: number;
+  disableMaintenance?: boolean;
   tutorial: TutorialConfig;
   stations: StationConfig[];
   edges: EdgeConfig[];
@@ -153,14 +154,23 @@ export interface WaitingStudent {
   minutesWaiting: number;
 }
 
-export type TruckPhase = "loading" | "moving" | "unloading";
+export type TruckPhase = "pickup" | "loading" | "moving" | "unloading";
 
 export type MaintenanceTaskKind = "recharge" | "return";
+
+export interface TruckLoopState {
+  sourceId: string;
+  targetId: string;
+  requestedCount: number;
+  tripsCompleted: number;
+  status: "active" | "waiting_bikes" | "waiting_space";
+}
 
 export interface DispatchTask {
   kind: "empty" | "transfer";
   sourceId: string;
   targetId: string;
+  pickupFromId?: string;
   requestedCount: number;
   loadedCount: number;
   phase: TruckPhase;
@@ -178,6 +188,7 @@ export interface DispatchUnitState {
   capacity: number;
   status: "idle" | "busy";
   task: DispatchTask | null;
+  loop?: TruckLoopState | null;
   wageCharged: boolean;
 }
 
@@ -300,6 +311,10 @@ export interface GameEngineSnapshot {
 export interface DispatchResult {
   ok: boolean;
   message: string;
+  unitId?: string;
+  workerId?: string;
+  wageChargedNow?: boolean;
+  count?: number;
 }
 
 export interface PathResult {

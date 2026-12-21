@@ -21,7 +21,7 @@
   max-height: 88dvh;
   overflow: hidden;
   border: 1.5px solid var(--mg-panel-edge);
-  border-radius: 24px;
+  border-radius: 10px;
   background: var(--mg-panel);
   color: var(--mg-ink);
   box-shadow: var(--mg-neu-card);
@@ -138,7 +138,7 @@
     border-left: 0;
     border-right: 0;
     border-bottom: 0;
-    border-radius: 24px 24px 0 0;
+    border-radius: 10px 10px 0 0;
     animation: mg-sheet-up 220ms var(--mg-ease) both;
   }
 

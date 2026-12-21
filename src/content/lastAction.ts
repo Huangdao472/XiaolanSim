@@ -6,6 +6,41 @@ export type LastPlayAction =
 
 const STORAGE_KEY = "xiaolan-last-action-v1";
 const TUTORIAL_PLAYED_KEY = "xiaolan-tutorial-played-v1";
+const LEVEL_TUTORIALS_KEY = "xiaolan-level-tutorials-v3";
+
+export function hasSeenLevelTutorial(levelNumber: number): boolean {
+  try {
+    if (typeof localStorage === "undefined") return false;
+    const raw = localStorage.getItem(LEVEL_TUTORIALS_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) && parsed.includes(levelNumber);
+  } catch {
+    return false;
+  }
+}
+
+export function markLevelTutorialSeen(levelNumber: number): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    const raw = localStorage.getItem(LEVEL_TUTORIALS_KEY);
+    const current = raw ? (JSON.parse(raw) as unknown) : [];
+    const list = Array.isArray(current) ? [...new Set([...current.filter((n) => typeof n === "number"), levelNumber])] : [levelNumber];
+    localStorage.setItem(LEVEL_TUTORIALS_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/** 清除全部关卡的新手教学已看标记（调试模式解锁关卡或测试教学时保留新手引导） */
+export function clearLevelTutorialsSeen(): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.removeItem(LEVEL_TUTORIALS_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export function hasPlayedTutorial(): boolean {
   try {
@@ -33,6 +68,7 @@ export function resetFreshPlayTest(): void {
         "xiaolan-campaign-progress-v2",
         STORAGE_KEY,
         TUTORIAL_PLAYED_KEY,
+        LEVEL_TUTORIALS_KEY,
         "xiaolan-debug",
         "xiaolan-debug-unlocked",
       ];

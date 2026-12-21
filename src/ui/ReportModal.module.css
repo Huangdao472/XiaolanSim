@@ -17,7 +17,7 @@
   max-height: 92dvh;
   overflow: hidden;
   border: 1.5px solid var(--mg-panel-edge);
-  border-radius: 26px;
+  border-radius: 10px;
   background: var(--mg-panel);
   color: var(--mg-ink);
   box-shadow: var(--mg-neu-card);
@@ -131,20 +131,13 @@
 }
 
 .scoreBadge {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  line-height: 1.05;
-}
-
-.scoreBadge small {
-  font-size: 10px;
-  font-weight: 600;
-  opacity: 0.86;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
 }
 
 .scoreBadge b {
-  font: 800 19px/1 var(--mg-font-num);
+  font: 800 20px/1 var(--mg-font-num);
 }
 
 .resultPanel p {
@@ -177,7 +170,7 @@
   align-items: center;
   gap: 4px;
   padding: 9px 4px;
-  border-radius: 14px;
+  border-radius: 8px;
   background: var(--mg-panel-soft);
   text-align: center;
 }
@@ -187,7 +180,7 @@
   place-items: center;
   width: 28px;
   height: 28px;
-  border-radius: 9px;
+  border-radius: 6px;
   background: var(--mg-blue-tint);
   color: var(--mg-blue);
 }
@@ -213,7 +206,7 @@
   flex-direction: column;
   gap: 6px;
   padding: 11px 12px;
-  border-radius: 15px;
+  border-radius: 8px;
   background: var(--mg-panel-soft);
 }
 
@@ -234,7 +227,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: 7px 9px;
-  border-radius: 10px;
+  border-radius: 6px;
   background: var(--mg-panel);
   font-size: 12px;
   font-weight: 600;
@@ -248,7 +241,7 @@
 
 .issueText i {
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--mg-red-soft);
   color: var(--mg-red);
   font-style: normal;

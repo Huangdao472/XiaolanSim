@@ -30,6 +30,7 @@ const bundle = process.env.ROUTES_TEST_BUNDLE
 });
 const { tutorialLevel, parseLevelConfig, findShortestPath, pointAlongPath, pointAlongPathRightOffset, pointAlongTimedPath, pointAlongTimedPathRightOffset, GameEngine, campaignLevels,
   moveStationWithRoads, insertEdgeControlPoint, MapRenderer, saveRunSnapshot, loadRunSnapshot, clearRunSnapshot,
+  recommendStationRefill, recommendStationClear, resolveUnlockedTools,
   testResolveOriginWeights, testResolveDestinationKindWeights, testDefaultFlowConfig } = await import(
   `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`,
 );
@@ -307,7 +308,9 @@ test("legacy normalized-coordinate imports still retain all route bends", () => 
 test("legacy editor exports receive safe fleet and bike-limit defaults", () => {
   const level = structuredClone(tutorialLevel);
   delete level.unit.truckCount;
+  delete level.unit.workerCount;
   delete level.unit.bikeLimit;
+  for (const station of level.stations) delete station.initialWorkers;
   const migrated = parseLevelConfig(level);
   assert.equal(migrated.unit.truckCount, 1);
   assert.equal(migrated.unit.workerCount, 1);
@@ -370,6 +373,39 @@ test("road cache redraws when a different map has the same ID", () => {
   }
 });
 
+test("station hitTest covers generous circle, name label pill, badges, and compact stations", () => {
+  const savedDocument = globalThis.document;
+  const context = { setTransform() {}, clearRect() {} };
+  globalThis.document = { createElement: () => ({ getContext: () => context }) };
+  try {
+    const renderer = new MapRenderer({ getContext: () => context, style: {} });
+    renderer.resize(1280, 720, 1);
+    const engine = new GameEngine(tutorialLevel, 42);
+    const state = engine.getState();
+    const teaching = state.stations.find((s) => s.id === "teaching");
+    assert.ok(teaching);
+    teaching.waitingStudents = 5;
+    teaching.lowBatteryBikes = 3;
+
+    const pos = renderer.getStationScreenPosition("teaching", state);
+    assert.ok(pos);
+
+    // Direct center and generous outer ring
+    assert.equal(renderer.hitTest(pos.x, pos.y, state)?.id, "teaching");
+    assert.equal(renderer.hitTest(pos.x + 35, pos.y, state)?.id, "teaching");
+    // Station name label pill underneath the circle (y + 47)
+    assert.equal(renderer.hitTest(pos.x, pos.y + 47, state)?.id, "teaching");
+    assert.equal(renderer.hitTest(pos.x + 32, pos.y + 47, state)?.id, "teaching");
+    // Waiting student badge (top-right) and low-battery badge (bottom-left)
+    assert.equal(renderer.hitTest(pos.x + 34, pos.y - 22, state)?.id, "teaching");
+    assert.equal(renderer.hitTest(pos.x - 27, pos.y + 20, state)?.id, "teaching");
+    // Far empty background still returns null
+    assert.equal(renderer.hitTest(pos.x, pos.y + 120, state), null);
+  } finally {
+    globalThis.document = savedDocument;
+  }
+});
+
 test("waiting cancellations produce complaints probabilistically and only once", () => {
   const level = customChain();
   for (const station of level.stations) {
@@ -422,11 +458,15 @@ test("complaint pressure fails only after remaining above the limit for the conf
   assert.equal(state.endReason, "complaint");
 });
 
-test("first level uses reduced demand and a more forgiving complaint threshold", () => {
+test("first level uses reduced demand, disables maintenance, and opens with tinghai shortage", () => {
   const first = campaignLevels[0].level;
   assert.equal(first.complaintFailure, 85);
+  assert.equal(first.disableMaintenance, true);
+  assert.equal(first.unit.workerCount, 0);
   assert.equal(Math.max(...first.demandWindows.map((window) => window.baseRate)), 2.45);
-  assert.equal(first.stations.find((station) => station.id === "tinghai").initialAvailable, 56);
+  assert.equal(first.stations.find((station) => station.id === "tinghai").initialAvailable, 12);
+  assert.equal(first.stations.find((station) => station.id === "tinghai").initialWaiting, 6);
+  assert.equal(first.stations.find((station) => station.id === "teaching").initialAvailable, 44);
 });
 
 test("truck transfer time scales with the player-selected quantity from zero to twenty", () => {
@@ -711,7 +751,7 @@ test("campaign map layouts retain their original 4000x2400 world scale", () => {
   for (const campaign of campaignLevels) {
     assert.deepEqual(campaign.level.coordinateSystem, { width: 4000, height: 2400, precision: 2 });
   }
-  assert.deepEqual(tutorialLevel.stations[0].position, { x: 1580, y: 1070.4 });
+  assert.deepEqual(tutorialLevel.stations[0].position, { x: 1360, y: 860 });
 });
 
 test("moving map dots stay one-quarter of the road width on the right side", () => {
@@ -893,4 +933,117 @@ test("stationed truck drivers also automatically clear local return-flow faults"
   station.blockedReturning = 3;
   engine.advanceGameMinutes(1.1);
   assert.equal(station.blockedReturning, 0);
+});
+
+test("disableMaintenance prevents battery drain on level 1 while level 2 enables workers and battery drain", () => {
+  const l1 = structuredClone(campaignLevels[0].level);
+  l1.demandWindows = [];
+  const e1 = new GameEngine(l1, 101);
+  const st1 = e1.getStation("library");
+  st1.availableBikes = 0;
+  e1.getState().trips = [{
+    id: "l1-trip",
+    fromId: "teaching",
+    toId: "library",
+    route: [],
+    startedAt: e1.getState().gameMinute - 6,
+    arrivesAt: e1.getState().gameMinute,
+    batteryAtStart: 0.2,
+  }];
+  e1.advanceGameMinutes(0.1);
+  assert.equal(st1.lowBatteryBikes, 0);
+  assert.equal(st1.availableBikes, 1);
+  assert.equal(e1.getState().workers.length, 0);
+
+  const t1 = resolveUnlockedTools({ level: campaignLevels[0].level, levelNumber: 1, highestUnlocked: 1, debugEnabled: false, customRun: false });
+  assert.deepEqual(t1, { workers: false, tacticalPause: true, dragDispatch: false, smartStationActions: false, loopDispatch: false });
+  const t5 = resolveUnlockedTools({ level: campaignLevels[4].level, levelNumber: 5, highestUnlocked: 5, debugEnabled: false, customRun: false });
+  assert.deepEqual(t5, { workers: true, tacticalPause: true, dragDispatch: true, smartStationActions: true, loopDispatch: true });
+});
+
+test("chained truck dispatch drives empty to source then loads and delivers cleanly, and undo refunds wage", () => {
+  const level = structuredClone(campaignLevels[0].level);
+  level.demandWindows = [];
+  for (const s of level.stations) s.initialWaiting = 0;
+  const engine = new GameEngine(level, 102);
+  // Truck starts at teaching; dispatch chained transfer from library -> tinghai
+  const startFunds = engine.getState().funds;
+  const res = engine.issueChainedTruckDispatch("library", "tinghai", 10);
+  assert.equal(res.ok, true);
+  assert.equal(res.wageChargedNow, true);
+  const unit = engine.getUnit(res.unitId);
+  assert.equal(unit.task.phase, "pickup");
+  assert.equal(unit.task.pickupFromId, "teaching");
+
+  // Test instant undo safety net refunds wage and restores stationId
+  const undone = engine.cancelTruckTask(unit.id, { refundWage: true });
+  assert.equal(undone.ok, true);
+  assert.equal(unit.status, "idle");
+  assert.equal(unit.stationId, "teaching");
+  assert.equal(unit.wageCharged, false);
+  assert.equal(engine.getState().funds, startFunds);
+
+  // Re-dispatch and let full chain complete
+  const beforeTinghai = engine.getStation("tinghai").availableBikes;
+  assert.equal(engine.issueChainedTruckDispatch("library", "tinghai", 10).ok, true);
+  engine.advanceGameMinutes(10);
+  assert.equal(engine.getUnit().status, "idle");
+  assert.equal(engine.getUnit().stationId, "tinghai");
+  assert.equal(engine.getStation("tinghai").availableBikes, beforeTinghai + 10);
+});
+
+test("truck loop shuttle runs automatically, protects source reserve, waits when short, reverses and survives snapshots", () => {
+  const level = structuredClone(campaignLevels[0].level);
+  level.demandWindows = [];
+  for (const s of level.stations) s.initialWaiting = 0;
+  level.stations.find((s) => s.id === "teaching").initialAvailable = 28;
+  level.stations.find((s) => s.id === "tinghai").initialAvailable = 5;
+  const engine = new GameEngine(level, 103);
+
+  const started = engine.issueTruckLoop("teaching", "tinghai", 12);
+  assert.equal(started.ok, true);
+  assert.ok(engine.getUnit().loop);
+
+  // Advance enough for 1 full delivery + empty return + 2nd delivery + reserve pause
+  engine.advanceGameMinutes(22);
+  const unit = engine.getUnit();
+  assert.ok(unit.loop.tripsCompleted >= 1);
+  // Teaching should retain its reserve floor instead of being stripped to 0
+  assert.ok(engine.getStation("teaching").availableBikes >= 4);
+  assert.equal(unit.loop.status, "waiting_bikes");
+
+  // Snapshot roundtrip preserves active loop state cleanly
+  const restored = new GameEngine(level, 1);
+  assert.equal(restored.restoreSnapshot(engine.toSnapshot()), true);
+  assert.deepEqual(restored.getUnit().loop, unit.loop);
+
+  // Reverse loop direction & stop loop
+  assert.equal(engine.reverseTruckLoop(unit.id).ok, true);
+  assert.equal(engine.getUnit().loop.sourceId, "tinghai");
+  assert.equal(engine.stopTruckLoop(unit.id).ok, true);
+  assert.equal(engine.getUnit().loop, null);
+});
+
+test("worker cancel restores reserved slot and smart refill/clear recommendations pick valid transfers", () => {
+  const level = customChain();
+  level.demandWindows.forEach((w) => { w.baseRate = 0; });
+  for (const s of level.stations) s.initialWaiting = 0;
+  const engine = new GameEngine(level, 104);
+  assert.equal(engine.getStation("tinghai").assignedWorkers, 1);
+  assert.equal(engine.getStation("teaching").assignedWorkers, 0);
+  const res = engine.issueWorkerTask("worker-01", "teaching");
+  assert.equal(res.ok, true);
+  assert.equal(engine.getStation("teaching").assignedWorkers, 1);
+  const undone = engine.cancelWorkerTask("worker-01");
+  assert.equal(undone.ok, true);
+  assert.equal(engine.getStation("teaching").assignedWorkers, 0);
+  assert.equal(engine.getStation("tinghai").assignedWorkers, 1);
+
+  engine.getStation("tinghai").availableBikes = 4;
+  engine.getStation("tinghai").waitingStudents = 8;
+  engine.getStation("teaching").availableBikes = 40;
+  const refill = recommendStationRefill(engine, "tinghai");
+  assert.ok(refill && refill.sourceId === "teaching" && refill.count >= 5);
+  const clear = recommendStationClear(engine, "teaching");
+  assert.ok(clear && clear.targetId === "tinghai" && clear.count >= 5);
 });

@@ -47,7 +47,7 @@ export function ReportModal({
           )}
 
           <span className={styles.eyebrow}>
-            {levelNumber > 0 ? `第 ${String(levelNumber).padStart(2, "0")} 关 · 结算` : "自定义地图 · 结算"}
+            {levelNumber > 0 ? `第 ${String(levelNumber).padStart(2, "0")} 关 运营结算` : "自定义地图 运营结算"}
           </span>
 
           <div className={styles.stars} aria-label={`${state.stars} 颗星`}>
@@ -71,7 +71,6 @@ export function ReportModal({
               </span>
             )}
             <span className={styles.scoreBadge}>
-              <small>综合得分</small>
               <b>{Math.round(animatedScore).toLocaleString("zh-CN")}</b>
             </span>
           </div>

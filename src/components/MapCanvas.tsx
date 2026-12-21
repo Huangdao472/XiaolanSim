@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { MapRenderer } from "../render/MapRenderer";
-import type { MapFitMode, MapTheme } from "../render/MapRenderer";
-import type { GameEngine } from "../sim/GameEngine";
+import type { DragDispatchPreview, MapFitMode, MapTheme, TutorialCanvasGuide } from "../render/MapRenderer";
+import { recommendTransferCount, stationBikeLimit, stationOccupancy, type GameEngine } from "../sim/GameEngine";
 import type { Point } from "../types/game";
 import styles from "./MapCanvas.module.css";
 
@@ -20,6 +20,9 @@ interface MapCanvasProps {
   onBackgroundClick?: () => void;
   onZoomChange?: (zoom: number) => void;
   fitMode?: MapFitMode;
+  dragDispatchEnabled?: boolean;
+  onDragDispatch?: (sourceId: string, targetId: string) => void;
+  tutorialGuide?: TutorialCanvasGuide | null;
 }
 
 export function MapCanvas({
@@ -36,6 +39,9 @@ export function MapCanvas({
   onBackgroundClick,
   onZoomChange,
   fitMode = "contain",
+  dragDispatchEnabled = false,
+  onDragDispatch,
+  tutorialGuide = null,
 }: MapCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -47,13 +53,26 @@ export function MapCanvas({
     previewPath,
     showGrid,
     showRoutes,
+    tutorialGuide,
   });
   const dragRef = useRef({
     active: false,
     moved: false,
+    startX: 0,
+    startY: 0,
     x: 0,
     y: 0,
+    pointerType: "mouse",
+    downStationId: null as string | null,
+    dispatchArmed: false,
+    dispatchActive: false,
   });
+  const dragDispatchRef = useRef<DragDispatchPreview | null>(null);
+  const holdTimerRef = useRef<number | null>(null);
+  const dragEnabledRef = useRef(dragDispatchEnabled);
+  dragEnabledRef.current = dragDispatchEnabled;
+  const onDragDispatchRef = useRef(onDragDispatch);
+  onDragDispatchRef.current = onDragDispatch;
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   const pinchRef = useRef<{
     distance: number;
@@ -72,6 +91,7 @@ export function MapCanvas({
     previewPath,
     showGrid,
     showRoutes,
+    tutorialGuide,
   };
 
   useEffect(() => {
@@ -104,6 +124,7 @@ export function MapCanvas({
         {
           ...optionsRef.current,
           hoveredStationId: hoveredRef.current,
+          dragDispatch: dragDispatchRef.current,
           timeSeconds: now / 1000,
         },
         engine.getRenderMinute(),
@@ -126,6 +147,7 @@ export function MapCanvas({
     canvas.addEventListener("wheel", handleWheel, { passive: false });
 
     return () => {
+      clearHoldTimer();
       cancelAnimationFrame(frame);
       resizeObserver?.disconnect();
       window.removeEventListener("resize", resize);
@@ -143,8 +165,78 @@ export function MapCanvas({
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   };
 
+  const clearHoldTimer = () => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+  };
+
+  const buildDragPreview = (sourceId: string, screen: Point, targetId: string | null): DragDispatchPreview => {
+    const state = engine.getState();
+    const srcCfg = engine.getConfig(sourceId);
+    const tgtCfg = targetId ? engine.getConfig(targetId) : null;
+    const srcStation = engine.getStation(sourceId);
+    const tgtStation = targetId ? engine.getStation(targetId) : null;
+    const hasIdleTruck = state.units.some((u) => u.status === "idle" && !u.task);
+
+    if (!targetId || targetId === sourceId || !tgtCfg || !tgtStation) {
+      return {
+        sourceId,
+        currentScreen: screen,
+        targetId: null,
+        count: 0,
+        statusText: "拖向目标站发车",
+        valid: false,
+      };
+    }
+    if (!hasIdleTruck) {
+      return {
+        sourceId,
+        currentScreen: screen,
+        targetId,
+        count: 0,
+        statusText: "暂无空闲拖车",
+        valid: false,
+      };
+    }
+    if (!srcStation || srcStation.availableBikes <= 0) {
+      return {
+        sourceId,
+        currentScreen: screen,
+        targetId,
+        count: 0,
+        statusText: `${srcCfg?.shortName ?? "起点"}暂无可用车`,
+        valid: false,
+      };
+    }
+    const freeSlots = Math.max(0, stationBikeLimit(state.level, targetId) - stationOccupancy(tgtStation));
+    if (freeSlots <= 0) {
+      return {
+        sourceId,
+        currentScreen: screen,
+        targetId,
+        count: 0,
+        statusText: `${tgtCfg.shortName}车位已满`,
+        valid: false,
+      };
+    }
+    const count = recommendTransferCount(engine, sourceId, targetId);
+    return {
+      sourceId,
+      currentScreen: screen,
+      targetId,
+      count,
+      statusText: `${srcCfg?.shortName ?? "起点"} → ${tgtCfg.shortName} ${count} 辆`,
+      valid: count > 0,
+    };
+  };
+
   const handlePointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
     const position = pointerPosition(event);
+    clearHoldTimer();
+    dragDispatchRef.current = null;
     pointersRef.current.set(event.pointerId, position);
     if (pointersRef.current.size === 2) {
       const [first, second] = [...pointersRef.current.values()];
@@ -156,14 +248,42 @@ export function MapCanvas({
         };
         suppressClickRef.current = true;
         dragRef.current.active = false;
+        dragRef.current.dispatchActive = false;
+        dragRef.current.dispatchArmed = false;
       }
     }
+    const renderer = rendererRef.current;
+    const hitStation =
+      pointersRef.current.size === 1 && dragEnabledRef.current && renderer
+        ? renderer.hitTest(position.x, position.y, engine.getState())
+        : null;
+    const pType = event.pointerType || "mouse";
+    const isDirectPointer = pType === "mouse" || pType === "pen";
+    const canDragImmediately = Boolean(hitStation && isDirectPointer);
     dragRef.current = {
       active: true,
       moved: false,
+      startX: position.x,
+      startY: position.y,
       x: position.x,
       y: position.y,
+      pointerType: pType,
+      downStationId: hitStation?.id ?? null,
+      dispatchArmed: canDragImmediately,
+      dispatchActive: false,
     };
+    if (hitStation && !isDirectPointer) {
+      // 触屏端短按站点 165ms 激活拖拽派车，快速单指滑动依旧顺畅平移地图
+      holdTimerRef.current = window.setTimeout(() => {
+        holdTimerRef.current = null;
+        if (!dragRef.current.active || dragRef.current.moved || dragRef.current.downStationId !== hitStation.id) {
+          return;
+        }
+        dragRef.current.dispatchArmed = true;
+        dragRef.current.dispatchActive = true;
+        dragDispatchRef.current = buildDragPreview(hitStation.id, { x: dragRef.current.x, y: dragRef.current.y }, null);
+      }, 165);
+    }
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
@@ -176,6 +296,8 @@ export function MapCanvas({
     if (!renderer) return;
 
     if (pointersRef.current.size >= 2 && pinchRef.current) {
+      clearHoldTimer();
+      dragDispatchRef.current = null;
       const [first, second] = [...pointersRef.current.values()];
       if (!first || !second) return;
       const distance = Math.max(1, Math.hypot(second.x - first.x, second.y - first.y));
@@ -192,9 +314,46 @@ export function MapCanvas({
     }
 
     if (dragRef.current.active) {
+      const totalDist = Math.hypot(
+        position.x - dragRef.current.startX,
+        position.y - dragRef.current.startY,
+      );
+      if (dragRef.current.dispatchArmed && dragRef.current.downStationId) {
+        if (!dragRef.current.dispatchActive) {
+          if (totalDist < 6) {
+            return;
+          }
+          dragRef.current.dispatchActive = true;
+          dragRef.current.moved = true;
+        }
+        const hitTarget = renderer.hitTest(position.x, position.y, engine.getState());
+        const targetId = hitTarget && hitTarget.id !== dragRef.current.downStationId ? hitTarget.id : null;
+        dragDispatchRef.current = buildDragPreview(dragRef.current.downStationId, position, targetId);
+        dragRef.current.x = position.x;
+        dragRef.current.y = position.y;
+        event.currentTarget.style.cursor = targetId ? "pointer" : "crosshair";
+        return;
+      }
+
+      const dragThreshold = dragRef.current.pointerType === "mouse" ? 6 : 10;
+      if (!dragRef.current.moved) {
+        if (totalDist < dragThreshold) {
+          return;
+        }
+        clearHoldTimer();
+        dragRef.current.moved = true;
+        dragRef.current.dispatchArmed = false;
+        renderer.panBy(
+          position.x - dragRef.current.startX,
+          position.y - dragRef.current.startY,
+        );
+        dragRef.current.x = position.x;
+        dragRef.current.y = position.y;
+        event.currentTarget.style.cursor = "grabbing";
+        return;
+      }
       const dx = position.x - dragRef.current.x;
       const dy = position.y - dragRef.current.y;
-      if (Math.abs(dx) + Math.abs(dy) > 3) dragRef.current.moved = true;
       renderer.panBy(dx, dy);
       dragRef.current.x = position.x;
       dragRef.current.y = position.y;
@@ -209,9 +368,32 @@ export function MapCanvas({
   const handlePointerUp = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const position = pointerPosition(event);
     const renderer = rendererRef.current;
+    clearHoldTimer();
     pointersRef.current.delete(event.pointerId);
+
+    if (dragRef.current.dispatchActive && dragRef.current.downStationId) {
+      const preview = dragDispatchRef.current;
+      dragDispatchRef.current = null;
+      const sourceId = dragRef.current.downStationId;
+      dragRef.current.dispatchActive = false;
+      dragRef.current.dispatchArmed = false;
+      dragRef.current.active = false;
+      if (preview?.targetId && preview.targetId !== sourceId) {
+        onDragDispatchRef.current?.(sourceId, preview.targetId);
+      }
+      event.currentTarget.style.cursor = "grab";
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+      return;
+    }
+    dragDispatchRef.current = null;
+
     if (renderer && !dragRef.current.moved && !suppressClickRef.current) {
-      const station = renderer.hitTest(position.x, position.y, engine.getState());
+      const state = engine.getState();
+      const station =
+        renderer.hitTest(position.x, position.y, state) ??
+        renderer.hitTest(dragRef.current.startX, dragRef.current.startY, state);
       if (station) onSelectStation(station.id);
       else onBackgroundClick?.();
     }
@@ -221,13 +403,21 @@ export function MapCanvas({
         dragRef.current = {
           active: true,
           moved: false,
+          startX: remaining.x,
+          startY: remaining.y,
           x: remaining.x,
           y: remaining.y,
+          pointerType: event.pointerType || "touch",
+          downStationId: null,
+          dispatchArmed: false,
+          dispatchActive: false,
         };
       }
       pinchRef.current = null;
     } else {
       dragRef.current.active = false;
+      dragRef.current.dispatchActive = false;
+      dragRef.current.dispatchArmed = false;
       pinchRef.current = null;
       suppressClickRef.current = false;
     }
@@ -259,10 +449,14 @@ export function MapCanvas({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={() => {
+          clearHoldTimer();
+          dragDispatchRef.current = null;
           pointersRef.current.clear();
           pinchRef.current = null;
           suppressClickRef.current = false;
           dragRef.current.active = false;
+          dragRef.current.dispatchActive = false;
+          dragRef.current.dispatchArmed = false;
         }}
         onPointerLeave={() => {
           hoveredRef.current = null;

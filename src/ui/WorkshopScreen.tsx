@@ -545,7 +545,7 @@ export function WorkshopScreen({ onBack, onOpenEditor, onPlaytest }: {
       </section>
       {mutedCount > 0 && (
         <div className={styles.mutedBar}>
-          <span>已本机隐藏 {prefs.hiddenMapIds.length} 张地图 · 屏蔽 {prefs.blockedCreatorIds.length} 位作者</span>
+          <span>已隐藏 {prefs.hiddenMapIds.length} 张地图，屏蔽 {prefs.blockedCreatorIds.length} 位作者</span>
           <button
             type="button"
             onClick={() => {

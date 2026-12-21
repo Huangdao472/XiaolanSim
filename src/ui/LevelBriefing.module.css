@@ -21,7 +21,7 @@
   max-height: min(92dvh, 700px);
   overflow: hidden;
   border: 1.5px solid var(--mg-panel-edge);
-  border-radius: 24px;
+  border-radius: 10px;
   background: var(--mg-panel);
   color: var(--mg-ink);
   box-shadow: var(--mg-neu-card);
@@ -56,7 +56,7 @@
   align-items: center;
   justify-content: center;
   padding: 6px 10px;
-  border-radius: 11px;
+  border-radius: 6px;
   background: var(--mg-blue-tint);
   color: var(--mg-blue-deep);
   font: 800 11.5px/1 var(--mg-font-num);
@@ -155,7 +155,7 @@
   position: relative;
   overflow: hidden;
   border: 1.5px solid var(--mg-panel-edge);
-  border-radius: 18px;
+  border-radius: 8px;
   background: var(--mg-bg);
 }
 
@@ -225,7 +225,7 @@
 
 .waveBox {
   padding: 11px 12px;
-  border-radius: 16px;
+  border-radius: 8px;
   background: var(--mg-panel-soft);
   border: 1px solid var(--mg-panel-line);
 }
@@ -280,7 +280,7 @@
   align-items: flex-start;
   gap: 10px;
   padding: 11px 12px;
-  border-radius: 15px;
+  border-radius: 8px;
   border: 1.5px solid var(--mg-blue-tint-strong);
   background: var(--mg-blue-tint);
   color: var(--mg-ink);
@@ -292,7 +292,7 @@
   width: 32px;
   height: 32px;
   flex-shrink: 0;
-  border-radius: 10px;
+  border-radius: 6px;
   background: var(--mg-blue);
   color: #ffffff;
 }
@@ -323,7 +323,7 @@
   align-items: center;
   gap: 9px;
   padding: 9px 10px;
-  border-radius: 14px;
+  border-radius: 8px;
   background: var(--mg-panel-soft);
   border: 1px solid var(--mg-panel-line);
 }
@@ -334,7 +334,7 @@
   width: 30px;
   height: 30px;
   flex-shrink: 0;
-  border-radius: 10px;
+  border-radius: 6px;
   background: var(--mg-panel);
   color: var(--mg-blue);
 }
@@ -353,7 +353,7 @@
 }
 
 .tipsDetails {
-  border-radius: 14px;
+  border-radius: 8px;
   background: var(--mg-panel-soft);
   border: 1px solid var(--mg-panel-line);
   overflow: hidden;
@@ -465,7 +465,7 @@
     border-bottom: 0;
     border-left: 0;
     border-right: 0;
-    border-radius: 24px 24px 0 0;
+    border-radius: 10px 10px 0 0;
     animation: mg-sheet-up 230ms var(--mg-ease) both;
   }
 

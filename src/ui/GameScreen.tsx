@@ -2,13 +2,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { audioManager } from "../audio/audioManager";
 import { MapCanvas } from "../components/MapCanvas";
+import { campaignLevelAt, resolveUnlockedTools } from "../content/campaign";
+import { clearLevelTutorialsSeen, hasSeenLevelTutorial, markLevelTutorialSeen, markTutorialPlayed } from "../content/lastAction";
 import { parseLevelConfig } from "../content/loadLevel";
 import { clearRunSnapshot, loadRunSnapshot, saveRunSnapshot } from "../content/runSave";
 import { formatGameTime } from "../lib/format";
 import { registerBackHandler, subscribeAppActive } from "../lib/nativeBridge";
 import { useAnimatedNumber } from "../lib/useAnimatedNumber";
-import type { MapFitMode, MapRenderer, MapTheme } from "../render/MapRenderer";
-import { GameEngine, MAX_TRANSFER_QUANTITY, stationBikeLimit } from "../sim/GameEngine";
+import type { MapFitMode, MapRenderer, MapTheme, TutorialCanvasGuide } from "../render/MapRenderer";
+import {
+  GameEngine,
+  MAX_TRANSFER_QUANTITY,
+  recommendStationClear,
+  recommendStationRefill,
+  recommendTransferCount,
+  stationBikeLimit,
+  stationOccupancy,
+} from "../sim/GameEngine";
 import type { GameSpeed, LevelConfig } from "../types/game";
 import { DebugDrawer } from "./DebugDrawer";
 import { Icon } from "./Icons";
@@ -21,6 +31,8 @@ import styles from "./GameScreen.module.css";
 interface GameScreenProps {
   level: LevelConfig;
   levelNumber: number;
+  highestUnlocked?: number;
+  customRun?: boolean;
   theme: MapTheme;
   debugEnabled: boolean;
   debugEntryUnlocked?: boolean;
@@ -45,7 +57,13 @@ interface GameScreenProps {
   hasNextLevel: boolean;
 }
 
-type DispatchMode = "idle" | "pickSource" | "pickTarget" | "moveTarget";
+type DispatchMode = "idle" | "pickSource" | "pickTarget" | "moveTarget" | "loopTarget";
+
+interface ToastNotice {
+  text: string;
+  tone: "info" | "error" | "success";
+  undo?: { label: string; run: () => void };
+}
 
 const PORTRAIT_QUERY = "(max-width: 760px), (orientation: portrait)";
 const TRANSFER_PRESETS = [0, 5, 10, 15, MAX_TRANSFER_QUANTITY];
@@ -59,6 +77,8 @@ function detectPortrait() {
 export function GameScreen({
   level,
   levelNumber,
+  highestUnlocked = 1,
+  customRun = false,
   theme,
   debugEnabled,
   debugEntryUnlocked = false,
@@ -82,13 +102,27 @@ export function GameScreen({
   onResetFreshPlay,
   hasNextLevel,
 }: GameScreenProps) {
+  const tools = resolveUnlockedTools({
+    level,
+    levelNumber,
+    highestUnlocked,
+    debugEnabled,
+    customRun,
+  });
+  const levelCampaign = levelNumber > 0 ? campaignLevelAt(levelNumber) : null;
+  const shouldShowIntroTutorial =
+    !customRun &&
+    levelNumber >= 1 &&
+    levelNumber <= 5 &&
+    !hasSeenLevelTutorial(levelNumber);
+
   const [initialRun] = useState(() => {
     const nextEngine = new GameEngine(level);
     const saved = loadRunSnapshot(level);
     const resumed = Boolean(saved && nextEngine.restoreSnapshot(saved.snapshot));
     if (loading) nextEngine.setPaused(true);
     else if (resumed) nextEngine.setPaused(false);
-    else if (levelNumber === 1) nextEngine.setPaused(true);
+    else if (shouldShowIntroTutorial) nextEngine.setPaused(true);
     return { engine: nextEngine, resumed };
   });
   const engine = initialRun.engine;
@@ -109,6 +143,9 @@ export function GameScreen({
   );
   const [dispatchMode, setDispatchMode] = useState<DispatchMode>("idle");
   const [dispatchSourceId, setDispatchSourceId] = useState<string | null>(null);
+  const [truckOrderMode, setTruckOrderMode] = useState<"once" | "loop">("once");
+  const [systemPaused, setSystemPaused] = useState(false);
+  const [tacticalFrozen, setTacticalFrozen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [debugOpen, setDebugOpen] = useState(false);
   const [logsOpen, setLogsOpen] = useState(false);
@@ -122,17 +159,15 @@ export function GameScreen({
   const [voiceToastVisible, setVoiceToastVisible] = useState(false);
   const [unreadVoices, setUnreadVoices] = useState(0);
   const [voiceClosing, setVoiceClosing] = useState(false);
-  const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
-  const [exitConfirmClosing, setExitConfirmClosing] = useState(false);
-  const exitCloseTimerRef = useRef<number | null>(null);
   const [showGrid, setShowGrid] = useState(false);
   const [showRoutes, setShowRoutes] = useState(false);
   const [viewedDorm, setViewedDorm] = useState(false);
-  const [showTutorial, setShowTutorial] = useState(levelNumber === 1 && !initialRun.resumed);
+  const [showTutorial, setShowTutorial] = useState(shouldShowIntroTutorial && !initialRun.resumed);
   const [tutorialStep, setTutorialStep] = useState(0);
-  const [toast, setToast] = useState<{ text: string; tone: "info" | "error" | "success" } | null>(
+  const [toast, setToast] = useState<ToastNotice | null>(
     initialRun.resumed ? { text: "已恢复上次运营进度", tone: "success" } : null,
   );
+  const lastWindowIdRef = useRef<string | null>(null);
   const lastVoiceIdRef = useRef<number | null>(null);
   const lastLogIdRef = useRef<number | null>(null);
   const logPreviewTimerRef = useRef<number | null>(null);
@@ -144,23 +179,35 @@ export function GameScreen({
   const statusDockRef = useRef<HTMLDivElement | null>(null);
   const objectiveButtonRef = useRef<HTMLButtonElement | null>(null);
   const topControlsRef = useRef<HTMLDivElement | null>(null);
+  const pauseButtonRef = useRef<HTMLButtonElement | null>(null);
   const voiceDockRef = useRef<HTMLButtonElement | null>(null);
   const intelDockRef = useRef<HTMLButtonElement | null>(null);
   const truckButtonRef = useRef<HTMLButtonElement | null>(null);
   const workerButtonRef = useRef<HTMLButtonElement | null>(null);
+  const truckTransferBtnRef = useRef<HTMLButtonElement | null>(null);
+  const truckLoopTabRef = useRef<HTMLButtonElement | null>(null);
+  const truckLoopStartRef = useRef<HTMLButtonElement | null>(null);
+  const workerQuickDispatchRef = useRef<HTMLButtonElement | null>(null);
+  const workerPickBtnRef = useRef<HTMLButtonElement | null>(null);
+  const stationSmartActionRef = useRef<HTMLButtonElement | null>(null);
   const [tutorialDone, setTutorialDone] = useState({
     station: false,
     mission: false,
     intel: false,
     truck: false,
     worker: false,
+    firstDispatch: false,
+    workerDispatch: false,
+    tacticalPause: false,
+    dragDispatch: false,
+    smartAction: false,
+    loopStart: false,
   });
   const [hudResourceWrapped, setHudResourceWrapped] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth < 540 : false,
   );
   const completedRef = useRef(false);
   const saveEnabledRef = useRef(true);
-  const settingsPausedGameRef = useRef(false);
   const backgroundPausedRef = useRef(false);
   const backHandlerRef = useRef<() => boolean>(() => false);
 
@@ -303,19 +350,44 @@ export function GameScreen({
     : 0;
   const stationCardBelow = Boolean(stationPoint && stationPoint.y < 280);
 
+  const openSystemPause = () => {
+    audioManager.playSfx("modalOpen");
+    setSystemPaused(true);
+    engine.setPaused(true);
+    refresh((value) => value + 1);
+  };
+
+  const closeSystemPause = () => {
+    audioManager.playSfx("toggleOn");
+    setSystemPaused(false);
+    engine.setPaused(settingsOpen || tacticalFrozen || showTutorial);
+    refresh((value) => value + 1);
+  };
+
   const openSettings = () => {
-    settingsPausedGameRef.current = state.status === "playing" && !state.paused;
-    if (settingsPausedGameRef.current) engine.setPaused(true);
+    setSystemPaused(false);
     setSettingsOpen(true);
+    engine.setPaused(true);
     refresh((value) => value + 1);
   };
 
   const closeSettings = () => {
     setSettingsOpen(false);
-    if (settingsPausedGameRef.current && state.status === "playing") {
-      engine.setPaused(false);
+    if (state.status === "playing") {
+      engine.setPaused(systemPaused || tacticalFrozen || showTutorial);
     }
-    settingsPausedGameRef.current = false;
+    refresh((value) => value + 1);
+  };
+
+  const toggleTacticalFreeze = () => {
+    if (state.status !== "playing") return;
+    setSystemPaused(false);
+    setTacticalFrozen((prev) => {
+      const next = !prev;
+      if (!showTutorial) engine.setPaused(next);
+      audioManager.playSfx(next ? "toggleOff" : "toggleOn");
+      return next;
+    });
     refresh((value) => value + 1);
   };
 
@@ -344,34 +416,56 @@ export function GameScreen({
     if (loading || showTutorial) {
       engine.setPaused(true);
     } else if (state.status === "playing") {
-      engine.setPaused(false);
+      engine.setPaused(systemPaused || settingsOpen || tacticalFrozen);
     }
-  }, [engine, loading, showTutorial, state.status]);
+  }, [engine, loading, showTutorial, state.status, systemPaused, settingsOpen, tacticalFrozen]);
 
-  // 实时监测新手教学中的动手体验步骤，玩家点开对应真实界面后立即给出正向反馈
+  // 时段切换时若仍有循环专线运行，给予轻量提醒（不强行打断）
+  useEffect(() => {
+    const winId = currentWindow?.id ?? null;
+    if (!winId) return;
+    if (lastWindowIdRef.current === null) {
+      lastWindowIdRef.current = winId;
+      return;
+    }
+    if (lastWindowIdRef.current === winId) return;
+    lastWindowIdRef.current = winId;
+    const activeLoops = engine.getState().units.filter((unit) => unit.loop).length;
+    if (activeLoops > 0) {
+      setToast({
+        text: `进入${currentWindow?.label ?? "新时段"} ${activeLoops} 条循环专线仍在运行`,
+        tone: "info",
+      });
+    }
+  }, [currentWindow?.id, currentWindow?.label, engine]);
+
+  // 实时监测新手教学中的动手体验步骤，玩家完成真实操作后立即点亮绿色正向反馈
   useEffect(() => {
     if (!showTutorial) return;
     setTutorialDone((prev) => {
       const next = {
+        ...prev,
         station: prev.station || Boolean(selectedStationId),
         mission: prev.mission || missionOpen,
         intel: prev.intel || tutorialOpen,
         truck: prev.truck || truckPanelOpen,
         worker: prev.worker || workerPanelOpen,
+        tacticalPause: prev.tacticalPause || tacticalFrozen,
       };
       if (
         next.station === prev.station &&
         next.mission === prev.mission &&
         next.intel === prev.intel &&
         next.truck === prev.truck &&
-        next.worker === prev.worker
+        next.worker === prev.worker &&
+        next.tacticalPause === prev.tacticalPause
       ) {
         return prev;
       }
       audioManager.playSfx("task");
       return next;
     });
-  }, [showTutorial, selectedStationId, missionOpen, tutorialOpen, truckPanelOpen, workerPanelOpen]);
+  }, [showTutorial, selectedStationId, missionOpen, tutorialOpen, truckPanelOpen, workerPanelOpen, tacticalFrozen]);
 
   useEffect(() => {
     let lastSavedSignature = "";
@@ -397,6 +491,7 @@ export function GameScreen({
         persist(true);
         const current = engine.getState();
         if (current.status === "playing" && !current.paused) {
+          setSystemPaused(true);
           engine.setPaused(true);
           backgroundPausedRef.current = true;
           refresh((value) => value + 1);
@@ -419,13 +514,18 @@ export function GameScreen({
     if (completedRef.current || state.status !== "finished") return;
     completedRef.current = true;
     clearRunSnapshot(level);
+    if (levelNumber > 0) {
+      markLevelTutorialSeen(levelNumber);
+      if (levelNumber === 1) markTutorialPlayed();
+    }
     audioManager.playSfx(state.endReason === "closing" ? "complete" : "error");
     if (state.endReason === "closing") onLevelComplete(state.stars, state.score);
-  }, [level, onLevelComplete, state.endReason, state.score, state.stars, state.status]);
+  }, [level, levelNumber, onLevelComplete, state.endReason, state.score, state.stars, state.status]);
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 2200);
+    const duration = toast.undo ? 4500 : 2400;
+    const timer = window.setTimeout(() => setToast(null), duration);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
@@ -494,24 +594,32 @@ export function GameScreen({
     };
   }, []);
 
+  const isTacticalPauseTutorialStep =
+    showTutorial &&
+    ((levelNumber === 1 && tutorialStep === 3) || (levelNumber === 3 && tutorialStep === 0));
+
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
       if (showTutorial) {
-        if (event.code === "Space") event.preventDefault();
+        if (event.code === "Space") {
+          event.preventDefault();
+          if (isTacticalPauseTutorialStep) toggleTacticalFreeze();
+        }
         return;
       }
       if (event.code === "Space") {
         event.preventDefault();
-        engine.togglePause();
-        refresh((value) => value + 1);
+        if (!systemPaused && !settingsOpen) {
+          toggleTacticalFreeze();
+        }
       }
       if (event.key.toLowerCase() === "d" && debugEnabled) {
         setDebugOpen((value) => !value);
       }
       if (event.key === "Escape") {
-        if (exitConfirmOpen) closeExitConfirm();
+        if (systemPaused) closeSystemPause();
         else if (settingsOpen) closeSettings();
         else if (debugOpen) setDebugOpen(false);
         else if (logsOpen) setLogsOpen(false);
@@ -531,7 +639,7 @@ export function GameScreen({
   }, [
     debugEnabled,
     debugOpen,
-    exitConfirmOpen,
+    systemPaused,
     settingsOpen,
     logsOpen,
     latestLogVisible,
@@ -544,11 +652,55 @@ export function GameScreen({
     missionOpen,
     dispatchMode,
     showTutorial,
+    isTacticalPauseTutorialStep,
   ]);
 
-  const notify = (text: string, tone: "info" | "error" | "success" = "info") => {
-    setToast({ text, tone });
+  const notify = (
+    text: string,
+    tone: "info" | "error" | "success" = "info",
+    undo?: { label: string; run: () => void },
+  ) => {
+    setToast({ text, tone, undo });
     audioManager.playSfx(tone === "error" ? "error" : tone === "success" ? "task" : "select");
+  };
+
+  const makeTruckUndo = (
+    unitId: string | undefined,
+    wageChargedNow?: boolean,
+    stopLoop = false,
+  ) => {
+    if (!unitId) return undefined;
+    return {
+      label: "撤回",
+      run: () => {
+        const undoRes = engine.cancelTruckTask(unitId, {
+          refundWage: Boolean(wageChargedNow),
+          stopLoop,
+        });
+        setToast({
+          text: undoRes.ok ? "已撤回调度" : undoRes.message,
+          tone: undoRes.ok ? "info" : "error",
+        });
+        audioManager.playSfx(undoRes.ok ? "toggleOff" : "error");
+        refresh((value) => value + 1);
+      },
+    };
+  };
+
+  const makeWorkerUndo = (workerId: string | undefined) => {
+    if (!workerId) return undefined;
+    return {
+      label: "撤回",
+      run: () => {
+        const undoRes = engine.cancelWorkerTask(workerId);
+        setToast({
+          text: undoRes.ok ? "已撤回工人派单" : undoRes.message,
+          tone: undoRes.ok ? "info" : "error",
+        });
+        audioManager.playSfx(undoRes.ok ? "toggleOff" : "error");
+        refresh((value) => value + 1);
+      },
+    };
   };
 
   const closeTopPopovers = () => {
@@ -624,14 +776,45 @@ export function GameScreen({
       notify("该拖车正在执行任务", "error");
       return;
     }
-    if (dispatchMode === "pickTarget") {
+    const targetMode: DispatchMode = truckOrderMode === "loop" && tools.loopDispatch ? "loopTarget" : "pickTarget";
+    if (dispatchMode === targetMode) {
       cancelDispatch();
       return;
     }
     setSelectedStationId(null);
     setWorkerPanelOpen(false);
     setDispatchSourceId(selectedUnit.stationId);
-    setDispatchMode("pickTarget");
+    setDispatchMode(targetMode);
+  };
+
+  const handleDragDispatch = (sourceId: string, targetId: string) => {
+    if (!tools.dragDispatch) return;
+    const count = recommendTransferCount(engine, sourceId, targetId);
+    if (count <= 0) {
+      notify("当前无法发起该路线调运", "error");
+      return;
+    }
+    const result = engine.issueChainedTruckDispatch(sourceId, targetId, count);
+    if (result.ok) {
+      if (result.unitId) setSelectedUnitId(result.unitId);
+      setTutorialDone((prev) => (prev.dragDispatch ? prev : { ...prev, dragDispatch: true }));
+      notify(result.message, "success", makeTruckUndo(result.unitId, result.wageChargedNow));
+      refresh((value) => value + 1);
+    } else {
+      notify(result.message, "error");
+    }
+  };
+
+  const runSmartTransfer = (sourceId: string, targetId: string, count: number, unitId?: string | null) => {
+    const result = engine.issueChainedTruckDispatch(sourceId, targetId, count, unitId ?? undefined);
+    if (result.ok) {
+      if (result.unitId) setSelectedUnitId(result.unitId);
+      setTutorialDone((prev) => (prev.smartAction ? prev : { ...prev, smartAction: true }));
+      notify(result.message, "success", makeTruckUndo(result.unitId, result.wageChargedNow));
+      refresh((value) => value + 1);
+    } else {
+      notify(result.message, "error");
+    }
   };
 
   const beginWorkerMaintenance = () => {
@@ -660,8 +843,9 @@ export function GameScreen({
     }
     setSelectedWorkerId(candidate.id);
     const result = engine.issueWorkerTask(candidate.id, stationId);
-    notify(result.message, result.ok ? "success" : "error");
+    notify(result.message, result.ok ? "success" : "error", result.ok ? makeWorkerUndo(result.workerId) : undefined);
     if (result.ok) {
+      setTutorialDone((prev) => (prev.workerDispatch ? prev : { ...prev, workerDispatch: true }));
       resetSelection();
       refresh((value) => value + 1);
     }
@@ -675,12 +859,12 @@ export function GameScreen({
         : state.units.find((unit) => unit.status === "idle") ?? selectedUnit;
     if (!candidate) return;
     if (candidate.stationId === selectedStationId) {
-      notify("货车已经在该站点", "error");
+      notify("拖车已经在该站点", "error");
       return;
     }
     setSelectedUnitId(candidate.id);
     const result = engine.issueEmptyMove(selectedStationId, candidate.id);
-    notify(result.message, result.ok ? "success" : "error");
+    notify(result.message, result.ok ? "success" : "error", result.ok ? makeTruckUndo(result.unitId) : undefined);
     resetSelection();
     refresh((value) => value + 1);
   };
@@ -706,8 +890,9 @@ export function GameScreen({
     if (maintenanceTarget) {
       if (selectedWorker) {
         const result = engine.issueWorkerTask(selectedWorker.id, stationId);
-        notify(result.message, result.ok ? "success" : "error");
+        notify(result.message, result.ok ? "success" : "error", result.ok ? makeWorkerUndo(result.workerId) : undefined);
         if (result.ok) {
+          setTutorialDone((prev) => (prev.workerDispatch ? prev : { ...prev, workerDispatch: true }));
           resetSelection();
           refresh((value) => value + 1);
         }
@@ -718,7 +903,7 @@ export function GameScreen({
     if (dispatchMode === "pickSource") {
       if (!selectedUnit || stationId !== selectedUnit.stationId) {
         const station = state.level.stations.find((item) => item.id === stationId);
-        notify(`${station?.shortName ?? "该站"}不是货车当前位置`, "error");
+        notify(`${station?.shortName ?? "该站"}不是拖车当前位置`, "error");
         return;
       }
       setDispatchSourceId(stationId);
@@ -739,8 +924,38 @@ export function GameScreen({
         transferQuantity,
         selectedUnit.id,
       );
-      notify(result.message, result.ok ? "success" : "error");
+      notify(
+        result.message,
+        result.ok ? "success" : "error",
+        result.ok ? makeTruckUndo(result.unitId, result.wageChargedNow) : undefined,
+      );
       if (result.ok) {
+        setTutorialDone((prev) => (prev.firstDispatch ? prev : { ...prev, firstDispatch: true }));
+        resetSelection();
+        refresh((value) => value + 1);
+      }
+      return;
+    }
+
+    if (dispatchMode === "loopTarget" && dispatchSourceId) {
+      if (stationId === dispatchSourceId) {
+        notify("循环终点不能与起点相同", "error");
+        return;
+      }
+      if (!selectedUnit) return;
+      const result = engine.issueTruckLoop(
+        dispatchSourceId,
+        stationId,
+        transferQuantity,
+        selectedUnit.id,
+      );
+      notify(
+        result.message,
+        result.ok ? "success" : "error",
+        result.ok ? makeTruckUndo(result.unitId, result.wageChargedNow, true) : undefined,
+      );
+      if (result.ok) {
+        setTutorialDone((prev) => (prev.loopStart ? prev : { ...prev, loopStart: true }));
         resetSelection();
         refresh((value) => value + 1);
       }
@@ -749,11 +964,15 @@ export function GameScreen({
 
     if (dispatchMode === "moveTarget") {
       if (!selectedUnit || stationId === selectedUnit.stationId) {
-        notify("货车已经在该站点", "error");
+        notify("拖车已经在该站点", "error");
         return;
       }
       const result = engine.issueEmptyMove(stationId, selectedUnit.id);
-      notify(result.message, result.ok ? "success" : "error");
+      notify(
+        result.message,
+        result.ok ? "success" : "error",
+        result.ok ? makeTruckUndo(result.unitId) : undefined,
+      );
       if (result.ok) {
         resetSelection();
         refresh((value) => value + 1);
@@ -765,35 +984,9 @@ export function GameScreen({
     resetSelection();
   };
 
-  const openExitConfirm = () => {
-    if (exitCloseTimerRef.current !== null) {
-      window.clearTimeout(exitCloseTimerRef.current);
-      exitCloseTimerRef.current = null;
-    }
-    setExitConfirmClosing(false);
-    audioManager.playSfx("modalOpen");
-    setExitConfirmOpen(true);
-  };
-
-  const closeExitConfirm = () => {
-    if (exitConfirmClosing) return;
-    audioManager.playSfx("modalClose");
-    setExitConfirmClosing(true);
-    exitCloseTimerRef.current = window.setTimeout(() => {
-      setExitConfirmOpen(false);
-      setExitConfirmClosing(false);
-      exitCloseTimerRef.current = null;
-    }, 180);
-  };
-
-  useEffect(() => {
-    return () => {
-      if (exitCloseTimerRef.current !== null) window.clearTimeout(exitCloseTimerRef.current);
-    };
-  }, []);
-
   backHandlerRef.current = () => {
-    if (exitConfirmOpen) closeExitConfirm();
+    if (showTutorial) finishTutorial();
+    else if (systemPaused) closeSystemPause();
     else if (settingsOpen) closeSettings();
     else if (debugOpen) setDebugOpen(false);
     else if (logsOpen) setLogsOpen(false);
@@ -807,13 +1000,21 @@ export function GameScreen({
     else if (dispatchMode !== "idle" || maintenanceTarget) cancelDispatch();
     else if (selectedStationId) setSelectedStationId(null);
     else if (state.status === "finished") onExit();
-    else openExitConfirm();
+    else openSystemPause();
     return true;
   };
 
   useEffect(() => registerBackHandler(() => backHandlerRef.current(), 50), []);
 
   const cycleSpeed = () => {
+    if (tacticalFrozen) {
+      setTacticalFrozen(false);
+      setSystemPaused(false);
+      engine.setPaused(false);
+      audioManager.playSfx("speed", state.speed === 1 ? 0 : state.speed === 2 ? 1 : 2);
+      refresh((value) => value + 1);
+      return;
+    }
     const nextSpeed: GameSpeed = state.speed === 1 ? 2 : state.speed === 2 ? 4 : 1;
     engine.setSpeed(nextSpeed);
     audioManager.playSfx("speed", nextSpeed === 1 ? 0 : nextSpeed === 2 ? 1 : 2);
@@ -823,7 +1024,7 @@ export function GameScreen({
   const toggleFitMode = () => {
     const next: MapFitMode = mapFitMode === "cover" ? "contain" : "cover";
     setMapFitMode(next);
-    notify(next === "contain" ? "已切换：校园全景" : "已切换：竖屏近景", "info");
+    notify(next === "contain" ? "已切换至校园全景" : "已切换至竖屏近景", "info");
   };
 
   const restartRun = () => {
@@ -838,18 +1039,20 @@ export function GameScreen({
 
   const task = selectedUnit?.task ?? null;
   const taskPhaseLabel = task
-    ? task.kind === "empty"
-      ? "空车前往"
-      : task.phase === "loading"
-        ? "装车中"
-        : task.phase === "moving"
-          ? "载车前往"
-          : "卸车中"
+    ? task.phase === "pickup"
+      ? "前往接车"
+      : task.kind === "empty"
+        ? "空车前往"
+        : task.phase === "loading"
+          ? "装车中"
+          : task.phase === "moving"
+            ? "载车前往"
+            : "卸车中"
     : null;
   const taskProgress = task
     ? task.phase === "loading"
       ? Math.max(4, (1 - task.phaseMinutesRemaining) * 100)
-      : task.phase === "moving"
+      : task.phase === "moving" || task.phase === "pickup"
         ? Math.max(
             8,
             Math.min(94, (1 - task.phaseMinutesRemaining / Math.max(0.2, task.routeMinutes)) * 100),
@@ -918,128 +1121,439 @@ export function GameScreen({
     ? state.workers.some((worker) => worker.status === "idle" && worker.stationId !== selectedConfig.id)
     : false;
 
-  const tutorialSteps: TutorialTourStep[] = [
-    {
-      eyebrow: "玩法速览",
-      title: "欢迎上岗，小蓝调度员！",
-      demo: "tide",
-      description: "你将负责全校共享电动车的潮汐调度，让同学们想借有车、骑完有位，平稳值班至闭馆冲击五星。",
-      highlights: [
-        { label: "潮汐客流", text: "早八宿舍涌向教学区，饭点与放学向食堂、宿舍集中回流。" },
-        { label: "借还危机", text: "无车可借会引发久等投诉，车位爆满则会堵住学生还车。" },
-        { label: "五星考核", text: "兼顾资金、投诉与校方合规，撑过全天班次即算通关。" },
-      ],
-      placement: "center",
-    },
-    {
-      eyebrow: "核心玩法",
-      title: "三步稳住校园路网",
-      demo: "colors",
-      description: "不必等堵车再救火——看懂预警色、提前预调，再用拖车与维修工配合，就能从容应对高峰。",
-      highlights: [
-        { label: "看需求色", text: "站点颜色随实时客流动态变化：绿平稳、黄偏紧、红告急。" },
-        { label: "拖车转运", text: "从富余站装车补给紧缺站，单趟可灵活选择 0–20 辆。" },
-        { label: "工人维保", text: "派维修工驻站补电与疏通还车故障，避免拥堵连片扩散。" },
-      ],
-      detail: "接下来通过几步真实的动手点击，30 秒摸透所有界面控件！",
-      placement: "center",
-    },
-    {
-      eyebrow: "动手体验",
-      title: "点开站点看详情",
-      description: "校园地图支持单指拖动与双指缩放；点击任意站点就能立刻查看库存、排队与借还流向。",
-      interactive: true,
-      actionPrompt: "试着点击地图上的「听海」或「教学」站点看看实时数据",
-      completed: tutorialDone.station,
-      completedHint: "干得漂亮！下方已弹出站点详情卡，可随时一键呼叫拖车或工人。",
-      placement: "top-card",
-      target: () => mapStageRef.current?.querySelector("canvas") ?? null,
-    },
-    {
-      eyebrow: "动手体验",
-      title: "查看时段与任务",
-      description: "左上角实时显示校园时钟、当前潮汐阶段与班次进度条，点它即可核对本关目标。",
-      interactive: true,
-      actionPrompt: "点一下左上角时钟胶囊，展开本关任务目标清单",
-      completed: tutorialDone.mission,
-      completedHint: "已展开任务清单！结算分数由资金 40%、投诉 35% 与合规 25% 组成。",
-      placement: "bottom-card",
-      target: () => objectiveButtonRef.current,
-    },
-    {
-      eyebrow: "界面指引",
-      title: "守住三条运营底线",
-      description: "顶部三枚胶囊分别展示运营资金、万能圈吐槽值与校方合规分。",
-      detail: "吐槽值持续超限 20 分钟才会触发整改，遇到红灯及时派车就能稳稳压回安全线。",
-      placement: "bottom",
-      target: () => statusDockRef.current,
-    },
-    {
-      eyebrow: "界面指引",
-      title: "随时暂停与变速",
-      description: "右上角可随时暂停、切换 1× / 2× / 4× 倍速或调整音量与深色外观。",
-      detail: "平峰期可开倍速提前布车，高峰期随时点暂停从容规划多车路线。",
-      placement: "bottom",
-      target: () => topControlsRef.current,
-    },
-    {
-      eyebrow: "动手体验",
-      title: "展开实时客流情报",
-      description: "右侧工具栏汇总了同学反馈、全校客流情报、调度记录以及竖屏全景/近景一键切换。",
-      interactive: true,
-      actionPrompt: "点一下右侧「情报」按钮，一眼看清全校借还热力排序",
-      completed: tutorialDone.intel,
-      completedHint: "已打开客流情报！点击列表中的任意站点可直接定位并调派。",
-      placement: "bottom-card",
-      target: () => intelDockRef.current,
-    },
-    {
-      eyebrow: "动手体验",
-      title: "打开拖车调度条",
-      demo: "truck",
-      description: "拖车是跨站搬运运力的主力：调节好托运数量后点「载运」，再点地图终点站即可发车；也可以直接「空车移动」。",
-      interactive: true,
-      actionPrompt: "点一下底部「拖车」入口，看看快捷数量预设与多车切换条",
-      completed: tutorialDone.truck,
-      completedHint: "已打开拖车面板！可以拖动滑杆或点选 5/10/15/满20 试试手感。",
-      placement: "top-card",
-      target: () => truckButtonRef.current,
-    },
-    {
-      eyebrow: "动手体验",
-      title: "认识维修工人",
-      demo: "worker",
-      description: "维修工负责为低电车补电并疏通还车受阻，记得工人驻站会占 1 个车位（满站时先用拖车清走几辆）。",
-      interactive: true,
-      actionPrompt: "点一下底部「工人」入口体验维保面板，或直接点「开始运营」开班",
-      completed: tutorialDone.worker,
-      completedHint: "全部摸透啦！点击下方「开始运营」，开启你的第一天校园值班！",
-      placement: "top-card",
-      target: () => workerButtonRef.current,
-    },
-  ];
+  const selectedRefillSuggestion =
+    tools.smartStationActions && selectedConfig
+      ? recommendStationRefill(engine, selectedConfig.id)
+      : null;
+  const selectedClearSuggestion =
+    tools.smartStationActions && selectedConfig
+      ? recommendStationClear(engine, selectedConfig.id)
+      : null;
+  const selectedOccupancyRatio =
+    selectedStation ? stationOccupancy(selectedStation) / Math.max(1, selectedLimit) : 0;
+
+  const stationScreenPoints = (ids: Array<string | null | undefined>) => {
+    const renderer = mapRendererRef.current;
+    if (!renderer) return [];
+    const pts: Array<{ x: number; y: number }> = [];
+    for (const id of ids) {
+      if (!id) continue;
+      const pos = renderer.getStationScreenPosition(id, state);
+      if (pos) pts.push(pos);
+    }
+    return pts;
+  };
+
+  // 为各关教学自动选出当前最直观的可执行目标站点（低电维修 / 拖拽起终点 / 一键补清 / 循环终点）
+  const tutorialLowBatteryStationId =
+    urgentMaintenanceStation?.st.id ??
+    state.stations
+      .filter((st) => !state.level.stations.find((c) => c.id === st.id)?.isIntersection && st.id !== selectedWorker?.stationId)
+      .sort((a, b) => (b.lowBatteryBikes + b.blockedReturning * 2) - (a.lowBatteryBikes + a.blockedReturning * 2))[0]?.id ??
+    "tinghai";
+
+  const tutorialDragPair = (() => {
+    const playable = state.stations.filter(
+      (st) => !state.level.stations.find((c) => c.id === st.id)?.isIntersection,
+    );
+    const sources = [...playable].sort((a, b) => b.availableBikes - a.availableBikes);
+    const targets = [...playable].sort(
+      (a, b) =>
+        (b.waitingStudents * 10 - b.availableBikes) - (a.waitingStudents * 10 - a.availableBikes),
+    );
+    for (const src of sources) {
+      for (const tgt of targets) {
+        if (src.id === tgt.id) continue;
+        if (recommendTransferCount(engine, src.id, tgt.id) > 0) {
+          return { sourceId: src.id, targetId: tgt.id };
+        }
+      }
+    }
+    return {
+      sourceId: sources[0]?.id ?? "teaching",
+      targetId: targets.find((t) => t.id !== sources[0]?.id)?.id ?? "tinghai",
+    };
+  })();
+
+  const tutorialSmartTargetId = (() => {
+    const playable = state.stations.filter(
+      (st) => !state.level.stations.find((c) => c.id === st.id)?.isIntersection,
+    );
+    for (const st of [...playable].sort((a, b) => b.waitingStudents - a.waitingStudents || a.availableBikes - b.availableBikes)) {
+      if (recommendStationRefill(engine, st.id) || recommendStationClear(engine, st.id)) {
+        return st.id;
+      }
+    }
+    return playable[0]?.id ?? "tinghai";
+  })();
+
+  const tutorialLoopTargetId = (() => {
+    const originId = selectedUnit?.stationId ?? state.units[0]?.stationId;
+    const playable = state.stations.filter(
+      (st) => !state.level.stations.find((c) => c.id === st.id)?.isIntersection && st.id !== originId,
+    );
+    return (
+      [...playable].sort(
+        (a, b) =>
+          (b.waitingStudents * 8 - b.availableBikes) - (a.waitingStudents * 8 - a.availableBikes),
+      )[0]?.id ?? "tinghai"
+    );
+  })();
+
+  const stageLabelText =
+    levelNumber > 0
+      ? `${levelCampaign?.stageCode ?? `第${levelNumber}关`} ${level.name}`
+      : level.name;
+
+  // 按关卡渐进组织的实操教学：第 1 关完整介绍界面与首次实战调度，2-5 关聚焦本关新机制与动画辅助
+  const tutorialSteps: TutorialTourStep[] = (() => {
+    if (levelNumber === 2) {
+      const workerStepTarget = !workerPanelOpen
+        ? () => workerButtonRef.current
+        : !maintenanceTarget
+          ? () => workerQuickDispatchRef.current ?? workerPickBtnRef.current
+          : undefined;
+      return [
+        {
+          eyebrow: "新机制 维修补电",
+          title: "电量消耗与维修工人",
+          demo: "worker",
+          description: "从本关起电单车骑行后会出现低电占位（站点左下角红标），同时开放双拖车协同。",
+          highlights: [
+            { label: "补电恢复", text: "派遣维修工前往红标站点，可快速将低电车恢复为可用车。" },
+            { label: "车位规则", text: "工人驻站占用 1 个车位，若站点爆满需先用拖车清走几辆。" },
+          ],
+          placement: "center",
+        },
+        {
+          eyebrow: "动手实操",
+          title: "派出你的第一位维修工",
+          description: "跟着高亮指引打开「工人」面板，点「速派」或「选站维护」把维修工派往低电站点。",
+          interactive: true,
+          scrimMode: !workerPanelOpen ? "cutout" : !maintenanceTarget ? "veil" : "none",
+          pointerSide: workerPanelOpen ? "left" : "auto",
+          pointerLabel: !workerPanelOpen
+            ? "点这里 工人"
+            : urgentMaintenanceStation
+              ? "点这里 速派"
+              : "点这里 选站",
+          actionPrompt: !workerPanelOpen
+            ? "第一步：点击底部高亮的「工人」按钮"
+            : !maintenanceTarget
+              ? urgentMaintenanceStation
+                ? "第二步：点击高亮的「速派」立刻出发（也可点选站维护）"
+                : "第二步：点击高亮的「选站维护」"
+              : "第三步：点击地图上闪烁标记的低电站点完成派单",
+          completed: tutorialDone.workerDispatch,
+          completedHint: "维修工已经出发，到位后会自动补电并恢复库存",
+          placement: "dock-corner",
+          target: workerStepTarget,
+          avoidPoints: () => (maintenanceTarget ? stationScreenPoints([tutorialLowBatteryStationId]) : []),
+        },
+      ];
+    }
+    if (levelNumber === 3) {
+      const srcName = state.level.stations.find((s) => s.id === tutorialDragPair.sourceId)?.shortName ?? "余车站";
+      const tgtName = state.level.stations.find((s) => s.id === tutorialDragPair.targetId)?.shortName ?? "缺车站";
+      return [
+        {
+          eyebrow: "进阶技巧 停表排班",
+          title: "先冻住时间 从容规划",
+          description: "多栋教学楼并发上峰时不必抢手速。点右上角「⏸」或按空格立即冻结时间，无全屏遮挡，所有地图与派车操作照常生效。",
+          interactive: true,
+          scrimMode: "cutout",
+          pointerLabel: "点这里 停表",
+          actionPrompt: "点击右上角「⏸」（或按空格），看看顶部亮起蓝色规划态",
+          completed: tutorialDone.tacticalPause,
+          completedHint: "已进入停表规划态，接下来直接保持冻结体验地图拖拽发车",
+          placement: "bottom-card",
+          target: () => pauseButtonRef.current,
+        },
+        {
+          eyebrow: "新工具 拖拽派车",
+          title: "地图直接拖拽连线发车",
+          demo: "drag",
+          description: `顺着地图上的动态演示，按住余车站点（例如「${srcName}」）直接拖向「${tgtName}」（触屏短按站点后拖出），松手即派最近空闲拖车。`,
+          interactive: true,
+          scrimMode: "none",
+          actionPrompt: `按住「${srcName}」拖向「${tgtName}」（或任意余车站拖向缺车站）`,
+          completed: tutorialDone.dragDispatch,
+          completedHint: "一步到位发车成功，误操作还可在顶部 4 秒内一键撤回",
+          placement: "dock-corner",
+          avoidPoints: () => stationScreenPoints([tutorialDragPair.sourceId, tutorialDragPair.targetId]),
+        },
+      ];
+    }
+    if (levelNumber === 4) {
+      const hasSmartBtn = Boolean(selectedStationId && (selectedRefillSuggestion || selectedClearSuggestion));
+      const targetName = state.level.stations.find((s) => s.id === tutorialSmartTargetId)?.shortName ?? "目标站";
+      return [
+        {
+          eyebrow: "新工具 一键补清",
+          title: "站点一键补车与清淤",
+          description: "午间潮汐容易同时出现缺车与满位堵车。点开站点后可直接一键调用最近空闲拖车完成补车或清淤。",
+          interactive: true,
+          scrimMode: hasSmartBtn ? "veil" : "none",
+          pointerSide: hasSmartBtn ? "left" : "auto",
+          pointerLabel: "点这里 一键调度",
+          actionPrompt: hasSmartBtn
+            ? "点击站点卡片中高亮的「补车」或「清淤」按钮"
+            : `点击地图上闪烁标记的「${targetName}」打开站点详情`,
+          completed: tutorialDone.smartAction,
+          completedHint: "已自动匹配最优站点与空闲拖车出发，点击开始运营迎接午高峰",
+          placement: "dock-corner",
+          target: hasSmartBtn ? () => stationSmartActionRef.current : undefined,
+          avoidPoints: () => stationScreenPoints([tutorialSmartTargetId, selectedStationId]),
+        },
+      ];
+    }
+    if (levelNumber === 5) {
+      const loopStepTarget = !truckPanelOpen
+        ? () => truckButtonRef.current
+        : truckOrderMode !== "loop"
+          ? () => truckLoopTabRef.current
+          : dispatchMode !== "loopTarget"
+            ? () => truckLoopStartRef.current
+            : undefined;
+      const loopTargetName = state.level.stations.find((s) => s.id === tutorialLoopTargetId)?.shortName ?? "目标站";
+      return [
+        {
+          eyebrow: "新工具 循环专线",
+          title: "设定自动往返循环专线",
+          demo: "loop",
+          description: "面对早午晚长潮汐，切换「循环专线」并选定终点，拖车将自动保底装车、空驶回接、缺车原地蓄车。",
+          highlights: [
+            { label: "智能保护", text: "起点留有保底车，缺车或终点满位时自动待命不空跑。" },
+            { label: "随时接管", text: "潮汐反转时可一键反转方向，下达新指令则立刻手动接管。" },
+          ],
+          interactive: true,
+          scrimMode: !truckPanelOpen ? "cutout" : dispatchMode === "loopTarget" ? "none" : "veil",
+          pointerSide: truckPanelOpen && truckOrderMode === "loop" ? "left" : "auto",
+          pointerLabel: !truckPanelOpen
+            ? "点这里 拖车"
+            : truckOrderMode !== "loop"
+              ? "切到循环"
+              : "点这里 开启",
+          actionPrompt: !truckPanelOpen
+            ? "第一步：点击底部高亮的「拖车」面板"
+            : truckOrderMode !== "loop"
+              ? "第二步：点击高亮的「循环专线」标签切换模式"
+              : dispatchMode !== "loopTarget"
+                ? "第三步：点击高亮的「开启循环」按钮"
+                : `第四步：点击地图上闪烁标记的「${loopTargetName}」建立专线`,
+          completed: tutorialDone.loopStart,
+          completedHint: "循环专线已启动，地图上已标出流动路线，随时可反转或停止",
+          placement: "dock-corner",
+          target: loopStepTarget,
+          avoidPoints: () =>
+            dispatchMode === "loopTarget"
+              ? stationScreenPoints([dispatchSourceId ?? selectedUnit?.stationId, tutorialLoopTargetId])
+              : [],
+        },
+      ];
+    }
+
+    // 第 1 关：完整首玩引导（核心玩法 + 按界面布局顺序介绍全部控件 + 实战救援听海苑闭环）
+    const dispatchSubTarget = !truckPanelOpen
+      ? () => truckButtonRef.current
+      : dispatchMode !== "pickTarget"
+        ? () => truckTransferBtnRef.current
+        : undefined;
+    return [
+      {
+        eyebrow: "玩法速览",
+        title: "欢迎上岗，小蓝调度员",
+        demo: "tide",
+        description: "你将负责全校共享电动车的潮汐调度，让同学们想借有车、骑完有位，平稳收班冲击五星。",
+        highlights: [
+          { label: "早八半高峰", text: "08:30 是上课时间，早高峰前需要提前在听海苑配置足够车辆，避免集中借车排队。" },
+          { label: "预警色标", text: "站点随实时供需变色：绿平稳、黄偏紧、红告急（缺车或满位）。" },
+          { label: "五星考核", text: "稳住资金、吐槽与校方合规，撑到本班收车即可通关。" },
+        ],
+        detail: "接下来按界面顺序带你快速摸透常用控件，并亲手完成首次发车救援。",
+        placement: "center",
+      },
+      {
+        eyebrow: "界面导览 左上角",
+        title: "查看时段进度与任务",
+        description: "左上角实时显示校园时钟、潮汐阶段与班次进度条，点击即可展开本关目标清单。",
+        interactive: true,
+        scrimMode: "cutout",
+        pointerLabel: "点这里 看任务",
+        actionPrompt: "点一下左上角高亮的时钟胶囊，查看本关目标",
+        completed: tutorialDone.mission,
+        completedHint: "已展开任务清单，结算由资金 40%、吐槽 35% 与合规 25% 组成",
+        placement: "bottom-card",
+        target: () => objectiveButtonRef.current,
+      },
+      {
+        eyebrow: "界面导览 顶部中栏",
+        title: "守住三条运营底线",
+        description: "顶部三枚胶囊分别显示运营资金、万能圈吐槽值与校方合规分。",
+        detail: "吐槽值持续超限才会触发整改，看到黄灯红灯及时调车就能稳稳压回安全线。",
+        placement: "bottom",
+        target: () => statusDockRef.current,
+      },
+      {
+        eyebrow: "界面导览 右上角",
+        title: "战术停表与倍速切换",
+        description: "点「⏸」或按空格随时冻结时间从容排班（不遮挡地图），右侧专注切换 1× / 2× / 4× 倍速，齿轮或左上角返回键用于挂起休息与重开。",
+        interactive: true,
+        scrimMode: "cutout",
+        pointerLabel: "点这里 停表",
+        actionPrompt: "点一下右上角「⏸」（或按空格），体验顶部柔和蓝色规划态",
+        completed: tutorialDone.tacticalPause,
+        completedHint: "顶部已亮起「规划中 可正常调度」，再点 ▶ 或倍速键即可随时开跑",
+        placement: "bottom-card",
+        target: () => pauseButtonRef.current,
+      },
+      {
+        eyebrow: "界面导览 右侧栏",
+        title: "展开全校客流情报",
+        description: "右侧工具栏汇总了同学反馈、全校客流情报、调度日志，以及全景与近景视图一键切换。",
+        interactive: true,
+        scrimMode: "cutout",
+        pointerLabel: "点这里 情报",
+        actionPrompt: "点一下右侧高亮的「情报」按钮，查看各站借还热力排序",
+        completed: tutorialDone.intel,
+        completedHint: "已打开客流情报，点列表中的任意站点即可直接定位查看",
+        placement: "dock-corner",
+        target: () => intelDockRef.current,
+      },
+      {
+        eyebrow: "实战第一步",
+        title: "查看告急的听海苑",
+        demo: "colors",
+        description: "08:30 上课前听海苑将迎来集中借车潮，必须提前在听海配置足够车辆。先点开地图上的「听海」查看当前库存与排队。",
+        interactive: true,
+        scrimMode: "none",
+        actionPrompt: "点击地图上蓝色闪烁标记的「听海」站点",
+        completed: tutorialDone.station,
+        completedHint: "看清听海缺口了，接下来调用停在教学楼的 1 号拖车前去支援",
+        placement: "dock-corner",
+        avoidPoints: () => stationScreenPoints(["tinghai"]),
+      },
+      {
+        eyebrow: "实战第二步",
+        title: "呼出拖车调度面板",
+        demo: "truck",
+        description: "1 号拖车正停在余车充足的教学楼。点击底部「拖车」展开数量滑杆与快捷档位。",
+        interactive: true,
+        scrimMode: "veil",
+        pointerLabel: "点这里 拖车",
+        actionPrompt: "点击底部高亮的「拖车」按钮展开面板",
+        completed: tutorialDone.truck,
+        completedHint: "面板已展开，保持开启即可直接发车救援",
+        placement: "dock-corner",
+        target: () => truckButtonRef.current,
+      },
+      {
+        eyebrow: "实战第三步",
+        title: "发车救援听海苑",
+        description: "08:30 是上课时间，需要提前在听海配足车辆。先在下方调整托运辆数，点「载运」再点地图上的「听海」发出首批补给。",
+        interactive: true,
+        keepPanelsOnEnter: true,
+        scrimMode: dispatchMode === "pickTarget" ? "none" : "veil",
+        pointerSide: truckPanelOpen ? "left" : "auto",
+        pointerLabel: !truckPanelOpen ? "点这里 拖车" : "点载运",
+        actionPrompt: !truckPanelOpen
+          ? "先点底部「拖车」展开控制面板"
+          : dispatchMode !== "pickTarget"
+            ? "第一步：点击下方高亮的「载运」按钮（可先调数量）"
+            : "第二步：顺着蓝色箭头点击地图上的「听海」完成发车",
+        completed: tutorialDone.firstDispatch,
+        completedHint: "干得漂亮，1 号拖车已出发前往听海苑，点击开始运营迎接 08:30 上课高峰",
+        placement: "dock-corner",
+        target: dispatchSubTarget,
+        avoidPoints: () =>
+          dispatchMode === "pickTarget" ? stationScreenPoints(["teaching", "tinghai"]) : [],
+      },
+    ];
+  })();
+
+  const activeTutorialGuide: TutorialCanvasGuide | null = (() => {
+    if (!showTutorial) return null;
+    const step = tutorialSteps[tutorialStep];
+    if (!step?.interactive || step.completed) return null;
+    if (levelNumber === 1) {
+      if (tutorialStep === 5) {
+        return { kind: "tap-station", targetStationId: "tinghai", label: "点这里 听海" };
+      }
+      if (tutorialStep === 7 && dispatchMode === "pickTarget") {
+        return {
+          kind: "route-arrow",
+          fromStationId: dispatchSourceId ?? "teaching",
+          targetStationId: "tinghai",
+          label: "点这里 听海",
+        };
+      }
+    }
+    if (levelNumber === 2 && tutorialStep === 1 && maintenanceTarget) {
+      return {
+        kind: "tap-station",
+        targetStationId: tutorialLowBatteryStationId,
+        label: "点这里 派工",
+      };
+    }
+    if (levelNumber === 3 && tutorialStep === 1) {
+      return {
+        kind: "drag-demo",
+        fromStationId: tutorialDragPair.sourceId,
+        targetStationId: tutorialDragPair.targetId,
+        label: "按住拖向缺车站",
+      };
+    }
+    if (levelNumber === 4 && tutorialStep === 0 && (!selectedStationId || (!selectedRefillSuggestion && !selectedClearSuggestion))) {
+      return {
+        kind: "tap-station",
+        targetStationId: tutorialSmartTargetId,
+        label: "点这里 查看",
+      };
+    }
+    if (levelNumber === 5 && tutorialStep === 0 && dispatchMode === "loopTarget") {
+      return {
+        kind: "route-arrow",
+        fromStationId: dispatchSourceId ?? selectedUnit?.stationId,
+        targetStationId: tutorialLoopTargetId,
+        label: "点这里 建专线",
+      };
+    }
+    return null;
+  })();
 
   const handleTutorialStepChange = (nextStep: number) => {
-    closeTopPopovers();
-    closeBottomControls();
-    resetSelection();
+    const incoming = tutorialSteps[nextStep];
+    // 在第 1 关离开停表演示步后自动收起蓝色停表态，保持后续画面清爽
+    if (levelNumber === 1 && tutorialStep === 3 && nextStep !== 3) {
+      setTacticalFrozen(false);
+    }
+    if (!incoming?.keepPanelsOnEnter) {
+      closeTopPopovers();
+      closeBottomControls();
+      resetSelection();
+    } else {
+      closeTopPopovers();
+    }
     setTutorialStep(nextStep);
   };
 
   const finishTutorial = () => {
+    if (levelNumber > 0) {
+      markLevelTutorialSeen(levelNumber);
+      if (levelNumber === 1) markTutorialPlayed();
+    }
     closeTopPopovers();
-    closeBottomControls();
+    if (levelNumber !== 1) closeBottomControls();
     resetSelection();
     setShowTutorial(false);
+    setSystemPaused(false);
+    setTacticalFrozen(false);
     engine.setPaused(false);
     audioManager.playSfx("task");
     refresh((value) => value + 1);
   };
 
-  const anyBottomControlOpen =
-    truckPanelOpen || workerPanelOpen || (isPortrait && Boolean(selectedStation));
   const anyTopInfoOpen = missionOpen || tutorialOpen || logsOpen || voiceOpen;
-  const anyOverlayOpen = anyBottomControlOpen || anyTopInfoOpen;
 
   // 顶部居中统一快讯：优先展示新同学反馈，其次展示最新调度动态（绝不与选点栏或 Toast 重叠）
   const activeBannerNotice =
@@ -1092,12 +1606,15 @@ export function GameScreen({
           engine={engine}
           selectedStationId={selectedStationId}
           selectedUnitId={selectedUnitId}
-          dispatchSourceId={dispatchMode === "pickTarget" ? dispatchSourceId : null}
+          dispatchSourceId={dispatchMode === "pickTarget" || dispatchMode === "loopTarget" ? dispatchSourceId : null}
           previewPath={null}
           showGrid={showGrid}
           showRoutes={showRoutes}
           theme={theme}
           fitMode={mapFitMode}
+          dragDispatchEnabled={tools.dragDispatch && dispatchMode === "idle" && !maintenanceTarget}
+          onDragDispatch={handleDragDispatch}
+          tutorialGuide={activeTutorialGuide}
           onSelectStation={handleSelectStation}
           onRendererReady={handleRendererReady}
           onBackgroundClick={dismissPanels}
@@ -1114,10 +1631,10 @@ export function GameScreen({
               <button
                 type="button"
                 data-sfx="none"
-                className={styles.roundBtn}
-                onClick={openExitConfirm}
-                aria-label="退出关卡"
-                title="退出关卡"
+                className={`${styles.roundBtn} ${systemPaused ? styles.roundBtnActive : ""}`}
+                onClick={openSystemPause}
+                aria-label="系统暂停菜单"
+                title="暂停菜单 / 退出关卡"
               >
                 <Icon name="exit" size={18} />
               </button>
@@ -1126,7 +1643,7 @@ export function GameScreen({
                 ref={objectiveButtonRef}
                 type="button"
                 data-sfx="task"
-                className={`${styles.clockPill} ${missionOpen ? styles.clockPillOpen : ""} ${missionComplete ? styles.clockPillDone : ""}`}
+                className={`${styles.clockPill} ${missionOpen ? styles.clockPillOpen : ""} ${missionComplete ? styles.clockPillDone : ""} ${tacticalFrozen ? styles.clockPillFrozen : ""}`}
                 onClick={() => {
                   const next = !missionOpen;
                   closeTopPopovers();
@@ -1136,15 +1653,24 @@ export function GameScreen({
                 <span className={styles.clockTop}>
                   <Icon name={missionComplete ? "check" : "clock"} size={13} />
                   <strong>{formatGameTime(state.gameMinute)}</strong>
-                  <em className={styles.phaseTag}>{currentWindow?.label ?? "收尾"}</em>
+                  <em className={tacticalFrozen ? styles.phaseTagFrozen : styles.phaseTag}>
+                    {tacticalFrozen ? (
+                      <>
+                        <i className={styles.freezeDot} aria-hidden="true" />
+                        规划中
+                      </>
+                    ) : (
+                      currentWindow?.label ?? "收尾"
+                    )}
+                  </em>
                 </span>
                 <span className={styles.clockMeta}>
-                  <span className={styles.stageSub}>
-                    {missionComplete
-                      ? "关卡完成"
-                      : levelNumber > 0
-                        ? `第${levelNumber}关 · ${level.name}`
-                        : level.name}
+                  <span className={tacticalFrozen ? styles.stageSubFrozen : styles.stageSub}>
+                    {tacticalFrozen
+                      ? "可正常调度"
+                      : missionComplete
+                        ? "关卡完成"
+                        : stageLabelText}
                   </span>
                 </span>
                 <span className={styles.shiftBar} aria-hidden="true">
@@ -1155,28 +1681,33 @@ export function GameScreen({
 
             <div className={styles.hudRight} ref={topControlsRef}>
               <button
+                ref={pauseButtonRef}
                 type="button"
                 data-sfx="none"
-                className={`${styles.roundBtn} ${state.paused ? styles.roundBtnActive : ""}`}
-                onClick={() => {
-                  engine.togglePause();
-                  audioManager.playSfx(engine.getState().paused ? "toggleOff" : "toggleOn");
-                  refresh((value) => value + 1);
-                }}
-                aria-label={state.paused ? "继续游戏" : "暂停游戏"}
-                title={state.paused ? "继续游戏" : "暂停游戏"}
+                className={`${styles.roundBtn} ${tacticalFrozen ? styles.roundBtnFrozen : ""}`}
+                onClick={toggleTacticalFreeze}
+                aria-label={tacticalFrozen ? "恢复运行" : "战术停表"}
+                title={tacticalFrozen ? "恢复运行 (空格)" : "战术停表 0× (空格)"}
               >
-                <Icon name={state.paused ? "play" : "pause"} size={16} />
+                <Icon name={tacticalFrozen ? "play" : "pause"} size={16} />
               </button>
 
               <button
-                key={`speed-${state.speed}`}
+                key={`speed-${state.speed}-${tacticalFrozen ? "f" : "r"}`}
                 type="button"
                 data-sfx="none"
-                className={`${styles.speedBtn} ${state.speed === 4 ? styles.speed4 : state.speed === 2 ? styles.speed2 : ""}`}
+                className={`${styles.speedBtn} ${
+                  tacticalFrozen
+                    ? styles.speedFrozen
+                    : state.speed === 4
+                      ? styles.speed4
+                      : state.speed === 2
+                        ? styles.speed2
+                        : ""
+                }`}
                 onClick={cycleSpeed}
-                aria-label={`当前速度 ${state.speed} 倍，点击切换`}
-                title="切换速度 1× / 2× / 4×"
+                aria-label={tacticalFrozen ? `当前已停表，点击以 ${state.speed} 倍速恢复` : `当前速度 ${state.speed} 倍，点击切换`}
+                title={tacticalFrozen ? `点击直接以 ${state.speed}× 恢复运行` : "切换速度 1× / 2× / 4×"}
               >
                 {state.speed}×
               </button>
@@ -1184,10 +1715,10 @@ export function GameScreen({
               <button
                 type="button"
                 data-sfx="none"
-                className={styles.roundBtn}
+                className={`${styles.roundBtn} ${settingsOpen ? styles.roundBtnActive : ""}`}
                 onClick={openSettings}
-                aria-label="打开设置"
-                title="设置"
+                aria-label="打开设置与系统菜单"
+                title="设置 / 系统菜单"
               >
                 <Icon name="settings" size={16} />
               </button>
@@ -1335,7 +1866,7 @@ export function GameScreen({
 
         {/* ===== 顶部锚定：精简关卡任务弹层 ===== */}
         {missionOpen && (
-          <section className={styles.missionPopover} role="dialog" aria-label="关卡任务">
+          <section className={styles.missionPopover} data-tutorial-avoid="true" role="dialog" aria-label="关卡任务">
             <header className={styles.popHead}>
               <strong>{level.tutorial.title}</strong>
               <button type="button" data-sfx="none" className={styles.closeMini} onClick={() => setMissionOpen(false)} aria-label="关闭任务">
@@ -1393,11 +1924,11 @@ export function GameScreen({
 
         {/* ===== 右侧贴合精简弹层：实时客流情报 ===== */}
         {tutorialOpen && (
-          <section className={styles.railPopover} role="dialog" aria-label="地图情报">
+          <section className={styles.railPopover} data-tutorial-avoid="true" role="dialog" aria-label="地图情报">
             <header className={styles.popHead}>
               <div className={styles.popTitleInline}>
                 <strong>客流情报</strong>
-                <span className={styles.popChip}>{currentWindow?.label ?? "平峰"} · {baseRate.toFixed(1)}/分</span>
+                <span className={styles.popChip}>{currentWindow?.label ?? "平峰"} {baseRate.toFixed(1)}/分</span>
               </div>
               <button type="button" data-sfx="none" className={styles.closeMini} onClick={() => setTutorialOpen(false)} aria-label="关闭情报">
                 <Icon name="close" size={14} />
@@ -1470,8 +2001,8 @@ export function GameScreen({
           </section>
         )}
 
-        {/* ===== 选点引导横幅 ===== */}
-        {(dispatchMode !== "idle" || maintenanceTarget) && (
+        {/* ===== 选点引导横幅（教学进行中自动隐藏，避免与教学卡叠压） ===== */}
+        {!showTutorial && (dispatchMode !== "idle" || maintenanceTarget) && (
           <div className={styles.selectionBanner}>
             <span className={styles.selectionDot} />
             <div className={styles.selectionCopy}>
@@ -1481,8 +2012,10 @@ export function GameScreen({
                   : dispatchMode === "pickSource"
                     ? "选择装车起点"
                     : dispatchMode === "pickTarget"
-                      ? `点击终点站 · 托运 ${transferQuantity} 辆`
-                      : "点击空车目的地"}
+                      ? `点选终点 载运 ${transferQuantity} 辆`
+                      : dispatchMode === "loopTarget"
+                        ? `点选终点 循环 ${transferQuantity} 辆`
+                        : "点选空车目的地"}
               </strong>
               <small>
                 {maintenanceTarget
@@ -1498,17 +2031,27 @@ export function GameScreen({
           </div>
         )}
 
-        {/* ===== Toast ===== */}
+        {/* ===== Toast（带 4 秒误操作撤回兜底） ===== */}
         {toast && (
-          <div className={`${styles.toast} ${styles[`toast_${toast.tone}`]}`}>
+          <div className={`${styles.toast} ${styles[`toast_${toast.tone}`]} ${toast.undo ? styles.toastInteractive : ""}`}>
             <Icon name={toast.tone === "error" ? "alert" : toast.tone === "success" ? "check" : "spark"} size={14} />
             <span>{toast.text}</span>
+            {toast.undo && (
+              <button
+                type="button"
+                className={styles.toastUndoBtn}
+                onClick={() => toast.undo?.run()}
+              >
+                {toast.undo.label}
+              </button>
+            )}
           </div>
         )}
 
         {/* ===== 超精简站点浮条（仅 ~96px 高度） ===== */}
         {selectedStation && selectedConfig && (
           <section
+            data-tutorial-avoid="true"
             className={`${styles.stationCard} ${isPortrait ? styles.compactControlCard : styles.stationFloatDesktop}`}
             style={
               !isPortrait && stationPoint
@@ -1555,16 +2098,20 @@ export function GameScreen({
               <span className={selectedStation.waitingStudents > 0 ? styles.statHot : ""}>
                 等 <b>{selectedStation.waitingStudents}</b>
               </span>
-              <span className={selectedStation.lowBatteryBikes > 0 ? styles.statWarn : ""}>
-                低电 <b>{selectedStation.lowBatteryBikes}</b>
-              </span>
-              <span className={selectedStation.blockedReturning > 0 ? styles.statHot : ""}>
-                受阻 <b>{Math.round(selectedStation.blockedReturning)}</b>
-              </span>
+              {!level.disableMaintenance && (
+                <>
+                  <span className={selectedStation.lowBatteryBikes > 0 ? styles.statWarn : ""}>
+                    低电 <b>{selectedStation.lowBatteryBikes}</b>
+                  </span>
+                  <span className={selectedStation.blockedReturning > 0 ? styles.statHot : ""}>
+                    受阻 <b>{Math.round(selectedStation.blockedReturning)}</b>
+                  </span>
+                </>
+              )}
               <span>
-                借<b>{Math.round(selectedOrigin * 100)}%</b>·还<b>{Math.round(selectedDest * 100)}%</b>
+                借<b>{Math.round(selectedOrigin * 100)}%</b> 还<b>{Math.round(selectedDest * 100)}%</b>
               </span>
-              <span>工 <b>{selectedStation.assignedWorkers}</b></span>
+              {tools.workers && <span>工 <b>{selectedStation.assignedWorkers}</b></span>}
             </div>
 
             <div className={styles.miniCapTrack}>
@@ -1577,33 +2124,88 @@ export function GameScreen({
             </div>
 
             <div className={styles.compactActions}>
-              {selectedUnitsHere.length === 0 ? (
-                <button type="button" className={styles.miniBtnPeer} onClick={beginEmptyMoveToStation}>
-                  <Icon name="truck" size={14} />
-                  空车来此
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className={styles.miniBtnPeer}
-                  onClick={() => {
-                    setSelectedUnitId(selectedUnitsHere[0]!.id);
-                    setSelectedStationId(null);
-                    setTruckPanelOpen(true);
-                  }}
-                >
-                  <Icon name="truck" size={14} />
-                  调本站拖车({selectedUnitsHere.length})
-                </button>
-              )}
+              {(() => {
+                const needRefill =
+                  selectedSupply?.state === "借车偏紧" ||
+                  selectedSupply?.state === "急缺车辆" ||
+                  selectedStation.waitingStudents > 0;
+                const needClear =
+                  selectedOccupancyRatio >= 0.72 || selectedStation.blockedReturning > 0;
+                const smartSuggestion = tools.smartStationActions
+                  ? needRefill && selectedRefillSuggestion
+                    ? { kind: "refill" as const, data: selectedRefillSuggestion }
+                    : needClear && selectedClearSuggestion
+                      ? { kind: "clear" as const, data: selectedClearSuggestion }
+                      : selectedRefillSuggestion
+                        ? { kind: "refill" as const, data: selectedRefillSuggestion }
+                        : selectedClearSuggestion
+                          ? { kind: "clear" as const, data: selectedClearSuggestion }
+                          : null
+                  : null;
+                const smartBtn = smartSuggestion ? (
+                  <button
+                    ref={stationSmartActionRef}
+                    type="button"
+                    className={styles.miniBtnPeer}
+                    title={
+                      smartSuggestion.kind === "refill"
+                        ? `从${state.level.stations.find((s) => s.id === smartSuggestion.data.sourceId)?.shortName ?? "富余站"}调派 ${smartSuggestion.data.count} 辆`
+                        : `清运 ${smartSuggestion.data.count} 辆至${state.level.stations.find((s) => s.id === smartSuggestion.data.targetId)?.shortName ?? "缺车站"}`
+                    }
+                    onClick={() =>
+                      runSmartTransfer(
+                        smartSuggestion.data.sourceId,
+                        smartSuggestion.data.targetId,
+                        smartSuggestion.data.count,
+                        smartSuggestion.data.unitId,
+                      )
+                    }
+                  >
+                    <Icon name="truck" size={13} />
+                    {smartSuggestion.kind === "refill" ? "补车" : "清淤"} {smartSuggestion.data.count}
+                  </button>
+                ) : null;
 
-              {hasIdleWorkerElsewhere && (
+                const truckBtn =
+                  selectedUnitsHere.length > 0 ? (
+                    <button
+                      type="button"
+                      className={styles.miniBtnPeer}
+                      onClick={() => {
+                        setSelectedUnitId(selectedUnitsHere[0]!.id);
+                        setSelectedStationId(null);
+                        setTruckPanelOpen(true);
+                      }}
+                    >
+                      <Icon name="truck" size={13} />
+                      调拖车({selectedUnitsHere.length})
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.miniBtnPeer}
+                      onClick={beginEmptyMoveToStation}
+                    >
+                      <Icon name="route" size={13} />
+                      空车来
+                    </button>
+                  );
+
+                return (
+                  <>
+                    {smartBtn}
+                    {truckBtn}
+                  </>
+                );
+              })()}
+
+              {tools.workers && hasIdleWorkerElsewhere && (
                 <button
                   type="button"
                   className={styles.miniBtnPeer}
                   onClick={() => dispatchWorkerDirectly(selectedConfig.id)}
                 >
-                  <Icon name="wrench" size={14} />
+                  <Icon name="wrench" size={13} />
                   派工人
                 </button>
               )}
@@ -1613,7 +2215,7 @@ export function GameScreen({
 
         {/* ===== 超精简拖车控制条（多车无滚动条自适应网格 + 操作后保持开启） ===== */}
         {truckPanelOpen && selectedUnit && (
-          <section className={styles.compactControlCard} role="dialog" aria-label="拖车调度面板">
+          <section className={styles.compactControlCard} data-tutorial-avoid="true" role="dialog" aria-label="拖车调度面板">
             {(() => {
               const unitIndex = Math.max(0, state.units.findIndex((item) => item.id === selectedUnit.id));
               const nextIdleUnit = state.units.find(
@@ -1681,7 +2283,7 @@ export function GameScreen({
                           key={unit.id}
                           className={unit.id === selectedUnit.id ? styles.unitGridActive : styles.unitGridItem}
                           onClick={() => setSelectedUnitId(unit.id)}
-                          title={`${String(index + 1).padStart(2, "0")}号 · ${state.level.stations.find((s) => s.id === unit.stationId)?.shortName ?? "在途"}`}
+                          title={`${String(index + 1).padStart(2, "0")}号 ${state.level.stations.find((s) => s.id === unit.stationId)?.shortName ?? "在途"}`}
                         >
                           <i className={unit.status === "idle" ? styles.dotIdle : styles.dotBusy} />
                           <span>{String(index + 1).padStart(2, "0")}</span>
@@ -1692,89 +2294,184 @@ export function GameScreen({
 
                   {!task ? (
                     <>
-                      <div className={styles.inlineSliderRow}>
-                        <button
-                          type="button"
-                          className={styles.stepMiniBtn}
-                          onClick={() => setUnitQuantity(Math.floor((transferQuantity - 1) / 5) * 5)}
-                          disabled={transferQuantity <= 0}
-                          aria-label="减少托运数量"
-                        >
-                          −
-                        </button>
-                        <input
-                          type="range"
-                          min="0"
-                          max={MAX_TRANSFER_QUANTITY}
-                          step="1"
-                          value={transferQuantity}
-                          aria-label="拖车托运数量"
-                          className={styles.loadSlider}
-                          style={{ "--load-percent": `${(transferQuantity / MAX_TRANSFER_QUANTITY) * 100}%` } as CSSProperties}
-                          onChange={(event) => setUnitQuantity(Number(event.target.value))}
-                        />
-                        <button
-                          type="button"
-                          className={styles.stepMiniBtn}
-                          onClick={() => setUnitQuantity(Math.ceil((transferQuantity + 1) / 5) * 5)}
-                          disabled={transferQuantity >= MAX_TRANSFER_QUANTITY}
-                          aria-label="增加托运数量"
-                        >
-                          +
-                        </button>
-                        <strong className={styles.loadQtyBadge} title={truckStationState && transferQuantity > truckStationState.availableBikes ? `实装 ${actualLoadCount} 辆` : undefined}>
-                          {transferQuantity}辆
-                        </strong>
-                      </div>
+                      {selectedUnit.loop && (
+                        <div className={styles.loopStatusCard}>
+                          <div className={styles.loopStatusHead}>
+                            <strong>
+                              循环 {state.level.stations.find((s) => s.id === selectedUnit.loop?.sourceId)?.shortName}
+                              <Icon name="arrow" size={12} />
+                              {state.level.stations.find((s) => s.id === selectedUnit.loop?.targetId)?.shortName}
+                            </strong>
+                            <span>
+                              {selectedUnit.loop.status === "waiting_bikes"
+                                ? "蓄车待命"
+                                : selectedUnit.loop.status === "waiting_space"
+                                  ? "待终点空位"
+                                  : `已运 ${selectedUnit.loop.tripsCompleted} 趟`}
+                            </span>
+                          </div>
+                          <div className={styles.compactActions}>
+                            <button
+                              type="button"
+                              className={styles.miniBtnPeer}
+                              onClick={() => {
+                                const res = engine.reverseTruckLoop(selectedUnit.id);
+                                notify(res.message, res.ok ? "info" : "error");
+                                refresh((value) => value + 1);
+                              }}
+                            >
+                              <Icon name="restart" size={13} />
+                              反转方向
+                            </button>
+                            <button
+                              type="button"
+                              className={styles.miniBtnPeer}
+                              onClick={() => {
+                                const res = engine.stopTruckLoop(selectedUnit.id);
+                                notify(res.message, res.ok ? "info" : "error");
+                                refresh((value) => value + 1);
+                              }}
+                            >
+                              <Icon name="close" size={13} />
+                              停止循环
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
-                      <div className={styles.quickPresets} aria-label="快捷托运数量">
-                        {TRANSFER_PRESETS.map((qty) => (
-                          <button
-                            type="button"
-                            key={qty}
-                            className={transferQuantity === qty ? styles.presetActive : styles.presetChip}
-                            onClick={() => setUnitQuantity(qty)}
-                          >
-                            {qty === 0 ? "空车" : qty === MAX_TRANSFER_QUANTITY ? `满${qty}` : `${qty}辆`}
-                          </button>
-                        ))}
-                      </div>
+                      {!selectedUnit.loop && (
+                        <>
+                          {tools.loopDispatch && (
+                            <div className={styles.modeSegRow} role="tablist" aria-label="调度模式">
+                              <button
+                                type="button"
+                                role="tab"
+                                aria-selected={truckOrderMode === "once"}
+                                className={truckOrderMode === "once" ? styles.modeSegActive : styles.modeSegBtn}
+                                onClick={() => {
+                                  setTruckOrderMode("once");
+                                  if (dispatchMode === "loopTarget") cancelDispatch();
+                                }}
+                              >
+                                单次调度
+                              </button>
+                              <button
+                                ref={truckLoopTabRef}
+                                type="button"
+                                role="tab"
+                                aria-selected={truckOrderMode === "loop"}
+                                className={truckOrderMode === "loop" ? styles.modeSegActive : styles.modeSegBtn}
+                                onClick={() => {
+                                  setTruckOrderMode("loop");
+                                  if (dispatchMode === "pickTarget" || dispatchMode === "moveTarget") cancelDispatch();
+                                }}
+                              >
+                                循环专线
+                              </button>
+                            </div>
+                          )}
 
-                      <div className={styles.compactActions}>
-                        <button
-                          type="button"
-                          className={dispatchMode === "pickTarget" ? styles.miniBtnPeerActive : styles.miniBtnPeer}
-                          onClick={beginTransferFromTruck}
-                          disabled={selectedUnit.status !== "idle" || transferQuantity <= 0}
-                        >
-                          <Icon name="truck" size={14} />
-                          {dispatchMode === "pickTarget"
-                            ? "选终点站…"
-                            : `载运${truckStationState && transferQuantity > truckStationState.availableBikes ? ` ${actualLoadCount}/${transferQuantity}辆` : ` ${transferQuantity}辆`}`}
-                        </button>
-                        <button
-                          type="button"
-                          className={dispatchMode === "moveTarget" ? styles.miniBtnPeerActive : styles.miniBtnPeer}
-                          onClick={beginEmptyMove}
-                          disabled={selectedUnit.status !== "idle"}
-                        >
-                          <Icon name="route" size={14} />
-                          {dispatchMode === "moveTarget" ? "选终点站…" : "空车移动"}
-                        </button>
-                      </div>
+                          <div className={styles.inlineSliderRow}>
+                            <button
+                              type="button"
+                              className={styles.stepMiniBtn}
+                              onClick={() => setUnitQuantity(Math.floor((transferQuantity - 1) / 5) * 5)}
+                              disabled={transferQuantity <= 0}
+                              aria-label="减少托运数量"
+                            >
+                              −
+                            </button>
+                            <input
+                              type="range"
+                              min="0"
+                              max={MAX_TRANSFER_QUANTITY}
+                              step="1"
+                              value={transferQuantity}
+                              aria-label="拖车托运数量"
+                              className={styles.loadSlider}
+                              style={{ "--load-percent": `${(transferQuantity / MAX_TRANSFER_QUANTITY) * 100}%` } as CSSProperties}
+                              onChange={(event) => setUnitQuantity(Number(event.target.value))}
+                            />
+                            <button
+                              type="button"
+                              className={styles.stepMiniBtn}
+                              onClick={() => setUnitQuantity(Math.ceil((transferQuantity + 1) / 5) * 5)}
+                              disabled={transferQuantity >= MAX_TRANSFER_QUANTITY}
+                              aria-label="增加托运数量"
+                            >
+                              +
+                            </button>
+                            <strong className={styles.loadQtyBadge} title={truckStationState && transferQuantity > truckStationState.availableBikes ? `实装 ${actualLoadCount} 辆` : undefined}>
+                              {transferQuantity}辆
+                            </strong>
+                          </div>
+
+                          <div className={styles.quickPresets} aria-label="快捷托运数量">
+                            {TRANSFER_PRESETS.map((qty) => (
+                              <button
+                                type="button"
+                                key={qty}
+                                className={transferQuantity === qty ? styles.presetActive : styles.presetChip}
+                                onClick={() => setUnitQuantity(qty)}
+                              >
+                                {qty === 0 ? "空车" : qty === MAX_TRANSFER_QUANTITY ? `满${qty}` : `${qty}辆`}
+                              </button>
+                            ))}
+                          </div>
+
+                          {truckOrderMode === "loop" && tools.loopDispatch ? (
+                            <div className={styles.compactActions}>
+                              <button
+                                ref={truckLoopStartRef}
+                                type="button"
+                                className={dispatchMode === "loopTarget" ? styles.miniBtnPeerActive : styles.miniBtnPeer}
+                                onClick={beginTransferFromTruck}
+                                disabled={selectedUnit.status !== "idle" || transferQuantity <= 0}
+                              >
+                                <Icon name="restart" size={14} />
+                                {dispatchMode === "loopTarget" ? "选循环终点…" : `开启循环 ${transferQuantity}辆`}
+                              </button>
+                            </div>
+                          ) : (
+                            <div className={styles.compactActions}>
+                              <button
+                                ref={truckTransferBtnRef}
+                                type="button"
+                                className={dispatchMode === "pickTarget" ? styles.miniBtnPeerActive : styles.miniBtnPeer}
+                                onClick={beginTransferFromTruck}
+                                disabled={selectedUnit.status !== "idle" || transferQuantity <= 0}
+                              >
+                                <Icon name="truck" size={14} />
+                                {dispatchMode === "pickTarget"
+                                  ? "选终点站…"
+                                  : `载运${truckStationState && transferQuantity > truckStationState.availableBikes ? ` ${actualLoadCount}/${transferQuantity}辆` : ` ${transferQuantity}辆`}`}
+                              </button>
+                              <button
+                                type="button"
+                                className={dispatchMode === "moveTarget" ? styles.miniBtnPeerActive : styles.miniBtnPeer}
+                                onClick={beginEmptyMove}
+                                disabled={selectedUnit.status !== "idle"}
+                              >
+                                <Icon name="route" size={14} />
+                                {dispatchMode === "moveTarget" ? "选终点站…" : "空车移动"}
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      )}
                     </>
                   ) : (
                     <div className={styles.compactTaskBox}>
                       <div className={styles.compactTaskRow}>
                         <strong>
-                          {state.level.stations.find((station) => station.id === task.sourceId)?.shortName}
+                          {state.level.stations.find((station) => station.id === (task.phase === "pickup" ? (task.pickupFromId ?? task.sourceId) : task.sourceId))?.shortName}
                           <Icon name="arrow" size={12} />
-                          {state.level.stations.find((station) => station.id === task.targetId)?.shortName}
+                          {state.level.stations.find((station) => station.id === (task.phase === "pickup" ? task.sourceId : task.targetId))?.shortName}
                         </strong>
                         <span>
-                          {taskPhaseLabel}·{task.kind === "transfer" ? `${task.loadedCount || task.requestedCount}辆` : "空驶"}·{Math.max(1, Math.ceil(task.phaseMinutesRemaining))}分
+                          {taskPhaseLabel} {task.kind === "transfer" ? `${task.loadedCount || task.requestedCount}辆` : "空驶"} {Math.max(1, Math.ceil(task.phaseMinutesRemaining))}分
                         </span>
-                        {task.phase === "loading" && (
+                        {(task.phase === "loading" || task.phase === "pickup" || (task.kind === "empty" && task.phase === "moving")) && (
                           <button
                             type="button"
                             className={styles.cancelTaskLink}
@@ -1789,6 +2486,33 @@ export function GameScreen({
                         )}
                       </div>
                       <div className={styles.taskBar}><i style={{ width: `${taskProgress}%` }} /></div>
+                      {selectedUnit.loop && (
+                        <div className={styles.loopInlineActions}>
+                          <small>循环中 已运 {selectedUnit.loop.tripsCompleted} 趟</small>
+                          <button
+                            type="button"
+                            className={styles.loopMiniBtn}
+                            onClick={() => {
+                              const res = engine.reverseTruckLoop(selectedUnit.id);
+                              notify(res.message, res.ok ? "info" : "error");
+                              refresh((value) => value + 1);
+                            }}
+                          >
+                            反转
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.loopMiniBtn}
+                            onClick={() => {
+                              const res = engine.stopTruckLoop(selectedUnit.id);
+                              notify(res.message, res.ok ? "info" : "error");
+                              refresh((value) => value + 1);
+                            }}
+                          >
+                            停循环
+                          </button>
+                        </div>
+                      )}
                       {nextIdleUnit && (
                         <button
                           type="button"
@@ -1809,7 +2533,7 @@ export function GameScreen({
 
         {/* ===== 超精简维修工人控制条（多工无滚动条自适应网格 + 操作后保持开启） ===== */}
         {workerPanelOpen && selectedWorker && (
-          <section className={styles.compactControlCard} role="dialog" aria-label="维修工人面板">
+          <section className={styles.compactControlCard} data-tutorial-avoid="true" role="dialog" aria-label="维修工人面板">
             {(() => {
               const workerIndex = Math.max(0, state.workers.findIndex((item) => item.id === selectedWorker.id));
               const nextIdleWorker = state.workers.find(
@@ -1881,7 +2605,7 @@ export function GameScreen({
                           key={worker.id}
                           className={worker.id === selectedWorker.id ? styles.unitGridActive : styles.unitGridItem}
                           onClick={() => setSelectedWorkerId(worker.id)}
-                          title={`${String(index + 1).padStart(2, "0")}号 · ${worker.task ? "在途" : state.level.stations.find((s) => s.id === worker.stationId)?.shortName ?? "待命"}`}
+                          title={`${String(index + 1).padStart(2, "0")}号 ${worker.task ? "在途" : state.level.stations.find((s) => s.id === worker.stationId)?.shortName ?? "待命"}`}
                         >
                           <i className={worker.status === "idle" ? styles.dotIdle : styles.dotBusy} />
                           <span>{String(index + 1).padStart(2, "0")}</span>
@@ -1899,8 +2623,21 @@ export function GameScreen({
                           {state.level.stations.find((station) => station.id === workerTask.targetId)?.shortName}
                         </strong>
                         <span>
-                          {workerTask.phase === "moving" ? "前往中" : "维护中"}·{Math.max(1, Math.ceil(workerTask.phaseMinutesRemaining))}分
+                          {workerTask.phase === "moving" ? "前往中" : "维护中"} {Math.max(1, Math.ceil(workerTask.phaseMinutesRemaining))}分
                         </span>
+                        {workerTask.phase === "moving" && (
+                          <button
+                            type="button"
+                            className={styles.cancelTaskLink}
+                            onClick={() => {
+                              const result = engine.cancelWorkerTask(selectedWorker.id);
+                              notify(result.message, result.ok ? "info" : "error");
+                              refresh((value) => value + 1);
+                            }}
+                          >
+                            撤回
+                          </button>
+                        )}
                       </div>
                       <div className={styles.taskBar}><i style={{ width: `${workerTaskProgress}%` }} /></div>
                       {nextIdleWorker && (
@@ -1917,6 +2654,7 @@ export function GameScreen({
                   ) : (
                     <div className={styles.compactActions}>
                       <button
+                        ref={workerPickBtnRef}
                         type="button"
                         className={maintenanceTarget ? styles.miniBtnPeerActive : styles.miniBtnPeer}
                         onClick={beginWorkerMaintenance}
@@ -1927,6 +2665,7 @@ export function GameScreen({
                       </button>
                       {urgentMaintenanceStation?.cfg && (
                         <button
+                          ref={workerQuickDispatchRef}
                           type="button"
                           className={styles.miniBtnPeer}
                           disabled={selectedWorker.status !== "idle"}
@@ -1970,62 +2709,55 @@ export function GameScreen({
           </span>
         </button>
 
-        <button
-          ref={workerButtonRef}
-          type="button"
-          className={`${styles.dockPill} ${workerPanelOpen ? styles.dockPillActive : ""}`}
-          onClick={() => {
-            const next = !workerPanelOpen;
-            setTruckPanelOpen(false);
-            setSelectedStationId(null);
-            setWorkerPanelOpen(next);
-          }}
-          aria-label="打开维修工人面板"
-          aria-pressed={workerPanelOpen}
-          disabled={state.workers.length === 0}
-        >
-          <span className={styles.dockPillIcon}>
-            <Icon name="wrench" size={15} />
-            <i className={idleWorkerCount > 0 ? styles.dotIdle : styles.dotBusy} />
-          </span>
-          <span className={styles.dockPillLabel}>
-            <strong>工人</strong>
-            <small>{state.workers.length === 0 ? "无" : `${idleWorkerCount}/${state.workers.length}`}</small>
-          </span>
-        </button>
+        {tools.workers && (
+          <button
+            ref={workerButtonRef}
+            type="button"
+            className={`${styles.dockPill} ${workerPanelOpen ? styles.dockPillActive : ""}`}
+            onClick={() => {
+              const next = !workerPanelOpen;
+              setTruckPanelOpen(false);
+              setSelectedStationId(null);
+              setWorkerPanelOpen(next);
+            }}
+            aria-label="打开维修工人面板"
+            aria-pressed={workerPanelOpen}
+            disabled={state.workers.length === 0}
+          >
+            <span className={styles.dockPillIcon}>
+              <Icon name="wrench" size={15} />
+              <i className={idleWorkerCount > 0 ? styles.dotIdle : styles.dotBusy} />
+            </span>
+            <span className={styles.dockPillLabel}>
+              <strong>工人</strong>
+              <small>{state.workers.length === 0 ? "无" : `${idleWorkerCount}/${state.workers.length}`}</small>
+            </span>
+          </button>
+        )}
       </footer>
 
-      {/* ===== 暂停遮罩与大号居中面板（置于全屏顶层，轻虚化含底栏在内的整个画面） ===== */}
-      {state.paused && !showTutorial && !settingsOpen && !exitConfirmOpen && state.status === "playing" && !anyOverlayOpen && (
+      {/* ===== 系统暂停菜单（左上返回键触发，毛玻璃遮罩彻底挂起；右上 ⏸ 仅作无遮罩战术停表） ===== */}
+      {systemPaused && !showTutorial && !settingsOpen && state.status === "playing" && (
         <div
           className={styles.pauseBackdrop}
           onPointerDown={(event) => {
-            if (event.target === event.currentTarget) {
-              engine.setPaused(false);
-              audioManager.playSfx("toggleOn");
-              refresh((value) => value + 1);
-            }
+            if (event.target === event.currentTarget) closeSystemPause();
           }}
         >
-          <section className={styles.pauseCard} role="dialog" aria-label="游戏已暂停">
+          <section className={styles.pauseCard} role="dialog" aria-modal="true" aria-label="系统暂停菜单">
             <span className={styles.pauseBadgeIcon}>
               <Icon name="pause" size={24} />
             </span>
-            <h2>游戏已暂停</h2>
+            <h2>暂停休息</h2>
             <p>
-              {levelNumber > 0 ? `第 ${levelNumber} 关 · ${level.name}` : level.name}
-              {" · "}
-              {formatGameTime(state.gameMinute)}
+              {stageLabelText} {formatGameTime(state.gameMinute)}
             </p>
+            <small className={styles.pauseSaveHint}>当前运营进度已自动保存</small>
             <button
               type="button"
               data-sfx="none"
               className={`mg-btn mg-btn--block ${styles.pauseResumeBtn}`}
-              onClick={() => {
-                engine.setPaused(false);
-                audioManager.playSfx("toggleOn");
-                refresh((value) => value + 1);
-              }}
+              onClick={closeSystemPause}
             >
               <Icon name="play" size={18} />
               继续调度
@@ -2037,16 +2769,25 @@ export function GameScreen({
                 onClick={restartRun}
               >
                 <Icon name="restart" size={14} />
-                重开本局
+                重开
               </button>
               <button
                 type="button"
                 data-sfx="none"
                 className="mg-btn mg-btn--white mg-btn--sm"
-                onClick={openExitConfirm}
+                onClick={openSettings}
+              >
+                <Icon name="settings" size={14} />
+                设置
+              </button>
+              <button
+                type="button"
+                data-sfx="modalClose"
+                className="mg-btn mg-btn--white mg-btn--sm"
+                onClick={exitRun}
               >
                 <Icon name="exit" size={14} />
-                退出关卡
+                退出
               </button>
             </div>
           </section>
@@ -2062,6 +2803,16 @@ export function GameScreen({
         soundVolume={soundVolume}
         debugEnabled={debugEnabled}
         showDebugSection={debugEntryUnlocked}
+        inGameActions={
+          state.status === "playing"
+            ? {
+                stageLabel: stageLabelText,
+                gameTime: formatGameTime(state.gameMinute),
+                onRestart: restartRun,
+                onExit: exitRun,
+              }
+            : undefined
+        }
         onThemeChange={onThemeChange}
         onMusicChange={onMusicChange}
         onSoundChange={onSoundChange}
@@ -2085,6 +2836,37 @@ export function GameScreen({
         onRestart={restartRun}
         onExit={exitRun}
         onUnlockAll={onUnlockAll}
+        onReplayTutorial={
+          !customRun && levelNumber >= 1 && levelNumber <= 5
+            ? () => {
+                setDebugOpen(false);
+                closeTopPopovers();
+                closeBottomControls();
+                resetSelection();
+                setTutorialDone({
+                  station: false,
+                  mission: false,
+                  intel: false,
+                  truck: false,
+                  worker: false,
+                  firstDispatch: false,
+                  workerDispatch: false,
+                  tacticalPause: false,
+                  dragDispatch: false,
+                  smartAction: false,
+                  loopStart: false,
+                });
+                setTutorialStep(0);
+                setShowTutorial(true);
+                engine.setPaused(true);
+                refresh((value) => value + 1);
+              }
+            : undefined
+        }
+        onResetTutorials={() => {
+          clearLevelTutorialsSeen();
+          notify("已重置全部教学标记，进关将重新引导", "success");
+        }}
         onResetFreshPlay={handleResetFreshPlay}
         onImportLevel={(raw) => {
           const customLevel = parseLevelConfig(raw);
@@ -2093,36 +2875,12 @@ export function GameScreen({
         }}
       />
 
-      {exitConfirmOpen && (
-        <div
-          className={`${styles.exitBackdrop} ${exitConfirmClosing ? styles.exitBackdropClosing : ""}`}
-          onPointerDown={(event) => event.target === event.currentTarget && closeExitConfirm()}
-        >
-          <section
-            className={`${styles.exitDialog} ${exitConfirmClosing ? styles.exitDialogClosing : ""}`}
-            role="dialog"
-            aria-modal="true"
-            aria-label="退出确认"
-          >
-            <span className={styles.exitIcon}><Icon name="alert" size={22} /></span>
-            <h2>暂时离开本局？</h2>
-            <p>当前运营进度已自动保存，稍后可随时继续调度。</p>
-            <div className={styles.exitActions}>
-              <button type="button" data-sfx="none" className="mg-btn" onClick={closeExitConfirm}>
-                继续调度
-              </button>
-              <button type="button" data-sfx="modalClose" className="mg-btn mg-btn--white" onClick={exitRun}>
-                退出返回
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
-
       {showTutorial && (
         <TutorialOverlay
           steps={tutorialSteps}
           currentStep={tutorialStep}
+          layoutKey={`${levelNumber}|${tutorialStep}|${truckPanelOpen}|${workerPanelOpen}|${selectedStationId ?? ""}|${dispatchMode}|${truckOrderMode}|${maintenanceTarget}|${tacticalFrozen}|${hudResourceWrapped}|${missionOpen}|${tutorialOpen}`}
+          topSafeOffset={hudResourceWrapped ? 96 : 62}
           onStepChange={handleTutorialStepChange}
           onFinish={finishTutorial}
           onSkip={finishTutorial}

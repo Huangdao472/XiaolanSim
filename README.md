@@ -2,7 +2,7 @@
 
 校园共享单车调度游戏。项目使用 Vite、React、TypeScript、Canvas 2D 与 Node.js 一体化服务端，包含九个逐步解锁的战役关卡、支持在线上传与社区共享的创意工坊、本地地图编辑器、多点客流模拟、并行拖车调度与五星结算。
 
-当前版本为 `v0.2.6`。后续规划见 [docs/0.2.x开发路线.md](docs/0.2.x开发路线.md)，服务端部署说明见 [docs/workshop-server.md](docs/workshop-server.md)，Android APK 打包见 [docs/android-apk.md](docs/android-apk.md)。无限模式、事件与日终能力卡尚未实现。
+当前版本为 `v0.3.0`。后续规划见 [docs/0.2.x开发路线.md](docs/0.2.x开发路线.md)，服务端部署说明见 [docs/workshop-server.md](docs/workshop-server.md)，Android APK 打包见 [docs/android-apk.md](docs/android-apk.md)。无限模式、事件与日终能力卡尚未实现。
 
 ## 启动与验证
 

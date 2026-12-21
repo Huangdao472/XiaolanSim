@@ -59,10 +59,10 @@ export function generateAdvancedCampaign(base) {
   return definitions.map(d => {
     const level = structuredClone(base);
     Object.assign(level, {
-      id: `campaign-0${d.index}`, name: d.name, subtitle: `校园调度 · 第${['七', '八', '九'][d.index - 7]}关`,
+      id: `campaign-0${d.index}`, name: d.name, subtitle: '第二章 全域运筹',
       description: d.description, startMinute: d.start, endMinute: d.end, startingFunds: d.funds,
       bankruptcyLine: -650, complaintFailure: d.failure, complaintFailureMinutes: 20,
-      tutorial: { eyebrow: `第 ${d.index} 关 · 进阶运营`, title: d.title, description: d.brief, goal: d.goal, steps: d.tips },
+      tutorial: { eyebrow: `第 ${d.index} 关 全域运筹`, title: d.title, description: d.brief, goal: d.goal, steps: d.tips },
       demandWindows: d.windows,
     });
     Object.assign(level.unit, { truckCount: d.trucks.length, workerCount: d.workers.length,

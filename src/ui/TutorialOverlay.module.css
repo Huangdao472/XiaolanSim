@@ -18,33 +18,122 @@
 .softVeil {
   position: fixed;
   inset: 0;
-  background: rgba(11, 28, 56, 0.12);
+  background: rgba(11, 28, 56, 0.14);
+  pointer-events: none;
+  transition: background 220ms ease;
+}
+
+.softVeilDone {
+  position: fixed;
+  inset: 0;
+  background: rgba(11, 28, 56, 0.06);
   pointer-events: none;
   transition: background 220ms ease;
 }
 
 .scrimBlock {
   position: fixed;
-  background: rgba(11, 28, 56, 0.46);
-  pointer-events: none;
+  background: rgba(11, 28, 56, 0.42);
+  pointer-events: auto;
   transition: all 220ms var(--mg-ease);
 }
 
 .interactiveRing {
   position: fixed;
-  border-radius: 16px;
-  border: 2.5px solid var(--mg-blue);
-  box-shadow: 0 0 0 5px rgba(30, 123, 255, 0.24);
+  z-index: 4;
+  border-radius: 8px;
+  border: 2px solid var(--mg-blue);
+  box-shadow: 0 0 0 3px rgba(30, 123, 255, 0.22);
   pointer-events: none;
   transition: left 220ms var(--mg-ease), top 220ms var(--mg-ease), width 220ms var(--mg-ease), height 220ms var(--mg-ease);
 }
 
 .tapPulse {
   position: absolute;
-  inset: -7px;
-  border: 2.5px solid rgba(30, 123, 255, 0.72);
-  border-radius: 22px;
+  inset: -5px;
+  border: 2px solid rgba(30, 123, 255, 0.65);
+  border-radius: 10px;
   animation: tutTapWave 1.5s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+
+.pointerTag {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--mg-blue);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 6px 14px rgba(18, 76, 174, 0.34);
+  pointer-events: none;
+}
+
+.pointerTag::after {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--mg-blue);
+  transform: rotate(45deg);
+}
+
+.pointer_top {
+  left: 50%;
+  bottom: calc(100% + 10px);
+  transform: translateX(-50%);
+  animation: tutPointerBobTop 1.25s ease-in-out infinite;
+}
+
+.pointer_top::after {
+  left: 50%;
+  bottom: -3px;
+  margin-left: -4px;
+}
+
+.pointer_bottom {
+  left: 50%;
+  top: calc(100% + 10px);
+  transform: translateX(-50%);
+  animation: tutPointerBobBottom 1.25s ease-in-out infinite;
+}
+
+.pointer_bottom::after {
+  left: 50%;
+  top: -3px;
+  margin-left: -4px;
+}
+
+.pointer_left {
+  right: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  animation: tutPointerBobLeft 1.25s ease-in-out infinite;
+}
+
+.pointer_left::after {
+  right: -3px;
+  top: 50%;
+  margin-top: -4px;
+}
+
+@keyframes tutPointerBobTop {
+  0%, 100% { transform: translate(-50%, 0); }
+  50% { transform: translate(-50%, -5px); }
+}
+
+@keyframes tutPointerBobBottom {
+  0%, 100% { transform: translate(-50%, 0); }
+  50% { transform: translate(-50%, 5px); }
+}
+
+@keyframes tutPointerBobLeft {
+  0%, 100% { transform: translate(0, -50%); }
+  50% { transform: translate(-5px, -50%); }
 }
 
 @keyframes tutTapWave {
@@ -54,7 +143,7 @@
 
 .spotlight {
   position: fixed;
-  border-radius: 16px;
+  border-radius: 8px;
   border: 2.5px solid var(--mg-blue);
   box-shadow: 0 0 0 9999px rgba(11, 28, 56, 0.54), 0 0 0 6px rgba(30, 123, 255, 0.22);
   transition: left 220ms var(--mg-ease), top 220ms var(--mg-ease), width 220ms var(--mg-ease), height 220ms var(--mg-ease);
@@ -66,12 +155,95 @@
   z-index: 6;
   padding: 14px 15px;
   border: 1.5px solid var(--mg-panel-edge);
-  border-radius: 22px;
+  border-radius: 10px;
   background: var(--mg-panel);
   color: var(--mg-ink);
   box-shadow: var(--mg-neu-card);
   pointer-events: auto;
   animation: mg-pop-in 200ms var(--mg-ease) both;
+  transition: left 220ms var(--mg-ease), top 220ms var(--mg-ease), bottom 220ms var(--mg-ease);
+}
+
+.popoverCompact {
+  padding: 11px 13px;
+  border-radius: 8px;
+}
+
+.popoverCompact .coachHead {
+  margin-bottom: 6px;
+}
+
+.popoverCompact .coachOrb {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+}
+
+.popoverCompact .coachHead h2 {
+  font-size: 15px;
+}
+
+.popoverCompact p {
+  font-size: 12.2px;
+  line-height: 1.44;
+}
+
+.popoverCompact .demoStage {
+  margin-bottom: 7px;
+  padding: 7px 10px;
+}
+
+.popoverCompact .actionCue {
+  margin-top: 7px;
+  padding: 6px 9px;
+  font-size: 11.5px;
+}
+
+.popoverCompact .dots {
+  margin: 8px 0;
+}
+
+@media (max-width: 759px) {
+  .popoverCompact {
+    padding: 9px 11px;
+    border-radius: 8px;
+  }
+
+  .popoverCompact .coachHead {
+    gap: 8px;
+    margin-bottom: 5px;
+  }
+
+  .popoverCompact .coachOrb {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+  }
+
+  .popoverCompact .coachHead h2 {
+    font-size: 14px;
+  }
+
+  .popoverCompact .skipBtn {
+    height: 24px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  .popoverCompact p {
+    font-size: 11.8px;
+    line-height: 1.38;
+  }
+
+  .popoverCompact .actionCue {
+    margin-top: 6px;
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+
+  .popoverCompact .dots {
+    margin: 6px 0;
+  }
 }
 
 .center {
@@ -141,7 +313,7 @@
   width: 34px;
   height: 34px;
   flex-shrink: 0;
-  border-radius: 11px;
+  border-radius: 6px;
   background: var(--mg-blue);
   color: #ffffff;
 }
@@ -182,7 +354,7 @@
   gap: 7px;
   padding: 6px 8px;
   border: 1px solid var(--mg-panel-line);
-  border-radius: 11px;
+  border-radius: 6px;
   background: var(--mg-panel-soft);
   font-size: 12px;
   font-weight: 600;
@@ -204,7 +376,7 @@
 .detail {
   margin-top: 8px;
   padding: 8px 10px;
-  border-radius: 12px;
+  border-radius: 6px;
   background: var(--mg-panel-soft);
   font-size: 12px;
   font-weight: 600;
@@ -257,7 +429,7 @@
   margin-top: 9px;
   padding: 7px 10px;
   border: 1.5px solid var(--mg-blue-tint-strong);
-  border-radius: 12px;
+  border-radius: 6px;
   background: var(--mg-blue-tint);
   color: var(--mg-blue-deep);
   font-size: 12px;
@@ -302,7 +474,7 @@
   margin-bottom: 10px;
   padding: 10px 12px;
   border: 1px solid var(--mg-panel-line);
-  border-radius: 14px;
+  border-radius: 8px;
   background: var(--mg-panel-soft);
   overflow: hidden;
 }
@@ -400,7 +572,7 @@
   align-items: center;
   gap: 2px;
   padding: 6px 4px;
-  border-radius: 10px;
+  border-radius: 6px;
   background: var(--mg-panel);
   text-align: center;
 }
@@ -462,13 +634,14 @@
   left: 0;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 2px 6px;
+  gap: 3px;
+  padding: 2px 7px;
   border-radius: 999px;
   background: var(--mg-blue);
   color: #ffffff;
   font-size: 10px;
   font-weight: 800;
+  white-space: nowrap;
   animation: tutTruckDrive 2.4s cubic-bezier(0.35, 0, 0.25, 1) infinite;
 }
 
@@ -480,8 +653,8 @@
 @keyframes tutTruckDrive {
   0% { left: 0%; opacity: 0; transform: scale(0.9); }
   14% { opacity: 1; transform: scale(1); }
-  78% { left: calc(100% - 44px); opacity: 1; }
-  100% { left: calc(100% - 44px); opacity: 0; }
+  78% { left: calc(100% - 54px); opacity: 1; }
+  100% { left: calc(100% - 54px); opacity: 0; }
 }
 
 @keyframes tutRescueColor {

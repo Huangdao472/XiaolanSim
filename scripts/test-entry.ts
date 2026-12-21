@@ -10,6 +10,7 @@ export const loadCampaignLevel = campaign.loadCampaignLevel;
 export const mainMenuMap = campaign.mainMenuMap;
 export const MAX_UNLOCKED_LEVELS = campaign.MAX_UNLOCKED_LEVELS;
 export const starScoreThresholds = campaign.starScoreThresholds;
+export const resolveUnlockedTools = campaign.resolveUnlockedTools;
 export * from '../src/content/campaignProgress';
 export * from '../src/content/runSave';
 export * from '../src/sim/pathfinding';

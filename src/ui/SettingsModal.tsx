@@ -15,6 +15,12 @@ interface SettingsModalProps {
   soundVolume?: number;
   debugEnabled: boolean;
   showDebugSection?: boolean;
+  inGameActions?: {
+    stageLabel: string;
+    gameTime: string;
+    onRestart: () => void;
+    onExit: () => void;
+  };
   onThemeChange: (theme: MapTheme) => void;
   onMusicChange: (enabled: boolean) => void;
   onSoundChange: (enabled: boolean) => void;
@@ -34,6 +40,7 @@ export function SettingsModal({
   soundVolume = 80,
   debugEnabled,
   showDebugSection = false,
+  inGameActions,
   onThemeChange,
   onMusicChange,
   onSoundChange,
@@ -79,11 +86,56 @@ export function SettingsModal({
   return (
     <GameModal
       open={open}
-      eyebrow="SETTINGS"
-      title="游戏设置"
-      footerNote="设置会自动保存在当前浏览器中。"
+      eyebrow={inGameActions ? "PAUSE MENU" : "SETTINGS"}
+      title={inGameActions ? "系统菜单与设置" : "游戏设置"}
+      footerNote={inGameActions ? "打开菜单时已自动挂起，运营进度实时自动保存。" : "设置会自动保存在当前浏览器中。"}
       onClose={onClose}
     >
+      {inGameActions && (
+        <div className={styles.section}>
+          <div className={styles.runSummaryRow}>
+            <span className={styles.icon}><Icon name="pause" size={17} /></span>
+            <div className={styles.runSummaryMeta}>
+              <strong>本局已挂起</strong>
+              <small>{inGameActions.stageLabel} {inGameActions.gameTime}</small>
+            </div>
+            <button
+              type="button"
+              data-sfx="toggleOn"
+              className="mg-btn mg-btn--sm"
+              onClick={onClose}
+            >
+              <Icon name="play" size={14} />
+              继续调度
+            </button>
+          </div>
+          <div className={styles.runActionGrid}>
+            <button
+              type="button"
+              className="mg-btn mg-btn--white mg-btn--sm"
+              onClick={() => {
+                onClose();
+                inGameActions.onRestart();
+              }}
+            >
+              <Icon name="restart" size={14} />
+              重开本局
+            </button>
+            <button
+              type="button"
+              data-sfx="modalClose"
+              className="mg-btn mg-btn--white mg-btn--sm"
+              onClick={() => {
+                onClose();
+                inGameActions.onExit();
+              }}
+            >
+              <Icon name="exit" size={14} />
+              退出关卡
+            </button>
+          </div>
+        </div>
+      )}
       <div className={styles.section}>
         <div className={styles.sectionTitle}>
           <span className={styles.icon}><Icon name="sun" size={18} /></span>

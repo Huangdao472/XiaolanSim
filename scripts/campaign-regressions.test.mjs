@@ -28,7 +28,7 @@ test('the five authored campaign maps remain shipped as their own layouts', asyn
         .then((json) => JSON.parse(json)))),
   ];
   assert.deepEqual(maps.map((level) => level.name), [
-    '晨间通勤', '学院分流', '双楼压力', '午间潮涌', '全天分流',
+    '晨间通勤', '续航告急', '双楼压力', '午间潮涌', '全天分流',
   ]);
   assert.ok(maps.every((level) => level.coordinateSystem.width === 4000 && level.coordinateSystem.height === 2400));
   assert.equal(new Set(maps.map((level) => JSON.stringify(level.stations.map((station) => station.position)))).size, 5);

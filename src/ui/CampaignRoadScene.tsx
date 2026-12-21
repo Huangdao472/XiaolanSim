@@ -5,6 +5,7 @@ import {
   combineRoutePath,
   DESKTOP_ROUTE_VIEWBOX,
   MOBILE_ROUTE_VIEWBOX,
+  type RouteWaypoint,
 } from "./campaignRouteLayout";
 import styles from "./CampaignRoadScene.module.css";
 
@@ -12,6 +13,7 @@ interface CampaignRoadSceneProps {
   activeIndex: number;
   unlockedCount: number;
   totalLevels: number;
+  waypointsOverride?: RouteWaypoint[];
 }
 
 const AMBIENT_BIKE_COUNT = 4;
@@ -21,6 +23,7 @@ export function CampaignRoadScene({
   activeIndex,
   unlockedCount,
   totalLevels,
+  waypointsOverride,
 }: CampaignRoadSceneProps) {
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -55,11 +58,12 @@ export function CampaignRoadScene({
 
   const mode = isMobile ? "mobile" : "desktop";
   const viewBox = isMobile ? MOBILE_ROUTE_VIEWBOX : DESKTOP_ROUTE_VIEWBOX;
-  const waypoints = CAMPAIGN_WAYPOINTS.slice(0, Math.max(1, totalLevels));
+  const waypoints = waypointsOverride ?? CAMPAIGN_WAYPOINTS.slice(0, Math.max(1, totalLevels));
   const segments = buildCampaignRouteSegments(waypoints, mode);
   const masterD = combineRoutePath(segments);
-  const clampedActive = Math.max(1, Math.min(waypoints.length, activeIndex));
-  const clampedUnlocked = Math.max(1, Math.min(waypoints.length, unlockedCount));
+  const activePos = Math.max(1, waypoints.findIndex((wp) => wp.index === activeIndex) + 1);
+  const clampedActive = Math.max(1, Math.min(waypoints.length, waypointsOverride ? activePos : activeIndex));
+  const clampedUnlocked = Math.max(0, Math.min(waypoints.length, unlockedCount));
 
   useEffect(() => {
     const path = masterPathRef.current;
@@ -85,7 +89,7 @@ export function CampaignRoadScene({
     state.unlockedLen = unlockedLen;
     state.targetLen = targetLen;
 
-    if (!state.initialized || state.mode !== mode) {
+    if (!state.initialized || state.mode !== mode || state.stationLengths.length !== stationLengths.length) {
       state.currentLen = targetLen;
       state.initialized = true;
       state.mode = mode;
@@ -193,11 +197,11 @@ export function CampaignRoadScene({
     return () => cancelAnimationFrame(frame);
   }, [clampedActive, clampedUnlocked, mode, segments.length]);
 
-  const unlockedSegments = segments.filter((segment) => segment.toIndex <= clampedUnlocked);
-  const lockedSegments = segments.filter((segment) => segment.toIndex > clampedUnlocked);
+  const unlockedSegments = segments.filter((_, index) => index + 1 < clampedUnlocked);
+  const lockedSegments = segments.filter((_, index) => index + 1 >= clampedUnlocked);
   const unlockedD = combineRoutePath(unlockedSegments);
   const lockedD = combineRoutePath(lockedSegments);
-  const bridgeSegment = mode === "desktop" ? segments[7] : null;
+  const bridgeSegment = mode === "desktop" && segments.length > 7 ? segments[7] : null;
 
   return (
     <>
@@ -318,13 +322,13 @@ export function CampaignRoadScene({
             {/* 章节区域轻标签（放置在 S 弯对侧留白处且位于景物之上，绝不遮挡节点） */}
             <g className={styles.zoneBanner}>
               <rect x="248" y="34" width="126" height="26" rx="13" className={styles.zonePill} />
-              <text x="311" y="51" textAnchor="middle" className={styles.zoneText}>第一区 · 启航</text>
+              <text x="311" y="51" textAnchor="middle" className={styles.zoneText}>校园启航区</text>
 
               <rect x="20" y="420" width="128" height="26" rx="13" className={styles.zonePill} />
-              <text x="84" y="437" textAnchor="middle" className={styles.zoneText}>第二区 · 动脉</text>
+              <text x="84" y="437" textAnchor="middle" className={styles.zoneText}>教学主干道</text>
 
               <rect x="20" y="640" width="128" height="26" rx="13" className={styles.zonePill} />
-              <text x="84" y="657" textAnchor="middle" className={styles.zoneText}>第三区 · 海岸</text>
+              <text x="84" y="657" textAnchor="middle" className={styles.zoneText}>海滨环校线</text>
             </g>
           </>
         )}

@@ -228,7 +228,7 @@ function BriefingRouteScene() {
               y={b.y}
               width={b.w}
               height={b.h}
-              rx="4"
+              rx="2"
               className={b.accent ? styles.sceneBldAccent : styles.sceneBldRoof}
             />
           </g>
@@ -271,7 +271,7 @@ function BriefingRouteScene() {
           <g ref={supplyBarsRef} className={styles.supplyBars}>
             <path d="M -14 23 V 29 M -8 23 V 29 M -2 23 V 29 M 4 23 V 29 M 10 23 V 29" />
           </g>
-          <text y="43" textAnchor="middle" className={styles.pinLabel}>富余 · 收车</text>
+          <text y="43" textAnchor="middle" className={styles.pinLabel}>富余收车</text>
         </g>
 
         {/* Station 2: Mid-campus Hub */}
@@ -286,7 +286,7 @@ function BriefingRouteScene() {
           <circle ref={deliverPulseRef} r="13" opacity="0" className={styles.deliverPulse} />
           <circle r="13" className={styles.pinDeficit} />
           <circle r="4.5" className={styles.pinCore} />
-          <text y="34" textAnchor="middle" className={styles.pinLabel}>缺车 · 补给</text>
+          <text y="34" textAnchor="middle" className={styles.pinLabel}>缺车补给</text>
         </g>
 
         {/* Hero Xiaolan Dispatch Truck (same craft as CampaignRoadScene, above pins) */}
@@ -343,7 +343,7 @@ function DemandWaveChart({ level }: { level: LevelConfig }) {
             y={height - bar.h}
             width={bar.w}
             height={bar.h}
-            rx="4"
+            rx="2"
             className={bar.isPeak ? styles.waveBarPeak : styles.waveBar}
           >
             <title>{`${bar.label}：${bar.rate.toFixed(1)} 人/分`}</title>
@@ -421,7 +421,7 @@ export function LevelBriefing({
         <header className={styles.header}>
           <div className={styles.headerLeft}>
             <span className={styles.stageBadge} style={{ "--accent": accent } as CSSProperties}>
-              STAGE {String(index).padStart(2, "0")}
+              {campaignLevel.stageCode || `STAGE ${String(index).padStart(2, "0")}`}
             </span>
             <div className={styles.headerTitles}>
               <h1>{level.name}</h1>

@@ -1,4 +1,4 @@
-import { pointAlongPath, pointAlongPathRightOffset, pointAlongTimedPath, pointAlongTimedPathRightOffset } from "../sim/pathfinding";
+import { findShortestPath, pointAlongPath, pointAlongPathRightOffset, pointAlongTimedPath, pointAlongTimedPathRightOffset } from "../sim/pathfinding";
 import { stationBikeLimit, stationOccupancy } from "../sim/GameEngine";
 import { stationDemandColor, stationGlyph } from "../lib/stationVisuals";
 import { resolveDemandWeights, type ResolvedDemandWeights } from "../sim/personFlow";
@@ -151,12 +151,30 @@ const palettes: Record<MapTheme, MapPalette> = {
   },
 };
 
+export interface DragDispatchPreview {
+  sourceId: string;
+  currentScreen: Point;
+  targetId: string | null;
+  count: number;
+  statusText: string;
+  valid: boolean;
+}
+
+export interface TutorialCanvasGuide {
+  kind: "tap-station" | "route-arrow" | "drag-demo";
+  fromStationId?: string;
+  targetStationId: string;
+  label?: string;
+}
+
 export interface MapDrawOptions {
   selectedStationId: string | null;
   selectedUnitId?: string | null;
   hoveredStationId: string | null;
   previewPath: Point[] | null;
   dispatchSourceId: string | null;
+  dragDispatch?: DragDispatchPreview | null;
+  tutorialGuide?: TutorialCanvasGuide | null;
   showGrid: boolean;
   showRoutes: boolean;
   timeSeconds: number;
@@ -380,8 +398,9 @@ export class MapRenderer {
   zoomAt(screenX: number, screenY: number, factor: number) {
     const anchor = this.screenToWorld(screenX, screenY);
     this.targetZoom = Math.max(0.55, Math.min(MAX_MAP_ZOOM, this.targetZoom * factor));
-    const fitScale = Math.min(this.cssWidth / this.viewWidth, this.cssHeight / this.viewHeight) * 0.9;
+    const fitScale = Math.min(this.cssWidth / this.viewWidth, this.cssHeight / this.viewHeight) * 0.85;
     const scale = fitScale * this.targetZoom;
+    const centerLift = this.fitMode === "contain" ? -12 : 0;
     this.targetPanX =
       screenX -
       (anchor.x - this.viewOriginX) * scale -
@@ -389,7 +408,7 @@ export class MapRenderer {
     this.targetPanY =
       screenY -
       (anchor.y - this.viewOriginY) * scale -
-      (this.cssHeight - this.viewHeight * scale) / 2;
+      ((this.cssHeight - this.viewHeight * scale) / 2 + centerLift);
   }
 
   getZoom() {
@@ -433,6 +452,8 @@ export class MapRenderer {
 
   getStationScreenPosition(stationId: string, state: GameState) {
     this.ensureLevelCache(state.level);
+    this.configureWorld(state);
+    this.configureViewBounds(state);
     const config = this.stationConfigMap.get(stationId);
     return config ? this.stationScreenPoint(config.position) : null;
   }
@@ -447,21 +468,69 @@ export class MapRenderer {
 
   hitTest(screenX: number, screenY: number, state: GameState) {
     this.ensureLevelCache(state.level);
+    this.configureWorld(state);
+    this.configureViewBounds(state);
     const transform = this.getTransform();
-    let closest: StationState | null = null;
-    let closestDistance = Number.POSITIVE_INFINITY;
+    let closestCircle: StationState | null = null;
+    let closestCircleDistance = Number.POSITIVE_INFINITY;
+    let closestAux: StationState | null = null;
+    let closestAuxDistance = Number.POSITIVE_INFINITY;
+
     for (const station of state.stations) {
       const config = this.stationConfigMap.get(station.id);
       if (!config || config.isIntersection) continue;
       const position = this.stationScreenPoint(config.position, transform);
-      const distance = Math.hypot(screenX - position.x, screenY - position.y);
-      const hitRadius = this.isCompactStation(station, state, transform.scale) ? 17 : 31;
-      if (distance <= hitRadius && distance < closestDistance) {
-        closest = station;
-        closestDistance = distance;
+      const dx = screenX - position.x;
+      const dy = screenY - position.y;
+      const distance = Math.hypot(dx, dy);
+      const compact = this.isCompactStation(station, state, transform.scale);
+      const overview = this.isOverviewStation(station, state, transform.scale);
+
+      // 优先命中站点主体圆圈（常规 38px / 紧凑 26px，兼顾触屏手指与密集站点防误触）
+      const hitRadius = compact ? 26 : 38;
+      if (distance <= hitRadius && distance < closestCircleDistance) {
+        closestCircle = station;
+        closestCircleDistance = distance;
+        continue;
+      }
+
+      // 次级命中站点名称牌与状态角标（点击站名牌、等待数或低电角标同样可选中该站点）
+      let auxDistance = Number.POSITIVE_INFINITY;
+      if (compact) {
+        if (!overview) {
+          const labelWidth = Math.max(58, config.shortName.length * 18 + 18);
+          if (Math.abs(dx) <= labelWidth / 2 + 5 && dy >= 12 && dy <= 46) {
+            auxDistance = Math.min(auxDistance, Math.hypot(dx, dy - 29));
+          }
+        }
+        if (station.waitingStudents > 0) {
+          const waitDist = Math.hypot(dx - 16, dy + 16);
+          if (waitDist <= 15) auxDistance = Math.min(auxDistance, waitDist);
+        }
+      } else {
+        const labelWidth = Math.max(82, config.shortName.length * 18 + 28);
+        if (Math.abs(dx) <= labelWidth / 2 + 6 && dy >= 24 && dy <= 66) {
+          auxDistance = Math.min(auxDistance, Math.hypot(dx, dy - 47));
+        }
+        if (station.waitingStudents > 0) {
+          const waitWidth = station.waitingStudents >= 10 ? 38 : 32;
+          if (dx >= 14 && dx <= 19 + waitWidth + 6 && dy >= -38 && dy <= -5) {
+            auxDistance = Math.min(auxDistance, Math.hypot(dx - (19 + waitWidth / 2), dy + 21.5));
+          }
+        }
+        if (station.lowBatteryBikes > 0) {
+          const lowDist = Math.hypot(dx + 27, dy - 20);
+          if (lowDist <= 16) auxDistance = Math.min(auxDistance, lowDist);
+        }
+      }
+
+      if (auxDistance < closestAuxDistance) {
+        closestAux = station;
+        closestAuxDistance = auxDistance;
       }
     }
-    return closest;
+
+    return closestCircle ?? closestAux;
   }
 
   draw(
@@ -498,6 +567,7 @@ export class MapRenderer {
       this.worldHeight,
     );
     this.drawRouteOverlay(context, state, options, palette);
+    this.drawLoopCorridors(context, state, options);
     context.restore();
 
     if (options.showRoutes) this.drawRouteTimes(context, state, palette, transform);
@@ -507,6 +577,359 @@ export class MapRenderer {
     for (const station of state.stations) {
       this.drawStation(context, state, station, options, palette, transform);
     }
+    if (options.dragDispatch) {
+      this.drawDragDispatch(context, state, options.dragDispatch, options.timeSeconds, transform);
+    } else if (options.tutorialGuide) {
+      this.drawTutorialGuide(context, options.tutorialGuide, options.timeSeconds, transform);
+    }
+  }
+
+  private drawLoopCorridors(
+    context: CanvasRenderingContext2D,
+    state: GameState,
+    options: MapDrawOptions,
+  ) {
+    const loopingUnits = state.units.filter((unit) => unit.loop);
+    if (loopingUnits.length === 0) return;
+
+    const seenPairs = new Set<string>();
+    for (const unit of loopingUnits) {
+      const loop = unit.loop;
+      if (!loop) continue;
+      const pairKey = `${loop.sourceId}>${loop.targetId}`;
+      if (seenPairs.has(pairKey)) continue;
+      seenPairs.add(pairKey);
+
+      const path = findShortestPath(state.level, loop.sourceId, loop.targetId, state.gameMinute);
+      if (!path || path.points.length < 2) continue;
+
+      const waiting = loop.status !== "active" && !unit.task;
+      context.save();
+      context.beginPath();
+      context.moveTo(path.points[0]!.x, path.points[0]!.y);
+      for (let i = 1; i < path.points.length; i += 1) {
+        context.lineTo(path.points[i]!.x, path.points[i]!.y);
+      }
+      context.strokeStyle = waiting
+        ? "rgba(108, 138, 178, 0.36)"
+        : "rgba(31, 124, 255, 0.42)";
+      context.lineWidth = Math.max(8, this.worldWidth * 0.0055);
+      context.lineCap = "round";
+      context.lineJoin = "round";
+      context.setLineDash([this.worldWidth * 0.012, this.worldWidth * 0.009]);
+      context.lineDashOffset = waiting ? 0 : -options.timeSeconds * this.worldWidth * 0.022;
+      context.stroke();
+      context.restore();
+    }
+  }
+
+  private drawDragDispatch(
+    context: CanvasRenderingContext2D,
+    state: GameState,
+    drag: DragDispatchPreview,
+    timeSeconds: number,
+    transform: Transform,
+  ) {
+    const sourceCfg = this.stationConfigMap.get(drag.sourceId);
+    if (!sourceCfg) return;
+    const from = this.stationScreenPoint(sourceCfg.position, transform);
+    const targetCfg = drag.targetId ? this.stationConfigMap.get(drag.targetId) : null;
+    const to = targetCfg ? this.stationScreenPoint(targetCfg.position, transform) : drag.currentScreen;
+
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const dist = Math.hypot(dx, dy);
+
+    context.save();
+    // 起点光环
+    context.beginPath();
+    context.arc(from.x, from.y, 35 + Math.sin(timeSeconds * 6) * 2, 0, Math.PI * 2);
+    context.fillStyle = "rgba(31, 124, 255, 0.14)";
+    context.fill();
+    context.strokeStyle = "#1f7cff";
+    context.lineWidth = 2.5;
+    context.stroke();
+
+    // 目标站吸附环
+    if (targetCfg) {
+      context.beginPath();
+      context.arc(to.x, to.y, 39 + Math.sin(timeSeconds * 7) * 2.5, 0, Math.PI * 2);
+      context.fillStyle = drag.valid ? "rgba(31, 124, 255, 0.18)" : "rgba(229, 78, 66, 0.16)";
+      context.fill();
+      context.strokeStyle = drag.valid ? "#1f7cff" : "#e54e42";
+      context.lineWidth = 2.8;
+      context.stroke();
+    }
+
+    if (dist > 14) {
+      // 轻柔弧线连接起点与落点
+      const lift = Math.min(44, dist * 0.16);
+      const nx = -dy / dist;
+      const ny = dx / dist;
+      const ctrlX = (from.x + to.x) / 2 + nx * lift;
+      const ctrlY = (from.y + to.y) / 2 + ny * lift;
+
+      const strokeColor = targetCfg ? (drag.valid ? "#1f7cff" : "#e54e42") : "rgba(31, 124, 255, 0.72)";
+      context.beginPath();
+      context.moveTo(from.x, from.y);
+      context.quadraticCurveTo(ctrlX, ctrlY, to.x, to.y);
+      context.strokeStyle = "rgba(255, 255, 255, 0.85)";
+      context.lineWidth = 7;
+      context.lineCap = "round";
+      context.stroke();
+
+      context.beginPath();
+      context.moveTo(from.x, from.y);
+      context.quadraticCurveTo(ctrlX, ctrlY, to.x, to.y);
+      context.strokeStyle = strokeColor;
+      context.lineWidth = 3.5;
+      context.setLineDash([10, 7]);
+      context.lineDashOffset = -timeSeconds * 42;
+      context.stroke();
+      context.setLineDash([]);
+
+      // 终点实心箭头
+      const angle = Math.atan2(to.y - ctrlY, to.x - ctrlX);
+      const tipX = targetCfg ? to.x - Math.cos(angle) * 32 : to.x;
+      const tipY = targetCfg ? to.y - Math.sin(angle) * 32 : to.y;
+      context.save();
+      context.translate(tipX, tipY);
+      context.rotate(angle);
+      context.beginPath();
+      context.moveTo(4, 0);
+      context.lineTo(-10, -7);
+      context.lineTo(-7, 0);
+      context.lineTo(-10, 7);
+      context.closePath();
+      context.fillStyle = strokeColor;
+      context.fill();
+      context.restore();
+
+      // 曲线中点悬浮状态胶囊
+      const midX = 0.25 * from.x + 0.5 * ctrlX + 0.25 * to.x;
+      const midY = 0.25 * from.y + 0.5 * ctrlY + 0.25 * to.y - 16;
+      const label = drag.statusText || `${sourceCfg.shortName} → 目标站`;
+      context.font = '800 13px "PingFang SC", "Microsoft YaHei", sans-serif';
+      const textWidth = context.measureText(label).width;
+      const pillW = Math.max(88, textWidth + 24);
+      const pillH = 28;
+      roundedRect(context, midX - pillW / 2, midY - pillH / 2, pillW, pillH, 14);
+      context.shadowColor = "rgba(18, 52, 108, 0.22)";
+      context.shadowBlur = 10;
+      context.shadowOffsetY = 3;
+      context.fillStyle = targetCfg ? (drag.valid ? "#1f7cff" : "#e54e42") : "rgba(18, 42, 78, 0.86)";
+      context.fill();
+      context.shadowColor = "transparent";
+      context.fillStyle = "#ffffff";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(label, midX, midY + 0.5);
+    } else if (state.stations.length > 0) {
+      // 长按刚激活尚未拖出时的小提示
+      const label = "拖向目标站发车";
+      context.font = '800 12px "PingFang SC", "Microsoft YaHei", sans-serif';
+      const pillW = context.measureText(label).width + 22;
+      roundedRect(context, from.x - pillW / 2, from.y - 56, pillW, 24, 12);
+      context.fillStyle = "#1f7cff";
+      context.fill();
+      context.fillStyle = "#ffffff";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(label, from.x, from.y - 43.5);
+    }
+    context.restore();
+  }
+
+  private drawTutorialGuide(
+    context: CanvasRenderingContext2D,
+    guide: TutorialCanvasGuide,
+    timeSeconds: number,
+    transform: Transform,
+  ) {
+    const targetCfg = this.stationConfigMap.get(guide.targetStationId);
+    if (!targetCfg) return;
+    const to = this.stationScreenPoint(targetCfg.position, transform);
+    const fromCfg = guide.fromStationId ? this.stationConfigMap.get(guide.fromStationId) : null;
+    const from = fromCfg ? this.stationScreenPoint(fromCfg.position, transform) : null;
+
+    const drawBeaconRings = (pt: Point, accent = "#1e7bff") => {
+      for (let i = 0; i < 2; i += 1) {
+        const wave = (timeSeconds * 0.78 + i * 0.5) % 1;
+        const radius = 29 + wave * 28;
+        const alpha = (1 - wave) * 0.65;
+        context.beginPath();
+        context.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
+        context.strokeStyle =
+          accent === "#1e7bff"
+            ? `rgba(30, 123, 255, ${alpha.toFixed(3)})`
+            : `rgba(22, 168, 107, ${alpha.toFixed(3)})`;
+        context.lineWidth = 2.8 - wave * 1.2;
+        context.stroke();
+      }
+      context.beginPath();
+      context.arc(pt.x, pt.y, 33 + Math.sin(timeSeconds * 5) * 2, 0, Math.PI * 2);
+      context.fillStyle = "rgba(30, 123, 255, 0.12)";
+      context.fill();
+      context.strokeStyle = "#1e7bff";
+      context.lineWidth = 2.4;
+      context.stroke();
+    };
+
+    const drawFloatingCue = (x: number, y: number, text: string, pointDown: boolean) => {
+      const bob = Math.sin(timeSeconds * 5.2) * 4;
+      const cy = y + bob;
+      context.font = '800 12.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+      const tw = context.measureText(text).width;
+      const pillW = Math.max(76, tw + 22);
+      const pillH = 26;
+      const clampedX = Math.max(pillW / 2 + 12, Math.min(this.cssWidth - pillW / 2 - 12, x));
+      const clampedY = Math.max(pillH / 2 + 64, Math.min(this.cssHeight - pillH / 2 - 64, cy));
+
+      context.save();
+      context.shadowColor = "rgba(18, 66, 148, 0.34)";
+      context.shadowBlur = 12;
+      context.shadowOffsetY = 4;
+      roundedRect(context, clampedX - pillW / 2, clampedY - pillH / 2, pillW, pillH, 13);
+      context.fillStyle = "#1e7bff";
+      context.fill();
+      if (pointDown) {
+        context.beginPath();
+        context.moveTo(clampedX - 6, clampedY + pillH / 2 - 1);
+        context.lineTo(clampedX + 6, clampedY + pillH / 2 - 1);
+        context.lineTo(clampedX, clampedY + pillH / 2 + 6);
+        context.closePath();
+        context.fill();
+      }
+      context.shadowColor = "transparent";
+      context.fillStyle = "#ffffff";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(text, clampedX, clampedY + 0.5);
+      context.restore();
+    };
+
+    context.save();
+    if (guide.kind === "tap-station") {
+      drawBeaconRings(to);
+      drawFloatingCue(to.x, to.y - 58, guide.label ?? `点这里 ${targetCfg.shortName}`, true);
+      context.restore();
+      return;
+    }
+
+    if (from) {
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      const dist = Math.max(1, Math.hypot(dx, dy));
+      const lift = Math.min(68, Math.max(22, dist * 0.2));
+      const ctrlX = (from.x + to.x) / 2 - (dy / dist) * lift * 0.32;
+      const ctrlY = (from.y + to.y) / 2 - lift;
+
+      // 起点柔和标识环
+      context.beginPath();
+      context.arc(from.x, from.y, 32, 0, Math.PI * 2);
+      context.fillStyle = "rgba(30, 123, 255, 0.1)";
+      context.fill();
+      context.strokeStyle = "rgba(30, 123, 255, 0.72)";
+      context.lineWidth = 2.2;
+      context.stroke();
+
+      // 引导虚线轨迹
+      context.beginPath();
+      context.moveTo(from.x, from.y);
+      context.quadraticCurveTo(ctrlX, ctrlY, to.x, to.y);
+      context.strokeStyle = "rgba(255, 255, 255, 0.86)";
+      context.lineWidth = 6.5;
+      context.lineCap = "round";
+      context.stroke();
+
+      context.beginPath();
+      context.moveTo(from.x, from.y);
+      context.quadraticCurveTo(ctrlX, ctrlY, to.x, to.y);
+      context.strokeStyle = "#1e7bff";
+      context.lineWidth = 3.2;
+      context.setLineDash([9, 7]);
+      context.lineDashOffset = -timeSeconds * 44;
+      context.stroke();
+      context.setLineDash([]);
+
+      // 箭头指向终点
+      const angle = Math.atan2(to.y - ctrlY, to.x - ctrlX);
+      const tipX = to.x - Math.cos(angle) * 34;
+      const tipY = to.y - Math.sin(angle) * 34;
+      context.save();
+      context.translate(tipX, tipY);
+      context.rotate(angle);
+      context.beginPath();
+      context.moveTo(5, 0);
+      context.lineTo(-10, -7);
+      context.lineTo(-7, 0);
+      context.lineTo(-10, 7);
+      context.closePath();
+      context.fillStyle = "#1e7bff";
+      context.fill();
+      context.restore();
+
+      if (guide.kind === "drag-demo") {
+        // 循环演示手势：起点按下 → 沿曲线平滑拖至终点 → 终点释放光波
+        const cycle = (timeSeconds * 0.56) % 1;
+        let t = 0;
+        if (cycle < 0.16) {
+          t = 0;
+        } else if (cycle < 0.76) {
+          const u = (cycle - 0.16) / 0.6;
+          t = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+        } else {
+          t = 1;
+        }
+        const inv = 1 - t;
+        const gx = inv * inv * from.x + 2 * inv * t * ctrlX + t * t * to.x;
+        const gy = inv * inv * from.y + 2 * inv * t * ctrlY + t * t * to.y;
+
+        if (cycle < 0.16) {
+          const p = cycle / 0.16;
+          context.beginPath();
+          context.arc(from.x, from.y, 14 + p * 18, 0, Math.PI * 2);
+          context.strokeStyle = `rgba(30, 123, 255, ${(1 - p * 0.7).toFixed(3)})`;
+          context.lineWidth = 2.6;
+          context.stroke();
+        } else if (cycle >= 0.76) {
+          const p = (cycle - 0.76) / 0.24;
+          context.beginPath();
+          context.arc(to.x, to.y, 24 + p * 28, 0, Math.PI * 2);
+          context.strokeStyle = `rgba(22, 168, 107, ${(1 - p).toFixed(3)})`;
+          context.lineWidth = 3;
+          context.stroke();
+        }
+
+        // 演示拖拽光球手势点
+        context.save();
+        context.shadowColor = "rgba(18, 80, 180, 0.36)";
+        context.shadowBlur = 10;
+        context.beginPath();
+        context.arc(gx, gy, 13, 0, Math.PI * 2);
+        context.fillStyle = "#ffffff";
+        context.fill();
+        context.lineWidth = 3.5;
+        context.strokeStyle = "#1e7bff";
+        context.stroke();
+        context.beginPath();
+        context.arc(gx, gy, 4.5, 0, Math.PI * 2);
+        context.fillStyle = "#1e7bff";
+        context.fill();
+        context.restore();
+
+        const midX = 0.25 * from.x + 0.5 * ctrlX + 0.25 * to.x;
+        const midY = 0.25 * from.y + 0.5 * ctrlY + 0.25 * to.y - 24;
+        drawFloatingCue(midX, midY, guide.label ?? `按住 ${fromCfg?.shortName ?? ""} 拖向 ${targetCfg.shortName}`, false);
+      } else {
+        drawBeaconRings(to);
+        drawFloatingCue(to.x, to.y - 58, guide.label ?? `点这里 ${targetCfg.shortName}`, true);
+      }
+    } else {
+      drawBeaconRings(to);
+      drawFloatingCue(to.x, to.y - 58, guide.label ?? `点这里 ${targetCfg.shortName}`, true);
+    }
+    context.restore();
   }
 
   private drawBackdropAtmosphere(
@@ -638,8 +1061,9 @@ export class MapRenderer {
   }
 
   private getTransform(): Transform {
-    const fitScale = Math.min(this.cssWidth / this.viewWidth, this.cssHeight / this.viewHeight) * 0.9;
+    const fitScale = Math.min(this.cssWidth / this.viewWidth, this.cssHeight / this.viewHeight) * 0.85;
     const scale = fitScale * this.view.zoom;
+    const centerLift = this.fitMode === "contain" ? -12 : 0;
     return {
       scale,
       offsetX:
@@ -648,6 +1072,7 @@ export class MapRenderer {
         this.viewOriginX * scale,
       offsetY:
         (this.cssHeight - this.viewHeight * scale) / 2 +
+        centerLift +
         this.view.panY -
         this.viewOriginY * scale,
     };
@@ -735,7 +1160,7 @@ export class MapRenderer {
         context.lineTo(offsetX, offsetY + height);
         context.closePath();
       } else {
-        roundedRect(context, offsetX, offsetY, width, height, type === "building" ? 3 : 16);
+        roundedRect(context, offsetX, offsetY, width, height, type === "building" ? 2 : 16);
       }
     };
 
@@ -1299,7 +1724,7 @@ export class MapRenderer {
       if (task) {
         if (task.phase === "loading") {
           point = this.stationConfigMap.get(task.sourceId)?.position ?? null;
-        } else if (task.phase === "moving") {
+        } else if (task.phase === "moving" || task.phase === "pickup") {
           const interpolatedRemaining = Math.max(
             0,
             task.phaseMinutesRemaining - (renderMinute - state.gameMinute),
@@ -1352,6 +1777,26 @@ export class MapRenderer {
         context.fillStyle = "#123257";
         context.font = '850 11px "DIN Alternate", "Microsoft YaHei", sans-serif';
         context.fillText(`+${task.loadedCount}`, 1, 22.8);
+      } else if (task && task.phase === "pickup") {
+        roundedRect(context, -16, 14, 34, 17, 7);
+        context.fillStyle = "#e8f2ff";
+        context.fill();
+        context.fillStyle = "#1268ed";
+        context.font = '800 10.5px "Microsoft YaHei", sans-serif';
+        context.fillText("接车", 1, 22.8);
+      } else if (unit.loop) {
+        const tag =
+          unit.loop.status === "waiting_bikes"
+            ? "蓄车"
+            : unit.loop.status === "waiting_space"
+              ? "待位"
+              : "循环";
+        roundedRect(context, -16, 14, 34, 17, 7);
+        context.fillStyle = unit.loop.status === "active" ? "#1f7cff" : "#6b85a8";
+        context.fill();
+        context.fillStyle = "#ffffff";
+        context.font = '800 10.5px "Microsoft YaHei", sans-serif';
+        context.fillText(tag, 1, 22.8);
       }
       context.restore();
     });

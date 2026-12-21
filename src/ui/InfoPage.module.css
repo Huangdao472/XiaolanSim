@@ -37,7 +37,7 @@
 .creditGroups section,
 .releaseList article {
   padding: 12px 14px;
-  border-radius: 15px;
+  border-radius: 8px;
   background: var(--mg-panel-soft);
   border: 1px solid var(--mg-panel-line);
 }
@@ -59,7 +59,7 @@
 }
 
 .creditList { display: flex; flex-direction: column; gap: 8px; }
-.creditList article { padding: 10px 12px; border-radius: 12px; background: var(--mg-panel); }
+.creditList article { padding: 10px 12px; border-radius: 6px; background: var(--mg-panel); }
 .creditList article > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 8px; }
 .creditIdentity { display: inline-flex; align-items: center; gap: 8px; }
 .creditLogo { display: block; height: 22px; width: auto; object-fit: contain; flex-shrink: 0; }

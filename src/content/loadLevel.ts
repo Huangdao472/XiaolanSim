@@ -223,6 +223,9 @@ export function parseLevelConfig(input: unknown): LevelConfig {
       config.complaintFailureMinutes >= 3,
     "投诉失败持续时间必须为不小于 3 分钟的有限数值",
   );
+  if (config.disableMaintenance !== undefined) {
+    assert(typeof config.disableMaintenance === "boolean", "disableMaintenance 必须为布尔值");
+  }
 
   const windowIds = new Set<string>();
   for (const window of config.demandWindows) {

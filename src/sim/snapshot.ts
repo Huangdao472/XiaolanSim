@@ -43,8 +43,21 @@ export function isGameEngineSnapshot(value: unknown, level: LevelConfig): value 
     if (stations.length !== ids.size || !unique(stations)) return false;
     const taskBase = (t: Row) => stationId(t.sourceId) && stationId(t.targetId) && nonnegative(t.phaseMinutesRemaining) && nonnegative(t.routeMinutes) && route(t.route);
     const unitBase = (x: Row) => text(x.id) && text(x.name) && stationId(x.stationId) && oneOf(x.status, ["idle", "busy"]) && ((x.status === "idle") === (x.task === null));
+    const validLoop = (l: unknown) =>
+      l === undefined ||
+      l === null ||
+      (record(l) &&
+        stationId(l.sourceId) &&
+        stationId(l.targetId) &&
+        l.sourceId !== l.targetId &&
+        integer(l.requestedCount) &&
+        (l.requestedCount as number) > 0 &&
+        integer(l.tripsCompleted) &&
+        oneOf(l.status, ["active", "waiting_bikes", "waiting_space"]));
     if (!rows(s.units, x => unitBase(x) && x.type === "flatbed" && integer(x.capacity) && x.capacity > 0 && typeof x.wageCharged === "boolean" &&
-      (x.task === null || (record(x.task) && taskBase(x.task) && oneOf(x.task.kind, ["empty", "transfer"]) && oneOf(x.task.phase, ["loading", "moving", "unloading"]) &&
+      validLoop(x.loop) &&
+      (x.task === null || (record(x.task) && taskBase(x.task) && oneOf(x.task.kind, ["empty", "transfer"]) && oneOf(x.task.phase, ["pickup", "loading", "moving", "unloading"]) &&
+        (x.task.pickupFromId === undefined || stationId(x.task.pickupFromId)) &&
         fields(x.task, ["requestedCount", "loadedCount"], integer) && (x.task.loadedCount as number) <= x.capacity && (x.task.loadedCount as number) <= (x.task.requestedCount as number))))) return false;
     if (!rows(s.workers, x => unitBase(x) && (x.task === null || (record(x.task) && taskBase(x.task) && x.task.kind === "auto" && oneOf(x.task.phase, ["moving", "working"]))))) return false;
     const units = s.units as Row[], workers = s.workers as Row[];

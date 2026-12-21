@@ -41,7 +41,7 @@
   padding: 13px 18px;
   transform: translate(-50%, -50%);
   border: 1.5px solid var(--mg-panel-edge);
-  border-radius: 18px;
+  border-radius: 8px;
   background: var(--mg-panel);
   color: var(--mg-ink);
   font-weight: 700;
