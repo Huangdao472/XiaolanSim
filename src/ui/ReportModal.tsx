@@ -1,4 +1,6 @@
 import type { CSSProperties } from "react";
+import { campaignLevelAt } from "../content/campaign";
+import { loadEndlessRecords } from "../content/endlessRecords";
 import { formatCurrency } from "../lib/format";
 import { useAnimatedNumber } from "../lib/useAnimatedNumber";
 import type { GameState } from "../types/game";
@@ -11,6 +13,7 @@ interface ReportModalProps {
   missionComplete: boolean;
   onRestart: () => void;
   onExit: () => void;
+  exitLabel?: string;
   onNext: () => void;
   hasNext: boolean;
 }
@@ -21,10 +24,16 @@ export function ReportModal({
   missionComplete,
   onRestart,
   onExit,
+  exitLabel,
   onNext,
   hasNext,
 }: ReportModalProps) {
-  const passed = missionComplete && state.funds > state.level.bankruptcyLine;
+  const isEndless = Boolean(state.endless?.enabled);
+  const passed = isEndless
+    ? state.endReason === "closing" || (state.endless?.day ?? 1) >= 2
+    : missionComplete && state.funds > state.level.bankruptcyLine;
+  const campaignMeta = levelNumber > 0 ? campaignLevelAt(levelNumber) : null;
+  const endlessRec = isEndless ? loadEndlessRecords().byMap[state.level.id] : undefined;
   const animatedScore = useAnimatedNumber(state.score, 760, 0);
   const topIssues = [...state.issues]
     .sort(
@@ -47,25 +56,49 @@ export function ReportModal({
           )}
 
           <span className={styles.eyebrow}>
-            {levelNumber > 0 ? `第 ${String(levelNumber).padStart(2, "0")} 关 运营结算` : "自定义地图 运营结算"}
+            {campaignMeta
+              ? `${campaignMeta.stageCode} ${campaignMeta.name} 运营结算`
+              : state.endless?.enabled
+                ? `无限模式 第 ${state.endless.day} 天结算`
+                : "自定义地图 运营结算"}
           </span>
 
-          <div className={styles.stars} aria-label={`${state.stars} 颗星`}>
-            {Array.from({ length: 5 }, (_, index) => (
-              <span
-                key={index}
-                style={{ "--star-i": index } as CSSProperties}
-                className={index < state.stars ? styles.starEarned : styles.starEmpty}
-              >
-                ★
-              </span>
-            ))}
-          </div>
+          {isEndless ? (
+            <>
+              <div className={styles.endlessDayHero} aria-label={`存活第 ${state.endless?.day ?? 1} 天`}>
+                <strong>第 {state.endless?.day ?? 1} 天</strong>
+                {endlessRec && (
+                  <span>历史最高 {Math.max(endlessRec.bestDays, state.endless?.day ?? 1)} 天</span>
+                )}
+              </div>
+              <h2>
+                {state.endReason === "closing"
+                  ? "本次无限运营已收官"
+                  : state.endReason === "complaint"
+                    ? "投诉持续超限，运营中止"
+                    : "资金跌破安全线，运营中止"}
+              </h2>
+            </>
+          ) : (
+            <>
+              <div className={styles.stars} aria-label={`${state.stars} 颗星`}>
+                {Array.from({ length: 5 }, (_, index) => (
+                  <span
+                    key={index}
+                    style={{ "--star-i": index } as CSSProperties}
+                    className={index < state.stars ? styles.starEarned : styles.starEmpty}
+                  >
+                    ★
+                  </span>
+                ))}
+              </div>
 
-          <h2>{passed ? "调度大成功！" : "本次运营中止"}</h2>
+              <h2>{passed ? "调度大成功！" : "本次运营中止"}</h2>
+            </>
+          )}
 
           <div className={styles.ratingRow}>
-            {state.grade && (
+            {state.grade && !isEndless && (
               <span className={styles.gradeStamp} aria-label={`评级 ${state.grade}`}>
                 {state.grade}
               </span>
@@ -76,15 +109,21 @@ export function ReportModal({
           </div>
 
           <p>
-            {passed
-              ? state.stars >= 5
-                ? "资金、合规与投诉控制全部拉满，满分校园总调度！"
-                : state.stars >= 3
-                  ? "运营表现稳健，继续压缩空驶与等待即可冲击五星！"
-                  : "任务顺利通关，优化资金与高峰预调可拿下更高星级。"
-              : state.endReason === "complaint"
-                ? "万能圈投诉持续超限，建议优先清理缺车与还车阻塞点。"
-                : "资金跌破安全线，减少无效空驶并提高单次调运收益。"}
+            {isEndless
+              ? state.endReason === "closing"
+                ? `稳健跨日运营至第 ${state.endless?.day ?? 1} 天，成绩已计入纪录。`
+                : state.endReason === "complaint"
+                  ? "投诉持续超限，善用夜间预置与扩编即可冲刺更高天数。"
+                  : "资金跌破安全线，把控每日日薪与扩编节奏即可走得更远。"
+              : passed
+                ? state.stars >= 5
+                  ? "资金、合规与投诉控制全部拉满，满分校园总调度！"
+                  : state.stars >= 3
+                    ? "运营表现稳健，继续压缩空驶与等待即可冲击五星！"
+                    : "任务顺利通关，优化资金与高峰预调可拿下更高星级。"
+                : state.endReason === "complaint"
+                  ? "万能圈投诉持续超限，建议优先清理缺车与还车阻塞点。"
+                  : "资金跌破安全线，减少无效空驶并提高单次调运收益。"}
           </p>
         </section>
 
@@ -100,10 +139,16 @@ export function ReportModal({
               <small>最终投诉</small>
               <strong>{Math.round(state.complaint)}%</strong>
             </div>
-            <div title="校方合规">
-              <span className={`${styles.kpiOrb} ${styles.kpiShield}`}><Icon name="shield" size={16} /></span>
-              <small>校方合规</small>
-              <strong>{Math.round(state.compliance)}</strong>
+            <div title={isEndless ? "最终车队规模" : "校方合规"}>
+              <span className={`${styles.kpiOrb} ${styles.kpiShield}`}>
+                <Icon name={isEndless ? "truck" : "shield"} size={16} />
+              </span>
+              <small>{isEndless ? "最终编队" : "校方合规"}</small>
+              <strong>
+                {isEndless
+                  ? `${state.units.length}车 ${state.workers.length}工`
+                  : Math.round(state.compliance)}
+              </strong>
             </div>
             <div title="完成骑行">
               <span className={`${styles.kpiOrb} ${styles.kpiBike}`}><Icon name="bike" size={16} /></span>
@@ -139,10 +184,10 @@ export function ReportModal({
 
           <div className={styles.actions}>
             <button type="button" className="mg-btn mg-btn--white" onClick={onExit}>
-              选关
+              {exitLabel ?? (isEndless ? "无限大厅" : "选关")}
             </button>
             <button type="button" className="mg-btn mg-btn--white" onClick={onRestart}>
-              <Icon name="restart" size={16} />重试
+              <Icon name="restart" size={16} />{isEndless ? "再来一局" : "重试"}
             </button>
             {passed && hasNext ? (
               <button type="button" className={`mg-btn ${styles.nextBtn}`} onClick={onNext}>

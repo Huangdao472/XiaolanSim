@@ -106,6 +106,27 @@
   font-weight: 800;
 }
 
+.endlessDayHero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 10px 0 4px;
+}
+
+.endlessDayHero strong {
+  font: 900 32px/1 var(--mg-font-num);
+  letter-spacing: 0.02em;
+}
+
+.endlessDayHero span {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  font-size: 11px;
+  font-weight: 800;
+}
+
 .ratingRow {
   display: inline-flex;
   align-items: center;

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { audioManager } from "../audio/audioManager";
 import type { LoadedCampaignLevel } from "../content/campaign";
-import { formatGameTime } from "../lib/format";
+import { formatDayTime, formatGameTime, formatShiftRange } from "../lib/format";
 import type { LevelConfig } from "../types/game";
 import { Icon } from "./Icons";
 import styles from "./LevelBriefing.module.css";
@@ -318,7 +318,8 @@ function DemandWaveChart({ level }: { level: LevelConfig }) {
   const bars = windows.map((window) => {
     const x1 = Math.max(0, ((window.startMinute - level.startMinute) / span) * width);
     const x2 = Math.min(width, ((window.endMinute - level.startMinute) / span) * width);
-    const ratio = Math.max(0.18, window.baseRate / peakRate);
+    const isNightPrep = window.phaseKind === "night_prep";
+    const ratio = isNightPrep ? 0.24 : Math.max(0.18, window.baseRate / peakRate);
     return {
       id: window.id,
       label: window.label,
@@ -326,13 +327,14 @@ function DemandWaveChart({ level }: { level: LevelConfig }) {
       x: x1,
       w: Math.max(8, x2 - x1 - 3),
       h: Math.round(ratio * (height - 6)),
-      isPeak: window.baseRate >= peakRate * 0.85,
+      isPeak: !isNightPrep && window.baseRate >= peakRate * 0.85,
+      isNightPrep,
     };
   });
   return (
     <div className={styles.waveBox} aria-label="客流时段波形预览">
       <div className={styles.waveHeader}>
-        <span>客流潮汐预测</span>
+        <span>{windows.some((w) => w.phaseKind === "night_prep") ? "跨夜潮汐与预置窗口" : "客流潮汐预测"}</span>
         <small>峰值 {peakRate.toFixed(1)} 人/分</small>
       </div>
       <svg className={styles.waveSvg} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
@@ -344,16 +346,26 @@ function DemandWaveChart({ level }: { level: LevelConfig }) {
             width={bar.w}
             height={bar.h}
             rx="2"
-            className={bar.isPeak ? styles.waveBarPeak : styles.waveBar}
+            className={
+              bar.isNightPrep
+                ? styles.waveBarNightPrep
+                : bar.isPeak
+                  ? styles.waveBarPeak
+                  : styles.waveBar
+            }
           >
-            <title>{`${bar.label}：${bar.rate.toFixed(1)} 人/分`}</title>
+            <title>
+              {bar.isNightPrep
+                ? `${bar.label}：零客流预置与补电窗口（可随时跳过至天亮）`
+                : `${bar.label}：${bar.rate.toFixed(1)} 人/分`}
+            </title>
           </rect>
         ))}
       </svg>
       <div className={styles.waveLabels}>
         <span>{formatGameTime(level.startMinute)}</span>
-        <span>{windows[Math.floor(windows.length / 2)]?.label ?? ""}</span>
-        <span>{formatGameTime(level.endMinute)}</span>
+        <span>{windows.find((w) => w.phaseKind === "night_prep")?.label ?? windows[Math.floor(windows.length / 2)]?.label ?? ""}</span>
+        <span>{formatDayTime(level.endMinute, level.startMinute)}</span>
       </div>
     </div>
   );
@@ -428,7 +440,7 @@ export function LevelBriefing({
               <div className={styles.headerTags}>
                 <span>{difficulty}</span>
                 <i />
-                <span>{formatGameTime(level.startMinute)} — {formatGameTime(level.endMinute)}</span>
+                <span>{formatShiftRange(level.startMinute, level.endMinute)}</span>
               </div>
             </div>
           </div>
@@ -482,7 +494,7 @@ export function LevelBriefing({
                 <span className={styles.statIcon}><Icon name="clock" size={17} /></span>
                 <div>
                   <small>运营时段</small>
-                  <strong>{formatGameTime(level.startMinute)}–{formatGameTime(level.endMinute)}</strong>
+                  <strong>{formatShiftRange(level.startMinute, level.endMinute, "–")}</strong>
                 </div>
               </div>
               <div>
@@ -519,7 +531,7 @@ export function LevelBriefing({
             {savedGameMinute !== null ? (
               <div className={styles.saveChip}>
                 <Icon name="save" size={15} />
-                <span>进度 {formatGameTime(savedGameMinute)}</span>
+                <span>进度 {formatDayTime(savedGameMinute, level.startMinute)}</span>
                 <button type="button" onClick={onStartFresh}>重开</button>
               </div>
             ) : (

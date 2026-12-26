@@ -25,13 +25,45 @@ export function isGameEngineSnapshot(value: unknown, level: LevelConfig): value 
     }
     const ids = new Set(level.stations.map(x => x.id));
     const stationId = (v: unknown) => text(v) && ids.has(v);
+    const endlessRaw = s.endless;
+    const validModifier = (m: unknown) =>
+      record(m) &&
+      oneOf(m.id, ["normal", "morning_assembly", "exam_week", "rain_rush", "campus_fair", "double_peak"]) &&
+      text(m.name) &&
+      text(m.description) &&
+      finite(m.demandMultiplier) && (m.demandMultiplier as number) > 0 &&
+      finite(m.batteryDrainMultiplier) && (m.batteryDrainMultiplier as number) > 0 &&
+      finite(m.fareMultiplier) && (m.fareMultiplier as number) > 0;
+    const hasEndless = endlessRaw !== undefined && endlessRaw !== null;
+    if (hasEndless) {
+      if (
+        !record(endlessRaw) ||
+        endlessRaw.enabled !== true ||
+        !integer(endlessRaw.day) || (endlessRaw.day as number) < 1 ||
+        !finite(endlessRaw.demandMultiplier) || (endlessRaw.demandMultiplier as number) <= 0 ||
+        !validModifier(endlessRaw.currentModifier) ||
+        !validModifier(endlessRaw.nextModifier) ||
+        !fields(endlessRaw, ["purchasedTrucks", "purchasedWorkers", "truckCapacityBonus", "dayStartRides", "lastSettledDay"], integer) ||
+        !fields(endlessRaw, ["dayStartRevenue", "dayStartWage", "dayPeakComplaint"], nonnegative) ||
+        !rows(endlessRaw.history, (h) =>
+          integer(h.day) &&
+          oneOf(h.modifierId, ["normal", "morning_assembly", "exam_week", "rain_rush", "campus_fair", "double_peak"]) &&
+          integer(h.ridesCompleted) &&
+          fields(h, ["revenue", "wageSpent", "complianceBonus", "peakComplaint"], nonnegative),
+        )
+      ) {
+        return false;
+      }
+    }
+    const endless = hasEndless ? (endlessRaw as Row) : null;
     if (!fields(s, ["seed", "gameMinute", "funds"], finite) ||
       !fields(s, ["complaint", "complaintDangerMinutes", "compliance", "complaintsFromAbandonment", "cancelledWaitMinutes", "revenue", "wageSpent", "score"], nonnegative) ||
       !fields(s, ["ridesCompleted", "abandonedStudents", "complainedStudents", "stars"], integer) ||
       !oneOf(s.speed, [1, 2, 4]) || typeof s.paused !== "boolean" ||
       !oneOf(s.status, ["playing", "finished"]) || !oneOf(s.endReason, [null, "closing", "complaint", "bankruptcy"]) ||
       !oneOf(s.grade, [null, "S", "A", "B", "C"]) || s.stars as number > 5 ||
-      (s.gameMinute as number) < level.startMinute || (s.gameMinute as number) > level.endMinute ||
+      (s.gameMinute as number) < level.startMinute ||
+      (!endless && (s.gameMinute as number) > level.endMinute) ||
       (s.complaint as number) > 100 || (s.compliance as number) > 100) return false;
     if (!record(s.tutorial) || typeof s.tutorial.dispatchedBeforePeak !== "boolean" || typeof s.tutorial.sawPeak !== "boolean" || !integer(s.tutorial.bikesRelocated)) return false;
     const waitingIds = new Set<number>();
@@ -61,7 +93,9 @@ export function isGameEngineSnapshot(value: unknown, level: LevelConfig): value 
         fields(x.task, ["requestedCount", "loadedCount"], integer) && (x.task.loadedCount as number) <= x.capacity && (x.task.loadedCount as number) <= (x.task.requestedCount as number))))) return false;
     if (!rows(s.workers, x => unitBase(x) && (x.task === null || (record(x.task) && taskBase(x.task) && x.task.kind === "auto" && oneOf(x.task.phase, ["moving", "working"]))))) return false;
     const units = s.units as Row[], workers = s.workers as Row[];
-    if (units.length !== level.unit.truckCount || workers.length !== level.unit.workerCount || !unique([...units, ...workers])) return false;
+    const expectedTrucks = level.unit.truckCount + (endless ? (endless.purchasedTrucks as number) : 0);
+    const expectedWorkers = level.unit.workerCount + (endless ? (endless.purchasedWorkers as number) : 0);
+    if (units.length !== expectedTrucks || workers.length !== expectedWorkers || !unique([...units, ...workers])) return false;
     for (const station of stations) {
       const count = workers.filter(w => (record(w.task) ? w.task.targetId : w.stationId) === station.id).length;
       if (count !== station.assignedWorkers) return false;

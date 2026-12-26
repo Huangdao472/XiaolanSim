@@ -226,6 +226,37 @@ export function parseLevelConfig(input: unknown): LevelConfig {
   if (config.disableMaintenance !== undefined) {
     assert(typeof config.disableMaintenance === "boolean", "disableMaintenance 必须为布尔值");
   }
+  if (config.nightPrepTarget !== undefined) {
+    assert(isRecord(config.nightPrepTarget), "nightPrepTarget 必须是对象");
+    assert(
+      typeof config.nightPrepTarget.summary === "string" && config.nightPrepTarget.summary.length > 0,
+      "nightPrepTarget 缺少 summary",
+    );
+    assert(
+      Array.isArray(config.nightPrepTarget.stationTargets) && config.nightPrepTarget.stationTargets.length > 0,
+      "nightPrepTarget 至少需要一个目标站点",
+    );
+    for (const target of config.nightPrepTarget.stationTargets) {
+      assert(isRecord(target), "夜间预置目标必须是对象");
+      assert(
+        typeof target.stationId === "string" && stationIds.has(target.stationId),
+        `夜间预置目标引用了未知站点 ${String(target.stationId)}`,
+      );
+      const targetStation = (config.stations as UnknownRecord[]).find((s) => s.id === target.stationId);
+      assert(!targetStation?.isIntersection, `夜间预置目标不能为路口 ${target.stationId}`);
+      assert(
+        Number.isSafeInteger(target.minAvailable) && (target.minAvailable as number) > 0,
+        `夜间预置目标 ${target.stationId} 的最低配车数必须为正整数`,
+      );
+    }
+    if (config.nightPrepTarget.maxLowBattery !== undefined) {
+      assert(
+        Number.isSafeInteger(config.nightPrepTarget.maxLowBattery) &&
+          (config.nightPrepTarget.maxLowBattery as number) >= 0,
+        "nightPrepTarget.maxLowBattery 必须为非负整数",
+      );
+    }
+  }
 
   const windowIds = new Set<string>();
   for (const window of config.demandWindows) {
@@ -248,6 +279,12 @@ export function parseLevelConfig(input: unknown): LevelConfig {
         window.baseRate >= 0,
       `客流窗口 ${window.id} 的客流强度无效`,
     );
+    if (window.phaseKind !== undefined) {
+      assert(
+        window.phaseKind === "normal" || window.phaseKind === "night_prep",
+        `客流窗口 ${window.id} 的 phaseKind 无效`,
+      );
+    }
     if (window.originWeights !== undefined) {
       assert(isRecord(window.originWeights), `客流窗口 ${window.id} 的起点权重必须是对象`);
       for (const [stationId, weight] of Object.entries(window.originWeights)) {

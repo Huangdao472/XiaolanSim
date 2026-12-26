@@ -14,6 +14,7 @@ import type {
   StationKind,
   StationKindWeights,
 } from "../types/game";
+import { formatShiftRange } from "../lib/format";
 import { Icon } from "../ui/Icons";
 import {
   exportJsonFileNative,
@@ -1567,8 +1568,17 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
                 <label>站点单车上限<input type="number" min="1" value={level.unit.bikeLimit} onChange={(event) => commit({ ...level, unit: { ...level.unit, bikeLimit: Math.max(1, Math.round(Number(event.target.value))) } })} /></label>
               </div>
               <div className={styles.formRow}>
-                <label>开始时间<input type="time" value={minuteToTime(level.startMinute)} onChange={(event) => commit({ ...level, startMinute: timeToMinute(event.target.value, level.startMinute) })} /></label>
-                <label>结束时间<input type="time" value={minuteToTime(level.endMinute)} onChange={(event) => commit({ ...level, endMinute: timeToMinute(event.target.value, level.endMinute) })} /></label>
+                <label>开始时间<input type="time" value={minuteToTime(level.startMinute)} onChange={(event) => {
+                  const nextStart = timeToMinute(event.target.value, level.startMinute);
+                  const rawEnd = level.endMinute % 1440;
+                  const nextEnd = rawEnd <= nextStart ? rawEnd + 1440 : rawEnd;
+                  commit({ ...level, startMinute: nextStart, endMinute: nextEnd });
+                }} /></label>
+                <label>结束时间<input type="time" value={minuteToTime(level.endMinute)} onChange={(event) => {
+                  const rawEnd = timeToMinute(event.target.value, level.endMinute % 1440);
+                  const nextEnd = rawEnd <= level.startMinute ? rawEnd + 1440 : rawEnd;
+                  commit({ ...level, endMinute: nextEnd });
+                }} /></label>
               </div>
               {activeDemandWindow && editableFlow && (
                 <details className={styles.advancedSection}>
@@ -1673,7 +1683,7 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
                 <label>拖车日薪<input type="number" min="0" value={level.unit.truckWage} onChange={(event) => commit({ ...level, unit: { ...level.unit, truckWage: Math.max(0, Number(event.target.value)) } })} /></label>
               </div>
               <div className={styles.summary}>
-                <span>运营时间</span><strong>{minuteToTime(level.startMinute)} — {minuteToTime(level.endMinute)}</strong>
+                <span>运营时间</span><strong>{formatShiftRange(level.startMinute, level.endMinute)}</strong>
                 <span>拖车日薪</span><strong>{level.unit.truckWage}</strong>
                 <span>车队规模</span><strong>{level.unit.truckCount} 辆</strong>
                 <span>维修工人</span><strong>{level.unit.workerCount} 人</strong>
@@ -1858,7 +1868,7 @@ export function EditorScreen({ initialLevel, theme, onExit, onPlaytest }: Editor
                 <div className={styles.summary}>
                   <span>站点数量</span><strong>{level.stations.length} 个</strong>
                   <span>道路数量</span><strong>{level.edges.length} 条</strong>
-                  <span>运营时段</span><strong>{minuteToTime(level.startMinute)} — {minuteToTime(level.endMinute)}</strong>
+                  <span>运营时段</span><strong>{formatShiftRange(level.startMinute, level.endMinute)}</strong>
                 </div>
                 {uploadError && <p className={styles.uploadError} role="alert">{uploadError}</p>}
                 <div className={styles.uploadActions}>

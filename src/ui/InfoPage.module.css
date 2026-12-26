@@ -60,10 +60,10 @@
 
 .creditList { display: flex; flex-direction: column; gap: 8px; }
 .creditList article { padding: 10px 12px; border-radius: 6px; background: var(--mg-panel); }
-.creditList article > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 8px; }
+.creditRow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 8px; }
 .creditIdentity { display: inline-flex; align-items: center; gap: 8px; }
 .creditLogo { display: block; height: 22px; width: auto; object-fit: contain; flex-shrink: 0; }
-.creditList strong { font-size: 13.5px; font-weight: 800; }
+.creditList strong { font-size: 13.5px; font-weight: 800; line-height: 1.65; }
 
 .creditRole {
   flex-shrink: 0;
@@ -77,7 +77,41 @@
 }
 
 .creditList p { margin: 5px 0 0; font-size: 12px; color: var(--mg-ink-soft); }
-.creditList a { display: inline-block; margin-top: 6px; color: var(--mg-blue); font-size: 12px; font-weight: 700; text-decoration: none; }
+
+.creditLinks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.creditLinks a {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--mg-blue-tint-strong);
+  background: var(--mg-blue-tint);
+  color: var(--mg-blue-deep);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.creditLinks a:hover {
+  background: var(--mg-blue-tint-strong);
+  border-color: var(--mg-blue);
+}
+
+.creditAiNote {
+  margin: 2px 0 0;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mg-ink-soft);
+}
 
 .creditFootnote {
   margin: 4px 0 0;

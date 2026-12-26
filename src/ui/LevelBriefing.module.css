@@ -257,6 +257,7 @@
 
 .waveBar { fill: #a4ccff; }
 .waveBarPeak { fill: var(--mg-blue); }
+.waveBarNightPrep { fill: var(--mg-blue-deep); opacity: 0.42; }
 
 .waveLabels {
   display: flex;

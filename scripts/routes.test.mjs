@@ -718,10 +718,11 @@ test("campaign maps can start trucks and workers from multiple stations", () => 
   assert.equal(new Set(workerStarts).size >= 3, true);
 });
 
-test("nine campaign maps validate and multi-teaching simulation keeps path cache bounded", () => {
-  assert.equal(campaignLevels.length, 9);
-  assert.deepEqual(campaignLevels.map((item) => item.index), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+test("twelve campaign maps validate and multi-teaching simulation keeps path cache bounded", () => {
+  assert.equal(campaignLevels.length, 12);
+  assert.deepEqual(campaignLevels.map((item) => item.index), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   assert.deepEqual(campaignLevels.slice(0, 6).map((item) => item.level.unit.truckCount), [1, 2, 2, 3, 4, 5]);
+  assert.deepEqual(campaignLevels.slice(6, 12).map((item) => item.level.unit.truckCount), [4, 4, 5, 5, 5, 6]);
   const level = structuredClone(campaignLevels[3].level);
   level.complaintFailure = 1e9;
   level.startingFunds = 1e9;

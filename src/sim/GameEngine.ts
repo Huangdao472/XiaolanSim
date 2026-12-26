@@ -2,6 +2,7 @@ import type {
   DemandWindow,
   DispatchUnitState,
   DispatchResult,
+  GameEngineOptions,
   GameLog,
   GameEngineSnapshot,
   GameSpeed,
@@ -16,6 +17,15 @@ import type {
   TripVisual,
   WorkerUnitState,
 } from "../types/game";
+import { formatDayTime, getMinuteOfDay, MINUTES_PER_DAY } from "../lib/format";
+import {
+  createInitialEndlessState,
+  ENDLESS_DAY_START_MINUTE,
+  ENDLESS_MAX_TRUCKS,
+  ENDLESS_MAX_WORKERS,
+  endlessDemandMultiplierForDay,
+  rollEndlessModifier,
+} from "./endless";
 import { isGameEngineSnapshot } from "./snapshot";
 import { studentVoiceLines } from "../content/studentVoices";
 import { findShortestPath, pathTravelMinutes, scaleTimedRouteSegments } from "./pathfinding";
@@ -85,6 +95,33 @@ export function stationBikeLimit(level: LevelConfig, stationId: string) {
   return Math.max(1, Math.min(station?.capacity ?? 1, level.unit.bikeLimit));
 }
 
+export interface NightPrepProgress {
+  active: boolean;
+  windowLabel: string;
+  wakeMinute: number;
+  remainingMinutes: number;
+  summary: string;
+  stations: Array<{
+    stationId: string;
+    shortName: string;
+    available: number;
+    target: number;
+    met: boolean;
+  }>;
+  totalLowBattery: number;
+  maxLowBattery: number | null;
+  lowBatteryMet: boolean;
+  allMet: boolean;
+}
+
+export interface NightPrepSkipResult {
+  ok: boolean;
+  message: string;
+  fromMinute: number;
+  toMinute: number;
+  bikesRelocated: number;
+}
+
 export class GameEngine {
   private state: GameState;
   private random: SeededRandom;
@@ -99,10 +136,13 @@ export class GameEngine {
   private pathCache = new Map<string, PathResult | null>();
   private maintenanceCooldowns = new Map<string, number>();
 
-  constructor(level: LevelConfig, seed = Date.now() % 100000) {
+  constructor(level: LevelConfig, seed = Date.now() % 100000, options?: GameEngineOptions) {
     this.random = createRandom(seed);
     this.nextVoiceMinute = level.startMinute + 6;
     const clonedLevel = structuredClone(level);
+    const endlessState = options?.endless
+      ? createInitialEndlessState(() => this.random.next(), options.initialDay ?? 1)
+      : undefined;
     const operationalStations = clonedLevel.stations.filter((station) => !station.isIntersection);
     const fallbackStationId = operationalStations[0]?.id ?? clonedLevel.unit.truckStartStationId;
     const hasTruckAllocations = operationalStations.some(
@@ -214,6 +254,7 @@ export class GameEngine {
       score: 0,
       stars: 0,
       grade: null,
+      ...(endlessState ? { endless: endlessState } : {}),
     };
     for (const station of clonedLevel.stations) this.demandAccumulators.set(station.id, 0);
     for (const station of clonedLevel.stations) this.enqueueStudents(station.id, station.initialWaiting);
@@ -268,10 +309,8 @@ export class GameEngine {
   }
 
   getRenderMinute() {
-    return Math.min(
-      this.state.level.endMinute,
-      this.state.gameMinute + Math.max(0, this.accumulatedRealMinutes),
-    );
+    const raw = this.state.gameMinute + Math.max(0, this.accumulatedRealMinutes);
+    return this.state.endless?.enabled ? raw : Math.min(this.state.level.endMinute, raw);
   }
 
   getStation(stationId: string) {
@@ -312,6 +351,26 @@ export class GameEngine {
   }
 
   getCurrentWindow(): DemandWindow | null {
+    if (this.state.endless?.enabled) {
+      const mod = getMinuteOfDay(this.state.gameMinute);
+      let current: DemandWindow | null = null;
+      let currentStart = -1;
+      for (const window of this.state.level.demandWindows) {
+        const span = Math.min(MINUTES_PER_DAY, Math.max(0, window.endMinute - window.startMinute));
+        if (span <= 0) continue;
+        const start = getMinuteOfDay(window.startMinute);
+        const end = start + span;
+        const active =
+          end <= MINUTES_PER_DAY
+            ? mod >= start && mod < end
+            : mod >= start || mod < end % MINUTES_PER_DAY;
+        if (active && (!current || start >= currentStart)) {
+          current = window;
+          currentStart = start;
+        }
+      }
+      return current;
+    }
     let current: DemandWindow | null = null;
     for (const window of this.state.level.demandWindows) {
       if (
@@ -323,6 +382,188 @@ export class GameEngine {
       }
     }
     return current;
+  }
+
+  isInNightPrep(): boolean {
+    return this.getCurrentWindow()?.phaseKind === "night_prep";
+  }
+
+  getNightPrepProgress(): NightPrepProgress | null {
+    const current = this.getCurrentWindow();
+    if (!current || current.phaseKind !== "night_prep") return null;
+
+    let wakeMinute = current.endMinute;
+    if (this.state.endless?.enabled) {
+      const span = Math.min(MINUTES_PER_DAY, Math.max(0, current.endMinute - current.startMinute));
+      const mod = getMinuteOfDay(this.state.gameMinute);
+      const startMod = getMinuteOfDay(current.startMinute);
+      const elapsed = (mod - startMod + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+      const remaining = Math.max(0, span - elapsed);
+      wakeMinute = Math.round((this.state.gameMinute + remaining) * 10) / 10;
+    }
+
+    const target = this.state.level.nightPrepTarget;
+    const stations = (target?.stationTargets ?? []).map((item) => {
+      const st = this.getStation(item.stationId);
+      const cfg = this.getConfig(item.stationId);
+      const available = st?.availableBikes ?? 0;
+      return {
+        stationId: item.stationId,
+        shortName: cfg?.shortName ?? item.stationId,
+        available,
+        target: item.minAvailable,
+        met: available >= item.minAvailable,
+      };
+    });
+    const totalLowBattery = this.state.stations.reduce(
+      (sum, station) => sum + station.lowBatteryBikes,
+      0,
+    );
+    const maxLowBattery = target?.maxLowBattery ?? null;
+    const lowBatteryMet = maxLowBattery === null || totalLowBattery <= maxLowBattery;
+    const allMet = stations.every((item) => item.met) && lowBatteryMet;
+
+    return {
+      active: true,
+      windowLabel: current.label,
+      wakeMinute,
+      remainingMinutes: Math.max(0, wakeMinute - this.state.gameMinute),
+      summary: target?.summary ?? "利用深夜零拥堵时段完成车辆预置与低电补电",
+      stations,
+      totalLowBattery,
+      maxLowBattery,
+      lowBatteryMet,
+      allMet,
+    };
+  }
+
+  fastForwardNightPrep(): NightPrepSkipResult {
+    const fromMinute = this.state.gameMinute;
+    if (this.state.status !== "playing") {
+      return { ok: false, message: "本局已经结束", fromMinute, toMinute: fromMinute, bikesRelocated: 0 };
+    }
+    const progress = this.getNightPrepProgress();
+    if (!progress) {
+      return { ok: false, message: "当前不在夜间预置窗口", fromMinute, toMinute: fromMinute, bikesRelocated: 0 };
+    }
+    const beforeRelocated = this.state.tutorial.bikesRelocated;
+    const delta = Math.max(0, progress.wakeMinute - this.state.gameMinute);
+    if (delta > 0) {
+      this.advanceGameMinutes(delta);
+    }
+    if (
+      this.state.status === "playing" &&
+      this.state.gameMinute < progress.wakeMinute &&
+      progress.wakeMinute - this.state.gameMinute < 1e-3
+    ) {
+      const prevMinute = this.state.gameMinute;
+      this.state.gameMinute = progress.wakeMinute;
+      if (this.state.endless?.enabled) {
+        this.settleEndlessDayIfNeeded(prevMinute, this.state.gameMinute);
+      }
+    }
+    this.accumulatedRealMinutes = 0;
+    const toMinute = this.state.gameMinute;
+    const relocated = Math.max(0, this.state.tutorial.bikesRelocated - beforeRelocated);
+    const timeLabel = formatDayTime(
+      toMinute,
+      this.state.level.startMinute,
+      Boolean(this.state.endless?.enabled),
+    );
+    this.log(
+      "success",
+      "夜间预置结束",
+      `已推进至 ${timeLabel}，准备迎接晨间潮汐高峰。`,
+    );
+    return {
+      ok: true,
+      message: `已进入 ${timeLabel} 晨间运营`,
+      fromMinute,
+      toMinute,
+      bikesRelocated: relocated,
+    };
+  }
+
+  addTruckAtStation(stationId: string, cost = 0): DispatchResult {
+    if (this.state.status !== "playing") return { ok: false, message: "本局已经结束" };
+    if (this.state.units.length >= ENDLESS_MAX_TRUCKS) {
+      return { ok: false, message: `拖车数量已达上限（${ENDLESS_MAX_TRUCKS} 辆）` };
+    }
+    const config = this.getConfig(stationId);
+    if (!config || config.isIntersection) return { ok: false, message: "目标站点无效" };
+    if (cost > 0 && this.state.funds < cost) return { ok: false, message: "运营资金不足" };
+    if (cost > 0) this.state.funds -= cost;
+    const nextIndex = this.state.units.length + 1;
+    const baseName = this.state.level.unit.truckName.replace(/\s*\d+$/, "");
+    const capacity =
+      this.state.level.unit.truckCapacity + (this.state.endless?.truckCapacityBonus ?? 0);
+    const unit: DispatchUnitState = {
+      id: `truck-${String(nextIndex).padStart(2, "0")}`,
+      name: `${baseName} ${String(nextIndex).padStart(2, "0")}`,
+      type: "flatbed",
+      stationId,
+      capacity,
+      status: "idle",
+      task: null,
+      loop: null,
+      wageCharged: false,
+    };
+    this.state.units.push(unit);
+    if (this.state.endless) this.state.endless.purchasedTrucks += 1;
+    this.log("success", "车队扩编", `${unit.name} 已部署至${config.shortName}待命。`);
+    return { ok: true, message: `${unit.name} 已入驻 ${config.shortName}`, unitId: unit.id };
+  }
+
+  addWorkerAtStation(stationId: string, cost = 0): DispatchResult {
+    if (this.state.status !== "playing") return { ok: false, message: "本局已经结束" };
+    if (this.state.workers.length >= ENDLESS_MAX_WORKERS) {
+      return { ok: false, message: `维修工人已达上限（${ENDLESS_MAX_WORKERS} 名）` };
+    }
+    const station = this.getStation(stationId);
+    const config = this.getConfig(stationId);
+    if (!station || !config || config.isIntersection) return { ok: false, message: "目标站点无效" };
+    if (stationOccupancy(station) >= stationBikeLimit(this.state.level, stationId)) {
+      return { ok: false, message: `${config.shortName}车位已满，无法新驻工人` };
+    }
+    if (cost > 0 && this.state.funds < cost) return { ok: false, message: "运营资金不足" };
+    if (cost > 0) this.state.funds -= cost;
+    const nextIndex = this.state.workers.length + 1;
+    const worker: WorkerUnitState = {
+      id: `worker-${String(nextIndex).padStart(2, "0")}`,
+      name: `维修工 ${String(nextIndex).padStart(2, "0")}`,
+      stationId,
+      status: "idle",
+      task: null,
+    };
+    station.assignedWorkers += 1;
+    this.state.workers.push(worker);
+    if (this.state.endless) this.state.endless.purchasedWorkers += 1;
+    this.log("success", "维保扩编", `${worker.name} 已入驻${config.shortName}值守。`);
+    return { ok: true, message: `${worker.name} 已入驻 ${config.shortName}`, workerId: worker.id };
+  }
+
+  upgradeTruckCapacity(delta: number, cost = 0): DispatchResult {
+    if (this.state.status !== "playing") return { ok: false, message: "本局已经结束" };
+    const increment = Math.floor(delta);
+    if (!Number.isFinite(increment) || increment <= 0) {
+      return { ok: false, message: "扩容增量无效" };
+    }
+    if (cost > 0 && this.state.funds < cost) return { ok: false, message: "运营资金不足" };
+    if (cost > 0) this.state.funds -= cost;
+    for (const unit of this.state.units) {
+      unit.capacity += increment;
+    }
+    if (this.state.endless) this.state.endless.truckCapacityBonus += increment;
+    const newCap =
+      this.state.units[0]?.capacity ??
+      this.state.level.unit.truckCapacity + (this.state.endless?.truckCapacityBonus ?? 0);
+    this.log("success", "拖车扩容完成", `全队平板车载量提升至 ${newCap} 辆。`);
+    return { ok: true, message: `拖车载量升至 ${newCap} 辆`, count: newCap };
+  }
+
+  finishEndlessRun() {
+    if (!this.state.endless?.enabled || this.state.status !== "playing") return;
+    this.finish("closing");
   }
 
   getDemandWeights() {
@@ -373,7 +614,10 @@ export class GameEngine {
 
   jumpTo(gameMinute: number) {
     if (this.state.status !== "playing") return;
-    const target = Math.max(this.state.gameMinute, Math.min(gameMinute, this.state.level.endMinute));
+    const upper = this.state.endless?.enabled
+      ? Math.max(gameMinute, this.state.gameMinute)
+      : this.state.level.endMinute;
+    const target = Math.max(this.state.gameMinute, Math.min(gameMinute, upper));
     this.state.paused = false;
     this.debugJumping = true;
     try {
@@ -430,12 +674,13 @@ export class GameEngine {
     const path = this.getPath(sourceId, targetId);
     if (!path) return { ok: false, message: "两站之间暂无可达道路" };
     const capacityLeft = stationBikeLimit(level, targetId) - stationOccupancy(target);
+    const transferCap = Math.max(MAX_TRANSFER_QUANTITY, unit.capacity);
     const count = Math.min(
       Math.floor(requestedCount),
       unit.capacity,
       source.availableBikes,
       capacityLeft,
-      MAX_TRANSFER_QUANTITY,
+      transferCap,
     );
     if (count <= 0) return { ok: false, message: "当前没有可装运的车辆" };
     const transferMinutes = truckRouteMinutes(path.minutes, count);
@@ -538,7 +783,7 @@ export class GameEngine {
     const plannedCount = Math.min(
       Math.floor(requestedCount),
       unit.capacity,
-      MAX_TRANSFER_QUANTITY,
+      Math.max(MAX_TRANSFER_QUANTITY, unit.capacity),
     );
     const departureId = unit.stationId;
     unit.loop = null;
@@ -606,7 +851,11 @@ export class GameEngine {
       return { ok: false, message: "该拖车正在执行任务" };
     }
 
-    const count = Math.min(Math.floor(requestedCount), unit.capacity, MAX_TRANSFER_QUANTITY);
+    const count = Math.min(
+      Math.floor(requestedCount),
+      unit.capacity,
+      Math.max(MAX_TRANSFER_QUANTITY, unit.capacity),
+    );
     unit.loop = {
       sourceId,
       targetId,
@@ -906,12 +1155,17 @@ export class GameEngine {
 
   private simulateStep(deltaMinutes: number) {
     if (this.state.status !== "playing") return;
-    this.state.gameMinute = Math.min(
-      this.state.level.endMinute,
-      this.state.gameMinute + deltaMinutes,
-    );
+    const previousMinute = this.state.gameMinute;
+    this.state.gameMinute = this.state.endless?.enabled
+      ? this.state.gameMinute + deltaMinutes
+      : Math.min(this.state.level.endMinute, this.state.gameMinute + deltaMinutes);
 
-    if (this.state.gameMinute >= 450 && this.state.gameMinute < 525) {
+    if (this.state.endless?.enabled) {
+      this.settleEndlessDayIfNeeded(previousMinute, this.state.gameMinute);
+    }
+
+    const minuteOfDay = getMinuteOfDay(this.state.gameMinute);
+    if (minuteOfDay >= 450 && minuteOfDay < 525) {
       this.state.tutorial.sawPeak = true;
     }
     this.generateDemand(deltaMinutes);
@@ -925,6 +1179,12 @@ export class GameEngine {
     this.updateStudentVoices();
     this.state.complaint = Math.max(0, Math.min(100, this.state.complaint));
     this.state.compliance = Math.max(0, Math.min(100, this.state.compliance));
+    if (this.state.endless?.enabled) {
+      this.state.endless.dayPeakComplaint = Math.max(
+        this.state.endless.dayPeakComplaint,
+        this.state.complaint,
+      );
+    }
     if (this.debugJumping) {
       this.state.complaint = Math.min(this.state.complaint, 88);
       this.state.complaintDangerMinutes = 0;
@@ -933,18 +1193,71 @@ export class GameEngine {
     this.checkTerminalState();
   }
 
+  private settleEndlessDayIfNeeded(previousMinute: number, nextMinute: number) {
+    const endless = this.state.endless;
+    if (!endless?.enabled) return;
+    const prevEpoch = Math.floor((previousMinute - ENDLESS_DAY_START_MINUTE) / MINUTES_PER_DAY);
+    const nextEpoch = Math.floor((nextMinute - ENDLESS_DAY_START_MINUTE) / MINUTES_PER_DAY);
+    if (nextEpoch <= prevEpoch) return;
+
+    const completedDay = endless.day;
+    const complianceBonus = Math.round(this.state.compliance * 4);
+    this.state.funds += complianceBonus;
+    endless.history.push({
+      day: completedDay,
+      modifierId: endless.currentModifier.id,
+      ridesCompleted: Math.max(0, this.state.ridesCompleted - endless.dayStartRides),
+      revenue: rounded(Math.max(0, this.state.revenue - endless.dayStartRevenue), 1),
+      wageSpent: rounded(Math.max(0, this.state.wageSpent - endless.dayStartWage), 1),
+      complianceBonus,
+      peakComplaint: rounded(endless.dayPeakComplaint, 1),
+    });
+    if (endless.history.length > 60) {
+      endless.history = endless.history.slice(-60);
+    }
+    endless.lastSettledDay = completedDay;
+    endless.day += 1;
+    endless.demandMultiplier = endlessDemandMultiplierForDay(endless.day);
+    endless.currentModifier = endless.nextModifier;
+    endless.nextModifier = rollEndlessModifier(
+      endless.day + 1,
+      () => this.random.next(),
+      endless.currentModifier.id,
+    );
+    endless.dayStartRides = this.state.ridesCompleted;
+    endless.dayStartRevenue = this.state.revenue;
+    endless.dayStartWage = this.state.wageSpent;
+    endless.dayPeakComplaint = this.state.complaint;
+    for (const unit of this.state.units) {
+      unit.wageCharged = false;
+    }
+    this.log(
+      "success",
+      `第 ${endless.day} 天 ${endless.currentModifier.name}`,
+      `昨日合规奖励 +¥${complianceBonus}，今日客流倍率 ${endless.demandMultiplier.toFixed(2)}×，明日预告：${endless.nextModifier.name}。`,
+    );
+  }
+
   private generateDemand(deltaMinutes: number) {
     const window = this.getCurrentWindow();
-    if (!window) return;
+    if (!window || window.baseRate <= 0) return;
     const originEntries = Object.entries(resolveOriginWeights(this.state.level, window));
     const destinationEntries = resolveDemandWeights(this.state.level, window).destinationWeights;
     if (originEntries.length === 0 || Object.keys(destinationEntries).length === 0) return;
 
+    const endless = this.state.endless;
+    const rateMultiplier = endless?.enabled
+      ? endless.demandMultiplier * endless.currentModifier.demandMultiplier
+      : 1;
+    const focusKinds = endless?.enabled ? endless.currentModifier.focusKinds : undefined;
+
     for (const [stationId, weight] of originEntries) {
       const station = this.getStation(stationId);
       if (!station) continue;
+      const cfg = this.getConfig(stationId);
+      const focusBoost = focusKinds && cfg && focusKinds.includes(cfg.kind) ? 1.2 : 1;
       const jitter = this.random.between(0.88, 1.12);
-      const added = window.baseRate * weight * deltaMinutes * jitter;
+      const added = window.baseRate * rateMultiplier * focusBoost * weight * deltaMinutes * jitter;
       const accumulator = (this.demandAccumulators.get(stationId) ?? 0) + added;
       const wholeStudents = Math.floor(accumulator);
       this.demandAccumulators.set(stationId, accumulator - wholeStudents);
@@ -1157,7 +1470,7 @@ export class GameEngine {
         unit.capacity,
         source.availableBikes,
         freeSlots,
-        MAX_TRANSFER_QUANTITY,
+        Math.max(MAX_TRANSFER_QUANTITY, unit.capacity),
       );
       if (count <= 0) {
         unit.task = null;
@@ -1411,8 +1724,11 @@ export class GameEngine {
         } else {
           // Station inventory is aggregate: sample departure charge, then consume
           // 2.5 percentage points per game minute of the actual ride.
+          const drainMul = this.state.endless?.enabled
+            ? this.state.endless.currentModifier.batteryDrainMultiplier
+            : 1;
           const batteryAtArrival = Math.max(0,
-            trip.batteryAtStart - (trip.arrivesAt - trip.startedAt) * 0.025);
+            trip.batteryAtStart - (trip.arrivesAt - trip.startedAt) * 0.025 * drainMul);
           if (batteryAtArrival < 0.2) {
             target.lowBatteryBikes += 1;
           } else {
@@ -1420,7 +1736,10 @@ export class GameEngine {
           }
         }
         this.state.ridesCompleted += 1;
-        const fare = 1.5;
+        const fareMul = this.state.endless?.enabled
+          ? this.state.endless.currentModifier.fareMultiplier
+          : 1;
+        const fare = 1.5 * fareMul;
         this.state.revenue += fare;
         this.state.funds += fare;
       }
@@ -1512,6 +1831,10 @@ export class GameEngine {
   private updateStudentVoices() {
     if (this.state.gameMinute < this.nextVoiceMinute) return;
     const currentWindow = this.getCurrentWindow();
+    if (currentWindow?.phaseKind === "night_prep") {
+      this.nextVoiceMinute = this.state.gameMinute + 15;
+      return;
+    }
     const demandFactor = currentWindow ? currentWindow.baseRate : 0.5;
     const stationStates = this.state.stations.map((station) => ({
       station,
@@ -1563,7 +1886,7 @@ export class GameEngine {
   }
 
   private checkTerminalState() {
-    if (this.state.gameMinute >= this.state.level.endMinute) {
+    if (!this.state.endless?.enabled && this.state.gameMinute >= this.state.level.endMinute) {
       this.finish("closing");
     } else if (
       this.state.complaintDangerMinutes >=

@@ -47,6 +47,8 @@ interface StartMenuProps {
   onUnlockDebugEntry?: () => void;
   onResetFreshPlay?: () => void;
   onOpenWorkshop: () => void;
+  onOpenEndless?: () => void;
+  endlessBestDays?: number;
   onOpenEditor?: () => void;
   onOpenPrivacy: () => void;
   onOpenCredits: () => void;
@@ -154,6 +156,8 @@ export function StartMenu({
   onUnlockDebugEntry,
   onResetFreshPlay,
   onOpenWorkshop,
+  onOpenEndless,
+  endlessBestDays = 0,
   onOpenEditor,
   onOpenPrivacy,
   onOpenCredits,
@@ -342,10 +346,10 @@ export function StartMenu({
     if (lastAction?.mode === "infinite") {
       return {
         label: "继续无限模式",
-        sub: "跨日潮汐运营挑战",
+        sub: lastAction.mapName ? `上次地图 ${lastAction.mapName}` : "跨日潮汐运营挑战",
         icon: "infinity" as const,
         stars: null as number | null,
-        onClick: showInfiniteTip,
+        onClick: () => (onOpenEndless ? onOpenEndless() : showInfiniteTip()),
       };
     }
     return {
@@ -474,7 +478,7 @@ export function StartMenu({
               </span>
               <span className={styles.tileIcon}><Icon name="map" size={20} /></span>
               <strong>选择关卡</strong>
-              <small>9 关校园战役</small>
+              <small>{levels.length} 关校园战役</small>
             </button>
 
             <button
@@ -494,13 +498,15 @@ export function StartMenu({
               type="button"
               data-sfx="select"
               style={{ "--stagger": 2 } as CSSProperties}
-              className={`${styles.dockTile} ${styles.dockTileMuted}`}
-              onClick={showInfiniteTip}
+              className={styles.dockTile}
+              onClick={() => (onOpenEndless ? onOpenEndless() : showInfiniteTip())}
             >
-              <span className={styles.tileBadgeMuted}>即将</span>
+              <span className={styles.tileBadge}>
+                {endlessBestDays > 0 ? `${endlessBestDays}天` : "跨日"}
+              </span>
               <span className={styles.tileIcon}><Icon name="infinity" size={20} /></span>
               <strong>无限模式</strong>
-              <small>跨日挑战开发中</small>
+              <small>{endlessBestDays > 0 ? `最高存活 ${endlessBestDays} 天` : "跨日永续运营"}</small>
             </button>
           </nav>
 

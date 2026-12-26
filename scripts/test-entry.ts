@@ -15,12 +15,19 @@ export * from '../src/content/campaignProgress';
 export * from '../src/content/runSave';
 export * from '../src/sim/pathfinding';
 export {
+  resolveDemandWeights as testResolveDemandWeights,
   resolveOriginWeights as testResolveOriginWeights,
   resolveDestinationKindWeights as testResolveDestinationKindWeights,
   defaultFlowConfig as testDefaultFlowConfig,
   inferFlowConfig as testInferFlowConfig,
 } from '../src/sim/personFlow';
 export * from '../src/sim/GameEngine';
+export * from '../src/sim/endless';
+export * from '../src/sim/autoOperator';
+export * from '../src/content/endlessRecords';
+export * from '../src/content/endlessPresets';
+export * from '../src/content/endlessSync';
+export * from '../src/lib/format';
 export * from '../src/editor/mapEdits';
 export * from '../src/render/MapRenderer';
 export * from '../src/content/workshop';

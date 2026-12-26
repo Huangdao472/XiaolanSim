@@ -36,9 +36,12 @@ export const CHAPTER_ONE_WAYPOINTS: RouteWaypoint[] = [
 ];
 
 export const CHAPTER_TWO_WAYPOINTS: RouteWaypoint[] = [
-  { index: 7, x: 180, y: 342, mx: 116, my: 168, chapter: "第二章" },
-  { index: 8, x: 500, y: 196, mx: 284, my: 340, chapter: "第二章" },
-  { index: 9, x: 820, y: 330, mx: 156, my: 512, chapter: "第二章" },
+  { index: 7, x: 100, y: 186, mx: 112, my: 98, chapter: "第二章" },
+  { index: 8, x: 260, y: 348, mx: 288, my: 220, chapter: "第二章" },
+  { index: 9, x: 420, y: 174, mx: 112, my: 342, chapter: "第二章" },
+  { index: 10, x: 580, y: 348, mx: 288, my: 464, chapter: "第二章" },
+  { index: 11, x: 740, y: 174, mx: 112, my: 586, chapter: "第二章" },
+  { index: 12, x: 900, y: 344, mx: 288, my: 708, chapter: "第二章" },
 ];
 
 export function waypointsForChapter(chapter: 1 | 2): RouteWaypoint[] {

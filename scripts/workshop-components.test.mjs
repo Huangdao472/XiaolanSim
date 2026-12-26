@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
-const { WorkshopScreen, WorkshopMapPreview, StartMenu, campaignLevels, createHookHost } = await import(pathToFileURL(process.env.WORKSHOP_COMPONENT_TEST_BUNDLE).href);
+const { WorkshopScreen, WorkshopMapPreview, EndlessLobbyModal, StartMenu, campaignLevels, buildWorkshopEndlessLevel, officialWorkshopMaps, GameEngine, saveRunSnapshot, createHookHost } = await import(pathToFileURL(process.env.WORKSHOP_COMPONENT_TEST_BUNDLE).href);
 function nodes(tree, predicate) {
   const result = [];
   function visit(value) {
@@ -109,10 +109,13 @@ test('workshop SVG preview uses original road points and renderer-compatible dec
 test('level cards enter briefing directly, keep locked levels disabled and remove footer action', () => {
   const host = createHookHost();
   let entered;
+  let endlessOpened = 0;
   const props = { levels: campaignLevels, progress: { unlocked: 1, stars: { 1: 5 } }, selectedIndex: 1,
-    theme: 'light', onEnterLevel: index => { entered = index; } };
+    theme: 'light', onEnterLevel: index => { entered = index; }, onOpenEndless: () => { endlessOpened++; } };
   try {
     let tree = host.render(StartMenu, props);
+    button(tree, '无限模式').props.onClick();
+    assert.equal(endlessOpened, 1);
     button(tree, '选择关卡').props.onClick();
     const originalDocument = globalThis.document;
     const originalHTMLElement = globalThis.HTMLElement;
@@ -131,7 +134,7 @@ test('level cards enter briefing directly, keep locked levels disabled and remov
       button(dialog, '第二章').props.onClick();
       tree = host.render(StartMenu, props);
       const ch2Dialog = nodes(tree, n => n.props?.role === 'dialog')[0];
-      assert.equal(nodes(ch2Dialog, n => n.type === 'button' && n.props.disabled !== undefined).length, 3);
+      assert.equal(nodes(ch2Dialog, n => n.type === 'button' && n.props.disabled !== undefined).length, 6);
       button(ch2Dialog, '第一章').props.onClick();
       tree = host.render(StartMenu, props);
       const ch1Dialog = nodes(tree, n => n.props?.role === 'dialog')[0];
@@ -178,4 +181,72 @@ test('level dialog cycles keyboard focus, closes with Escape and restores trigge
     assert.equal(document.activeElement, trigger);
     assert.equal(prevented, 3);
   } finally { host.dispose(); Object.assign(globalThis, original); }
+});
+
+test('workshop detail launches Endless Mode and shares saves with EndlessLobbyModal workshop tab', () => {
+  const saved = new Map();
+  const original = { localStorage: globalThis.localStorage, window: globalThis.window, document: globalThis.document };
+  globalThis.localStorage = {
+    getItem: key => saved.get(key) ?? null,
+    setItem: (key, value) => saved.set(key, String(value)),
+    removeItem: key => saved.delete(key),
+  };
+  globalThis.window = { addEventListener() {}, removeEventListener() {} };
+  globalThis.document = { body: { append() {} }, createElement: () => ({ click() {}, remove() {} }) };
+
+  let startedLevel, startedFresh, openedWorkshop = 0;
+  const host = createHookHost();
+  const wsProps = {
+    onBack() {},
+    onOpenEditor() {},
+    onPlaytest() {},
+    onPlayEndless: (level, fresh) => { startedLevel = level; startedFresh = fresh; },
+  };
+  try {
+    let tree = host.render(WorkshopScreen, wsProps);
+    const grid = nodes(tree, n => n.props?.['aria-label'] === '工坊地图')[0];
+    nodes(grid, n => n.type === 'button')[0].props.onClick();
+    tree = host.render(WorkshopScreen, wsProps);
+    button(tree, '无限模式').props.onClick();
+    assert.equal(startedLevel.id, 'endless-west-coast');
+    assert.equal(startedFresh, true);
+
+    // Save an in-progress Endless run on this Workshop map and verify both Workshop and Endless Lobby recognize it
+    const endlessLevel = buildWorkshopEndlessLevel(officialWorkshopMaps[0]);
+    const engine = new GameEngine(endlessLevel, 11, { endless: true });
+    engine.advanceGameMinutes(30);
+    assert.equal(saveRunSnapshot(endlessLevel, engine.toSnapshot()), true);
+
+    tree = host.render(WorkshopScreen, wsProps);
+    assert.ok(button(tree, '继续无限 第1天'));
+    assert.ok(button(tree, '重开无限'));
+    button(tree, '继续无限 第1天').props.onClick();
+    assert.equal(startedFresh, false);
+
+    // EndlessLobbyModal switches to 工坊地图 tab and shares the exact same save
+    const lobbyHost = createHookHost();
+    const lobbyProps = {
+      open: true,
+      onClose() {},
+      onStartEndless: (level, fresh) => { startedLevel = level; startedFresh = fresh; },
+      onOpenWorkshop: () => { openedWorkshop++; },
+    };
+    try {
+      let lobbyTree = lobbyHost.render(EndlessLobbyModal, lobbyProps);
+      button(lobbyTree, '工坊地图').props.onClick();
+      lobbyTree = lobbyHost.render(EndlessLobbyModal, lobbyProps);
+      assert.ok(text(lobbyTree).includes('西海岸校区'));
+      assert.ok(button(lobbyTree, '继续第 1 天'));
+      button(lobbyTree, '继续第 1 天').props.onClick();
+      assert.equal(startedLevel.id, 'endless-west-coast');
+      assert.equal(startedFresh, false);
+      button(lobbyTree, '去工坊').props.onClick();
+      assert.equal(openedWorkshop, 1);
+    } finally {
+      lobbyHost.dispose();
+    }
+  } finally {
+    host.dispose();
+    Object.assign(globalThis, original);
+  }
 });

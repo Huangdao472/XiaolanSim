@@ -1,10 +1,11 @@
 import type { EdgeConfig, LevelConfig, PathResult, Point, TimedRouteSegment } from "../types/game";
 
 export function isPeakMinute(gameMinute: number) {
+  const minuteOfDay = ((gameMinute % 1440) + 1440) % 1440;
   return (
-    (gameMinute >= 450 && gameMinute <= 510) ||
-    (gameMinute >= 690 && gameMinute <= 810) ||
-    (gameMinute >= 1050 && gameMinute <= 1170)
+    (minuteOfDay >= 450 && minuteOfDay <= 510) ||
+    (minuteOfDay >= 690 && minuteOfDay <= 810) ||
+    (minuteOfDay >= 1050 && minuteOfDay <= 1170)
   );
 }
 

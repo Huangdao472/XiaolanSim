@@ -9,6 +9,9 @@ import level6Json from "./maps/level-6.json";
 import level7Json from "./maps/level-7.json";
 import level8Json from "./maps/level-8.json";
 import level9Json from "./maps/level-9.json";
+import level10Json from "./maps/level-10.json";
+import level11Json from "./maps/level-11.json";
+import level12Json from "./maps/level-12.json";
 import type { LevelConfig } from "../types/game";
 
 export interface CampaignChapter {
@@ -31,8 +34,8 @@ export const campaignChapters: CampaignChapter[] = [
     id: 2,
     code: "第二章",
     name: "全域运筹",
-    summary: "多峰联动高强度演练，后续逐步开放片区托管与突发事件",
-    levelCount: 3,
+    summary: "进阶折返接力、跨夜车辆预置与双宿舍大校园协同，直通无限跨日模式",
+    levelCount: 6,
   },
 ];
 
@@ -95,13 +98,16 @@ const campaignMetadata: CampaignLevel[] = [
   { index: 4, chapter: 1, stageCode: "1-4", name: "午间潮涌", difficulty: "一键补清", accent: "#c07627", mechanic: "一键补车清淤" },
   { index: 5, chapter: 1, stageCode: "1-5", name: "全天分流", difficulty: "循环专线", accent: "#d14f61", mechanic: "循环往返专线" },
   { index: 6, chapter: 1, stageCode: "1-6", name: "极限调度", difficulty: "终章考核", accent: "#9137b8", mechanic: "第一章综合" },
-  { index: 7, chapter: 2, stageCode: "2-1", name: "课间折返", difficulty: "全域演练", accent: "#0c8f91", mechanic: "短周期折返" },
-  { index: 8, chapter: 2, stageCode: "2-2", name: "跨区接力", difficulty: "全域演练", accent: "#c07627", mechanic: "三中心接力" },
-  { index: 9, chapter: 2, stageCode: "2-3", name: "晚峰协奏", difficulty: "全域演练", accent: "#c44673", mechanic: "连续晚峰" },
+  { index: 7, chapter: 2, stageCode: "2-1", name: "课间折返", difficulty: "短周期换向", accent: "#0c8f91", mechanic: "无空窗三连折返" },
+  { index: 8, chapter: 2, stageCode: "2-2", name: "跨区接力", difficulty: "三心接力", accent: "#c07627", mechanic: "三中心运力蓄水" },
+  { index: 9, chapter: 2, stageCode: "2-3", name: "晚峰协奏", difficulty: "连续晚峰", accent: "#c44673", mechanic: "高压晚峰与控淤" },
+  { index: 10, chapter: 2, stageCode: "2-4", name: "守夜布阵", difficulty: "跨夜预置", accent: "#3f63d8", mechanic: "傍晚至次日午间" },
+  { index: 11, chapter: 2, stageCode: "2-5", name: "双苑环线", difficulty: "12 站双宿", accent: "#12896d", mechanic: "双宿舍片区协同" },
+  { index: 12, chapter: 2, stageCode: "2-6", name: "昼夜终章", difficulty: "终章大考", accent: "#8c35b8", mechanic: "双宿跨夜大考" },
 ];
 
 const campaignMaps = [tutorialJson, level2Json, level3Json, level4Json, level5Json,
-  level6Json, level7Json, level8Json, level9Json];
+  level6Json, level7Json, level8Json, level9Json, level10Json, level11Json, level12Json];
 
 export const campaignLevels: LoadedCampaignLevel[] = campaignMetadata.map((campaign, index) => ({
   ...campaign,

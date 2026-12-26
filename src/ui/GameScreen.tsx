@@ -3,13 +3,28 @@ import type { CSSProperties } from "react";
 import { audioManager } from "../audio/audioManager";
 import { MapCanvas } from "../components/MapCanvas";
 import { campaignLevelAt, resolveUnlockedTools } from "../content/campaign";
-import { clearLevelTutorialsSeen, hasSeenLevelTutorial, markLevelTutorialSeen, markTutorialPlayed } from "../content/lastAction";
+import { loadEndlessRecords, recordEndlessRunResult } from "../content/endlessRecords";
+import { syncEndlessRunToCloud } from "../content/endlessSync";
+import {
+  clearLevelTutorialsSeen,
+  hasSeenEndlessTutorial,
+  hasSeenLevelTutorial,
+  markEndlessTutorialSeen,
+  markLevelTutorialSeen,
+  markTutorialPlayed,
+} from "../content/lastAction";
 import { parseLevelConfig } from "../content/loadLevel";
 import { clearRunSnapshot, loadRunSnapshot, saveRunSnapshot } from "../content/runSave";
-import { formatGameTime } from "../lib/format";
+import { formatDayPrefix, formatDayTime, formatGameTime, getMinuteOfDay, MINUTES_PER_DAY } from "../lib/format";
 import { registerBackHandler, subscribeAppActive } from "../lib/nativeBridge";
 import { useAnimatedNumber } from "../lib/useAnimatedNumber";
 import type { MapFitMode, MapRenderer, MapTheme, TutorialCanvasGuide } from "../render/MapRenderer";
+import { AutoOperator } from "../sim/autoOperator";
+import {
+  ENDLESS_CAPACITY_UPGRADE_STEP,
+  ENDLESS_DAY_START_MINUTE,
+  quoteEndlessUpgrades,
+} from "../sim/endless";
 import {
   GameEngine,
   MAX_TRANSFER_QUANTITY,
@@ -33,6 +48,7 @@ interface GameScreenProps {
   levelNumber: number;
   highestUnlocked?: number;
   customRun?: boolean;
+  endlessMode?: boolean;
   theme: MapTheme;
   debugEnabled: boolean;
   debugEntryUnlocked?: boolean;
@@ -48,6 +64,7 @@ interface GameScreenProps {
   onSoundVolumeChange?: (volume: number) => void;
   onDebugChange: (enabled: boolean) => void;
   onExit: () => void;
+  exitLabel?: string;
   onRestart: () => void;
   onLoadLevel: (level: LevelConfig) => void;
   onLevelComplete: (stars: number, score: number) => void;
@@ -79,6 +96,7 @@ export function GameScreen({
   levelNumber,
   highestUnlocked = 1,
   customRun = false,
+  endlessMode = false,
   theme,
   debugEnabled,
   debugEntryUnlocked = false,
@@ -94,6 +112,7 @@ export function GameScreen({
   onSoundVolumeChange,
   onDebugChange,
   onExit,
+  exitLabel,
   onRestart,
   onLoadLevel,
   onLevelComplete,
@@ -112,12 +131,13 @@ export function GameScreen({
   const levelCampaign = levelNumber > 0 ? campaignLevelAt(levelNumber) : null;
   const shouldShowIntroTutorial =
     !customRun &&
-    levelNumber >= 1 &&
-    levelNumber <= 5 &&
-    !hasSeenLevelTutorial(levelNumber);
+    (endlessMode
+      ? !hasSeenEndlessTutorial()
+      : ((levelNumber >= 1 && levelNumber <= 5) || levelNumber === 10) &&
+        !hasSeenLevelTutorial(levelNumber));
 
   const [initialRun] = useState(() => {
-    const nextEngine = new GameEngine(level);
+    const nextEngine = new GameEngine(level, undefined, endlessMode ? { endless: true } : undefined);
     const saved = loadRunSnapshot(level);
     const resumed = Boolean(saved && nextEngine.restoreSnapshot(saved.snapshot));
     if (loading) nextEngine.setPaused(true);
@@ -161,6 +181,13 @@ export function GameScreen({
   const [voiceClosing, setVoiceClosing] = useState(false);
   const [showGrid, setShowGrid] = useState(false);
   const [showRoutes, setShowRoutes] = useState(false);
+  const [endlessShopOpen, setEndlessShopOpen] = useState(false);
+  const [autoOperateEnabled, setAutoOperateEnabled] = useState(false);
+  const autoOperatorRef = useRef<AutoOperator | null>(null);
+  if (!autoOperatorRef.current) {
+    autoOperatorRef.current = new AutoOperator({ intervalMinutes: 2.5, autoSkipNightPrep: true });
+  }
+  const lastEndlessDayRef = useRef<number>(engine.getState().endless?.day ?? 1);
   const [viewedDorm, setViewedDorm] = useState(false);
   const [showTutorial, setShowTutorial] = useState(shouldShowIntroTutorial && !initialRun.resumed);
   const [tutorialStep, setTutorialStep] = useState(0);
@@ -259,6 +286,12 @@ export function GameScreen({
 
   const state = engine.getState();
   const currentWindow = engine.getCurrentWindow();
+  const nightPrep = engine.getNightPrepProgress();
+  const dayPrefix = formatDayPrefix(
+    state.gameMinute,
+    state.level.startMinute,
+    Boolean(state.endless?.enabled),
+  ).trim();
   const demandWeights = engine.getDemandWeights();
   const baseRate = currentWindow?.baseRate ?? 0;
 
@@ -288,15 +321,20 @@ export function GameScreen({
   const animatedFunds = useAnimatedNumber(Math.round(state.funds), 240);
   const animatedComplaint = useAnimatedNumber(Math.round(state.complaint), 240);
   const animatedCompliance = useAnimatedNumber(Math.round(state.compliance), 240);
-  const shiftProgress = Math.max(
-    0,
-    Math.min(
-      100,
-      ((state.gameMinute - state.level.startMinute) /
-        Math.max(1, state.level.endMinute - state.level.startMinute)) *
-        100,
-    ),
-  );
+  const shiftProgress = state.endless?.enabled
+    ? (((getMinuteOfDay(state.gameMinute) - ENDLESS_DAY_START_MINUTE + MINUTES_PER_DAY) %
+        MINUTES_PER_DAY) /
+        MINUTES_PER_DAY) *
+      100
+    : Math.max(
+        0,
+        Math.min(
+          100,
+          ((state.gameMinute - state.level.startMinute) /
+            Math.max(1, state.level.endMinute - state.level.startMinute)) *
+            100,
+        ),
+      );
   const complaintLimit = Math.max(1, state.level.complaintFailure);
   const complaintDangerLimit = state.level.complaintFailureMinutes ?? 12;
   const complaintRatio = Math.max(0, Math.min(100, (state.complaint / complaintLimit) * 100));
@@ -392,6 +430,36 @@ export function GameScreen({
   };
 
   useEffect(() => {
+    if (!debugEnabled && autoOperateEnabled) {
+      setAutoOperateEnabled(false);
+    }
+  }, [debugEnabled, autoOperateEnabled]);
+
+  useEffect(() => {
+    if (!nightPrep?.active && endlessShopOpen) {
+      setEndlessShopOpen(false);
+    }
+  }, [nightPrep?.active, endlessShopOpen]);
+
+  useEffect(() => {
+    const day = state.endless?.day;
+    if (!day) return;
+    if (day > lastEndlessDayRef.current) {
+      lastEndlessDayRef.current = day;
+      audioManager.playSfx("task");
+      setToast({
+        text: `第 ${day} 天开启 ${state.endless?.currentModifier.name ?? ""}`.trim(),
+        tone: "success",
+      });
+      void syncEndlessRunToCloud({
+        level,
+        snapshot: engine.toSnapshot(),
+        records: loadEndlessRecords(),
+      });
+    }
+  }, [engine, level, state.endless?.day, state.endless?.currentModifier.name]);
+
+  useEffect(() => {
     let frame = 0;
     let lastRefresh = 0;
     let lastSignature = "";
@@ -399,8 +467,17 @@ export function GameScreen({
       if (now - lastRefresh >= 100) {
         lastRefresh = now;
         const current = engine.getState();
+        if (
+          debugEnabled &&
+          autoOperateEnabled &&
+          current.status === "playing" &&
+          !current.paused &&
+          !showTutorial
+        ) {
+          autoOperatorRef.current?.tick(engine);
+        }
         const viewSig = mapRendererRef.current?.getViewSignature() ?? "";
-        const signature = `${current.gameMinute.toFixed(2)}|${current.paused}|${current.status}|${current.funds.toFixed(1)}|${current.complaint.toFixed(1)}|${current.logs[0]?.id ?? 0}|${current.voices[0]?.id ?? 0}|${current.trips.length}|${viewSig}`;
+        const signature = `${current.gameMinute.toFixed(2)}|${current.paused}|${current.status}|${current.funds.toFixed(1)}|${current.complaint.toFixed(1)}|${current.logs[0]?.id ?? 0}|${current.voices[0]?.id ?? 0}|${current.trips.length}|${current.units.length}|${current.workers.length}|${current.endless?.day ?? 0}|${viewSig}`;
         if (signature !== lastSignature) {
           lastSignature = signature;
           refresh((value) => value + 1);
@@ -410,7 +487,7 @@ export function GameScreen({
     };
     frame = requestAnimationFrame(update);
     return () => cancelAnimationFrame(frame);
-  }, [engine]);
+  }, [engine, debugEnabled, autoOperateEnabled, showTutorial]);
 
   useEffect(() => {
     if (loading || showTutorial) {
@@ -477,6 +554,12 @@ export function GameScreen({
         if (!force && signature === lastSavedSignature) return;
         if (saveRunSnapshot(level, engine.toSnapshot())) {
           lastSavedSignature = signature;
+          if (current.endless?.enabled) {
+            void syncEndlessRunToCloud({
+              level,
+              snapshot: engine.toSnapshot(),
+            });
+          }
         }
       } else {
         clearRunSnapshot(level);
@@ -518,9 +601,19 @@ export function GameScreen({
       markLevelTutorialSeen(levelNumber);
       if (levelNumber === 1) markTutorialPlayed();
     }
-    audioManager.playSfx(state.endReason === "closing" ? "complete" : "error");
-    if (state.endReason === "closing") onLevelComplete(state.stars, state.score);
-  }, [level, levelNumber, onLevelComplete, state.endReason, state.score, state.stars, state.status]);
+    if (state.endless?.enabled) {
+      markEndlessTutorialSeen();
+      recordEndlessRunResult({
+        mapId: level.id,
+        mapName: level.name,
+        daysSurvived: state.endless.day,
+        ridesCompleted: state.ridesCompleted,
+        score: state.score,
+      });
+    }
+    audioManager.playSfx(state.endless?.enabled || state.endReason === "closing" ? "complete" : "error");
+    if (state.endReason === "closing" && !state.endless?.enabled) onLevelComplete(state.stars, state.score);
+  }, [level, levelNumber, onLevelComplete, state.endReason, state.endless, state.ridesCompleted, state.score, state.stars, state.status]);
 
   useEffect(() => {
     if (!toast) return;
@@ -1200,13 +1293,50 @@ export function GameScreen({
     );
   })();
 
-  const stageLabelText =
-    levelNumber > 0
+  const stageLabelText = state.endless?.enabled
+    ? `${state.endless.currentModifier.name} ${state.endless.demandMultiplier.toFixed(2)}×`
+    : levelNumber > 0
       ? `${levelCampaign?.stageCode ?? `第${levelNumber}关`} ${level.name}`
       : level.name;
 
-  // 按关卡渐进组织的实操教学：第 1 关完整介绍界面与首次实战调度，2-5 关聚焦本关新机制与动画辅助
+  // 按关卡渐进组织的实操教学：无限模式首次进入 3 步引导，第 1 关完整介绍界面与首次实战调度，2-5 与 10 关聚焦本关新机制
   const tutorialSteps: TutorialTourStep[] = (() => {
+    if (endlessMode) {
+      return [
+        {
+          eyebrow: "无限模式",
+          title: "欢迎来到跨日永续运营",
+          demo: "tide",
+          description: "没有收班终点，守住投诉与资金底线，看你能连续运营多少天。",
+          highlights: [
+            { label: "每日日结", text: "每天 06:00 结算合规奖金、刷新日薪，客流逐日递增。" },
+            { label: "事件轮换", text: "每天切换不同校园事件，提前看明日预告更好布车。" },
+            { label: "夜间扩编", text: "22:30 进入夜间预置，可买车、雇工与扩容车厢。" },
+          ],
+          placement: "center",
+        },
+        {
+          eyebrow: "界面指引 左上角",
+          title: "查看事件预告与收官",
+          description: "左上角实时显示天数、当日事件与客流倍率，点开可看明日预告或随时主动收官记分。",
+          interactive: true,
+          scrimMode: "cutout",
+          pointerLabel: "点这里 看事件",
+          actionPrompt: "点一下左上角高亮的时钟胶囊，查看今日事件与明日预告",
+          completed: tutorialDone.mission,
+          completedHint: "已打开无限概况，随时可在这里查看明日事件或主动收官",
+          placement: "bottom-card",
+          target: () => objectiveButtonRef.current,
+        },
+        {
+          eyebrow: "跨日节奏",
+          title: "深夜预置 一键迎新天",
+          demo: "truck",
+          description: "每晚 22:30 起全校零拥堵，记得补电预置并点「扩编」壮大车队，布好车点「跳至 06:00」直接天亮！",
+          placement: "center",
+        },
+      ];
+    }
     if (levelNumber === 2) {
       const workerStepTarget = !workerPanelOpen
         ? () => workerButtonRef.current
@@ -1349,6 +1479,33 @@ export function GameScreen({
             dispatchMode === "loopTarget"
               ? stationScreenPoints([dispatchSourceId ?? selectedUnit?.stationId, tutorialLoopTargetId])
               : [],
+        },
+      ];
+    }
+
+    if (levelNumber === 10) {
+      return [
+        {
+          eyebrow: "新机制 跨夜运营",
+          title: "从傍晚值守到次日中午",
+          demo: "tide",
+          description: "本关横跨 18:00 至次日 12:30。先稳住晚课散场，22:30 后校园将进入零客流、零拥堵的「夜间预置」窗口。",
+          highlights: [
+            { label: "傍晚收尾", text: "18:00–22:30 先消化晚餐与夜课回流，别让教学区低电车越积越多。" },
+            { label: "深夜布阵", text: "22:30 起趁道路畅通，把散落车辆调回听海苑并清零全校低电。" },
+          ],
+          placement: "center",
+        },
+        {
+          eyebrow: "新机制 夜间预置",
+          title: "布车完毕可一键跳至天亮",
+          demo: "truck",
+          description: "进入夜间预置后顶部会显示目标清单（例如听海苑配车数与全校低电数），调配就绪后无需干等深夜，点击顶部「跳至 06:30」即可直接迎接次日早八大潮。",
+          highlights: [
+            { label: "在途照常结算", text: "点击跳过天亮时，已在途或运行循环专线的拖车与工人都会真实跑完到位。" },
+            { label: "次日检验", text: "次日 07:30 听海苑会爆发早八潮汐，夜里预置越扎实，次日早午双峰越轻松。" },
+          ],
+          placement: "center",
         },
       ];
     }
@@ -1538,7 +1695,9 @@ export function GameScreen({
   };
 
   const finishTutorial = () => {
-    if (levelNumber > 0) {
+    if (endlessMode) {
+      markEndlessTutorialSeen();
+    } else if (levelNumber > 0) {
       markLevelTutorialSeen(levelNumber);
       if (levelNumber === 1) markTutorialPlayed();
     }
@@ -1579,13 +1738,111 @@ export function GameScreen({
           : null
       : null;
 
+  const selectedUnitMaxQty = Math.max(
+    MAX_TRANSFER_QUANTITY,
+    selectedUnit?.capacity ?? MAX_TRANSFER_QUANTITY,
+  );
+  const transferPresets =
+    selectedUnitMaxQty > MAX_TRANSFER_QUANTITY
+      ? [0, 8, 16, Math.round(selectedUnitMaxQty * 0.75), selectedUnitMaxQty]
+      : TRANSFER_PRESETS;
+
   const setUnitQuantity = (next: number) => {
     if (!selectedUnit) return;
-    const clamped = Math.max(0, Math.min(MAX_TRANSFER_QUANTITY, Math.round(next)));
+    const clamped = Math.max(0, Math.min(selectedUnitMaxQty, Math.round(next)));
     setTransferQuantities((current) => ({ ...current, [selectedUnit.id]: clamped }));
   };
 
   const actualLoadCount = Math.min(transferQuantity, truckStationState?.availableBikes ?? transferQuantity);
+
+  const toggleAutoOperate = () => {
+    if (!debugEnabled) return;
+    setAutoOperateEnabled((prev) => {
+      const next = !prev;
+      if (next) {
+        autoOperatorRef.current?.reset();
+        if (state.status === "playing" && !state.paused && !showTutorial) {
+          autoOperatorRef.current?.tick(engine, true);
+        }
+        setToast({ text: "已开启自动运营沙盒（仅调试模式）", tone: "success" });
+        audioManager.playSfx("toggleOn");
+      } else {
+        setToast({ text: "已停止自动运营，恢复手动调度", tone: "info" });
+        audioManager.playSfx("toggleOff");
+      }
+      refresh((value) => value + 1);
+      return next;
+    });
+  };
+
+  const endlessUpgrades = state.endless?.enabled
+    ? quoteEndlessUpgrades(
+        state.level,
+        state.endless,
+        state.units.length,
+        state.workers.length,
+        state.funds,
+      )
+    : [];
+
+  const handleBuyEndlessUpgrade = (kind: "buy_truck" | "hire_worker" | "upgrade_capacity") => {
+    if (!state.endless?.enabled) return;
+    const quote = endlessUpgrades.find((item) => item.kind === kind);
+    if (!quote || !quote.available) {
+      notify(quote?.reason ?? "当前不可升级", "error");
+      return;
+    }
+    const operational = state.level.stations.filter((s) => !s.isIntersection);
+    if (kind === "buy_truck") {
+      const preferred =
+        (selectedStationId && operational.find((s) => s.id === selectedStationId)?.id) ||
+        operational.find((s) => s.kind === "dormitory")?.id ||
+        operational[0]?.id;
+      if (!preferred) return;
+      const res = engine.addTruckAtStation(preferred, quote.cost);
+      notify(res.message, res.ok ? "success" : "error");
+      if (res.ok && res.unitId) {
+        const added = engine.getUnit(res.unitId);
+        setTransferQuantities((cur) => ({
+          ...cur,
+          [res.unitId!]: Math.min(12, added?.capacity ?? MAX_TRANSFER_QUANTITY),
+        }));
+      }
+      refresh((value) => value + 1);
+      return;
+    }
+    if (kind === "hire_worker") {
+      const hasFreeSlot = (id: string) => {
+        const st = engine.getStation(id);
+        return Boolean(st && stationOccupancy(st) < stationBikeLimit(state.level, id));
+      };
+      const preferred =
+        (selectedStationId && hasFreeSlot(selectedStationId) ? selectedStationId : null) ||
+        operational.find((s) => hasFreeSlot(s.id))?.id;
+      if (!preferred) {
+        notify("全校站点车位均已满，请先清出 1 个空位再增聘工人", "error");
+        return;
+      }
+      const res = engine.addWorkerAtStation(preferred, quote.cost);
+      notify(res.message, res.ok ? "success" : "error");
+      refresh((value) => value + 1);
+      return;
+    }
+    const res = engine.upgradeTruckCapacity(ENDLESS_CAPACITY_UPGRADE_STEP, quote.cost);
+    notify(res.message, res.ok ? "success" : "error");
+    refresh((value) => value + 1);
+  };
+
+  const handleFastForwardNightPrep = () => {
+    const res = engine.fastForwardNightPrep();
+    if (!res.ok) {
+      notify(res.message, "error");
+      return;
+    }
+    audioManager.playSfx("task");
+    setToast({ text: res.message, tone: "success" });
+    refresh((value) => value + 1);
+  };
 
   const handleResetFreshPlay = onResetFreshPlay
     ? () => {
@@ -1643,7 +1900,7 @@ export function GameScreen({
                 ref={objectiveButtonRef}
                 type="button"
                 data-sfx="task"
-                className={`${styles.clockPill} ${missionOpen ? styles.clockPillOpen : ""} ${missionComplete ? styles.clockPillDone : ""} ${tacticalFrozen ? styles.clockPillFrozen : ""}`}
+                className={`${styles.clockPill} ${missionOpen ? styles.clockPillOpen : ""} ${missionComplete ? styles.clockPillDone : ""} ${tacticalFrozen ? styles.clockPillFrozen : ""} ${nightPrep && !tacticalFrozen ? styles.clockPillNight : ""}`}
                 onClick={() => {
                   const next = !missionOpen;
                   closeTopPopovers();
@@ -1651,9 +1908,10 @@ export function GameScreen({
                 }}
               >
                 <span className={styles.clockTop}>
-                  <Icon name={missionComplete ? "check" : "clock"} size={13} />
+                  <Icon name={missionComplete ? "check" : nightPrep ? "moon" : "clock"} size={13} />
+                  {dayPrefix && <span className={styles.dayBadge}>{dayPrefix}</span>}
                   <strong>{formatGameTime(state.gameMinute)}</strong>
-                  <em className={tacticalFrozen ? styles.phaseTagFrozen : styles.phaseTag}>
+                  <em className={tacticalFrozen ? styles.phaseTagFrozen : nightPrep ? styles.phaseTagNight : styles.phaseTag}>
                     {tacticalFrozen ? (
                       <>
                         <i className={styles.freezeDot} aria-hidden="true" />
@@ -1759,8 +2017,116 @@ export function GameScreen({
           </div>
           </div>
 
+          {/* 夜间预置状态与一键跳至天亮控制条 */}
+          {nightPrep && !anyTopInfoOpen && !showTutorial && state.status === "playing" && (
+            <div className={styles.nightPrepBar} role="region" aria-label="夜间预置进度">
+              <span className={styles.nightPrepLead}>
+                <Icon name="moon" size={14} />
+                <b>{nightPrep.windowLabel}</b>
+              </span>
+              <div className={styles.nightPrepChips}>
+                {state.endless?.enabled && (
+                  <span
+                    className={styles.nightPrepForecastChip}
+                    title={state.endless.nextModifier.description}
+                  >
+                    明日 {state.endless.nextModifier.name}
+                  </span>
+                )}
+                {nightPrep.stations.map((item) => (
+                  <button
+                    key={item.stationId}
+                    type="button"
+                    data-sfx="select"
+                    className={`${styles.nightPrepChip} ${item.met ? styles.nightPrepChipDone : ""}`}
+                    onClick={() => handleSelectStation(item.stationId)}
+                    title={`查看 ${item.shortName} 预置进度`}
+                  >
+                    <span>{item.shortName}</span>
+                    <strong>{item.available}/{item.target}</strong>
+                    {item.met && <Icon name="check" size={11} />}
+                  </button>
+                ))}
+                {nightPrep.maxLowBattery !== null && (
+                  <span
+                    className={`${styles.nightPrepChip} ${nightPrep.lowBatteryMet ? styles.nightPrepChipDone : ""}`}
+                    title={`目标：全校低电车不超过 ${nightPrep.maxLowBattery} 辆`}
+                  >
+                    <span>全校低电</span>
+                    <strong>
+                      {nightPrep.lowBatteryMet
+                        ? `${nightPrep.totalLowBattery} 达标`
+                        : `${nightPrep.totalLowBattery} (≤${nightPrep.maxLowBattery})`}
+                    </strong>
+                    {nightPrep.lowBatteryMet && <Icon name="check" size={11} />}
+                  </span>
+                )}
+              </div>
+              {state.endless?.enabled && (
+                <button
+                  type="button"
+                  data-sfx="select"
+                  className={`${styles.nightPrepShopBtn} ${endlessShopOpen ? styles.nightPrepShopBtnActive : ""}`}
+                  onClick={() => setEndlessShopOpen((prev) => !prev)}
+                  aria-expanded={endlessShopOpen}
+                >
+                  <Icon name="spark" size={13} />
+                  <span>扩编</span>
+                </button>
+              )}
+              <button
+                type="button"
+                data-sfx="task"
+                className={`${styles.nightPrepSkipBtn} ${nightPrep.allMet ? styles.nightPrepSkipBtnReady : ""}`}
+                onClick={handleFastForwardNightPrep}
+                title={`快进至 ${formatDayTime(nightPrep.wakeMinute, state.level.startMinute, Boolean(state.endless?.enabled))}（在途拖车与工人照常结算）`}
+              >
+                <Icon name="sun" size={13} />
+                <span>{nightPrep.allMet ? `预置完毕 跳至 ${formatGameTime(nightPrep.wakeMinute)}` : `跳至 ${formatGameTime(nightPrep.wakeMinute)}`}</span>
+              </button>
+            </div>
+          )}
+
+          {/* 无限模式夜间扩编升级浮卡 */}
+          {state.endless?.enabled && nightPrep && endlessShopOpen && !anyTopInfoOpen && !showTutorial && state.status === "playing" && (
+            <section className={styles.endlessShopCard} role="dialog" aria-label="夜间车队扩编">
+              <header className={styles.endlessShopHead}>
+                <strong>夜间车队扩编</strong>
+                <small>当前资金 ¥{Math.round(state.funds).toLocaleString("zh-CN")}</small>
+                <button
+                  type="button"
+                  data-sfx="none"
+                  className={styles.closeMini}
+                  onClick={() => setEndlessShopOpen(false)}
+                  aria-label="关闭扩编面板"
+                >
+                  <Icon name="close" size={13} />
+                </button>
+              </header>
+              <div className={styles.endlessShopList}>
+                {endlessUpgrades.map((item) => (
+                  <div key={item.kind} className={styles.endlessShopRow}>
+                    <div>
+                      <strong>{item.label}</strong>
+                      <small>{item.description}</small>
+                    </div>
+                    <button
+                      type="button"
+                      data-sfx="task"
+                      className={item.available ? styles.endlessBuyBtn : styles.endlessBuyBtnDisabled}
+                      disabled={!item.available}
+                      onClick={() => handleBuyEndlessUpgrade(item.kind)}
+                    >
+                      {item.available ? `¥${item.cost}` : (item.reason ?? `¥${item.cost}`)}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* 顶部居中统一轻量新消息提示（反馈与调度动态合流，不再出现在左下角） */}
-          {activeBannerNotice && (
+          {activeBannerNotice && !nightPrep && (
             <button
               type="button"
               data-sfx="notification"
@@ -1851,38 +2217,109 @@ export function GameScreen({
           </button>
 
           {debugEnabled && (
-            <button
-              type="button"
-              className={styles.railBtn}
-              onClick={() => setDebugOpen(true)}
-              aria-label="打开调试工具"
-              title="调试工具"
-            >
-              <Icon name="debug" size={17} />
-              <span>调试</span>
-            </button>
+            <>
+              <button
+                type="button"
+                data-sfx="none"
+                className={`${styles.railBtn} ${autoOperateEnabled ? styles.railBtnAutoActive : ""}`}
+                onClick={toggleAutoOperate}
+                aria-label={autoOperateEnabled ? "关闭自动运营" : "开启自动运营"}
+                aria-pressed={autoOperateEnabled}
+                title={autoOperateEnabled ? "关闭自动运营，恢复手动操作" : "开启自动运营沙盒（仅调试模式）"}
+              >
+                <Icon name="spark" size={17} />
+                <span>自动</span>
+                {autoOperateEnabled && <i className={styles.railPulseDot} aria-hidden="true" />}
+              </button>
+
+              <button
+                type="button"
+                className={styles.railBtn}
+                onClick={() => setDebugOpen(true)}
+                aria-label="打开调试工具"
+                title="调试工具"
+              >
+                <Icon name="debug" size={17} />
+                <span>调试</span>
+              </button>
+            </>
           )}
         </aside>
 
-        {/* ===== 顶部锚定：精简关卡任务弹层 ===== */}
+        {/* ===== 顶部锚定：精简关卡任务 / 无限运营简报弹层 ===== */}
         {missionOpen && (
-          <section className={styles.missionPopover} data-tutorial-avoid="true" role="dialog" aria-label="关卡任务">
-            <header className={styles.popHead}>
-              <strong>{level.tutorial.title}</strong>
-              <button type="button" data-sfx="none" className={styles.closeMini} onClick={() => setMissionOpen(false)} aria-label="关闭任务">
-                <Icon name="close" size={14} />
-              </button>
-            </header>
-            <p className={styles.missionGoal}>{level.tutorial.goal}</p>
-            <div className={styles.missionSteps}>
-              {missionSteps.map((step, index) => (
-                <div className={step.done ? styles.missionStepDone : ""} key={step.label}>
-                  <span className={styles.stepNum}>{step.done ? <Icon name="check" size={11} /> : index + 1}</span>
-                  <strong>{step.label}</strong>
-                  {step.detail && <small>{step.detail}</small>}
+          <section className={styles.missionPopover} data-tutorial-avoid="true" role="dialog" aria-label={state.endless?.enabled ? "无限模式概况" : "关卡任务"}>
+            {state.endless?.enabled ? (
+              <>
+                <header className={styles.popHead}>
+                  <strong>第 {state.endless.day} 天 无限概况</strong>
+                  <button type="button" data-sfx="none" className={styles.closeMini} onClick={() => setMissionOpen(false)} aria-label="关闭概况">
+                    <Icon name="close" size={14} />
+                  </button>
+                </header>
+                <div className={styles.endlessMissionBody}>
+                  <div className={styles.endlessEventCard}>
+                    <div className={styles.endlessEventRow}>
+                      <span>今日</span>
+                      <strong>{state.endless.currentModifier.name}</strong>
+                    </div>
+                    <div className={styles.endlessEventTags}>
+                      <em>客流 {(state.endless.demandMultiplier * state.endless.currentModifier.demandMultiplier).toFixed(2)}×</em>
+                      <em>耗电 {state.endless.currentModifier.batteryDrainMultiplier.toFixed(2)}×</em>
+                      <em>车费 {state.endless.currentModifier.fareMultiplier.toFixed(2)}×</em>
+                    </div>
+                  </div>
+                  <div className={styles.endlessForecastRow}>
+                    <span>明日预告</span>
+                    <strong>{state.endless.nextModifier.name}</strong>
+                  </div>
+                  {state.endless.history.length > 0 && (
+                    <div className={styles.endlessHistoryList}>
+                      <small>近期日结</small>
+                      {state.endless.history.slice(-3).reverse().map((row) => (
+                        <div key={row.day} className={styles.endlessHistoryRow}>
+                          <b>第 {row.day} 天</b>
+                          <span>骑行 {row.ridesCompleted}</span>
+                          <span>+¥{row.complianceBonus}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    data-sfx="task"
+                    className={styles.endlessFinishBtn}
+                    onClick={() => {
+                      setMissionOpen(false);
+                      engine.finishEndlessRun();
+                      refresh((value) => value + 1);
+                    }}
+                  >
+                    <Icon name="flag" size={14} />
+                    主动收官并记分
+                  </button>
                 </div>
-              ))}
-            </div>
+              </>
+            ) : (
+              <>
+                <header className={styles.popHead}>
+                  <strong>{level.tutorial.title}</strong>
+                  <button type="button" data-sfx="none" className={styles.closeMini} onClick={() => setMissionOpen(false)} aria-label="关闭任务">
+                    <Icon name="close" size={14} />
+                  </button>
+                </header>
+                <p className={styles.missionGoal}>{level.tutorial.goal}</p>
+                <div className={styles.missionSteps}>
+                  {missionSteps.map((step, index) => (
+                    <div className={step.done ? styles.missionStepDone : ""} key={step.label}>
+                      <span className={styles.stepNum}>{step.done ? <Icon name="check" size={11} /> : index + 1}</span>
+                      <strong>{step.label}</strong>
+                      {step.detail && <small>{step.detail}</small>}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
           </section>
         )}
 
@@ -1911,7 +2348,7 @@ export function GameScreen({
                         <p>{voice.text}</p>
                         <small>
                           {state.level.stations.find((station) => station.id === voice.stationId)?.shortName}
-                          <time>{formatGameTime(voice.minute)}</time>
+                          <time>{formatDayTime(voice.minute, state.level.startMinute, Boolean(state.endless?.enabled))}</time>
                         </small>
                       </div>
                     </article>
@@ -1990,7 +2427,7 @@ export function GameScreen({
                     <article key={log.id} className={styles.logItem}>
                       <i className={styles[`tone_${log.tone}`]} />
                       <div>
-                        <span><strong>{log.title}</strong><time>{formatGameTime(log.minute)}</time></span>
+                        <span><strong>{log.title}</strong><time>{formatDayTime(log.minute, state.level.startMinute, Boolean(state.endless?.enabled))}</time></span>
                         <p>{log.detail}</p>
                       </div>
                     </article>
@@ -2384,19 +2821,19 @@ export function GameScreen({
                             <input
                               type="range"
                               min="0"
-                              max={MAX_TRANSFER_QUANTITY}
+                              max={selectedUnitMaxQty}
                               step="1"
                               value={transferQuantity}
                               aria-label="拖车托运数量"
                               className={styles.loadSlider}
-                              style={{ "--load-percent": `${(transferQuantity / MAX_TRANSFER_QUANTITY) * 100}%` } as CSSProperties}
+                              style={{ "--load-percent": `${(transferQuantity / selectedUnitMaxQty) * 100}%` } as CSSProperties}
                               onChange={(event) => setUnitQuantity(Number(event.target.value))}
                             />
                             <button
                               type="button"
                               className={styles.stepMiniBtn}
                               onClick={() => setUnitQuantity(Math.ceil((transferQuantity + 1) / 5) * 5)}
-                              disabled={transferQuantity >= MAX_TRANSFER_QUANTITY}
+                              disabled={transferQuantity >= selectedUnitMaxQty}
                               aria-label="增加托运数量"
                             >
                               +
@@ -2407,14 +2844,14 @@ export function GameScreen({
                           </div>
 
                           <div className={styles.quickPresets} aria-label="快捷托运数量">
-                            {TRANSFER_PRESETS.map((qty) => (
+                            {transferPresets.map((qty) => (
                               <button
                                 type="button"
                                 key={qty}
                                 className={transferQuantity === qty ? styles.presetActive : styles.presetChip}
                                 onClick={() => setUnitQuantity(qty)}
                               >
-                                {qty === 0 ? "空车" : qty === MAX_TRANSFER_QUANTITY ? `满${qty}` : `${qty}辆`}
+                                {qty === 0 ? "空车" : qty === selectedUnitMaxQty ? `满${qty}` : `${qty}辆`}
                               </button>
                             ))}
                           </div>
@@ -2684,6 +3121,20 @@ export function GameScreen({
         )}
       </main>
 
+      {/* 调试模式自动运营沙盒状态条（可随时一键停止并恢复手动接管） */}
+      {debugEnabled && autoOperateEnabled && !showTutorial && state.status === "playing" && (
+        <div className={styles.autoPilotBanner} role="status" aria-live="polite">
+          <span className={styles.autoPilotDot} aria-hidden="true" />
+          <strong>自动运营沙盒</strong>
+          <small>
+            派车 {autoOperatorRef.current?.getStats().dispatches ?? 0} 维修 {autoOperatorRef.current?.getStats().workerMoves ?? 0}
+          </small>
+          <button type="button" data-sfx="toggleOff" onClick={toggleAutoOperate}>
+            接管
+          </button>
+        </div>
+      )}
+
       {/* ===== 底部悬浮精巧指挥双胶囊（自然紧凑宽度，不占满底边） ===== */}
       <footer className={styles.commandDock}>
         <button
@@ -2750,7 +3201,7 @@ export function GameScreen({
             </span>
             <h2>暂停休息</h2>
             <p>
-              {stageLabelText} {formatGameTime(state.gameMinute)}
+              {stageLabelText} {formatDayTime(state.gameMinute, state.level.startMinute, Boolean(state.endless?.enabled))}
             </p>
             <small className={styles.pauseSaveHint}>当前运营进度已自动保存</small>
             <button
@@ -2807,7 +3258,7 @@ export function GameScreen({
           state.status === "playing"
             ? {
                 stageLabel: stageLabelText,
-                gameTime: formatGameTime(state.gameMinute),
+                gameTime: formatDayTime(state.gameMinute, state.level.startMinute, Boolean(state.endless?.enabled)),
                 onRestart: restartRun,
                 onExit: exitRun,
               }
@@ -2837,7 +3288,7 @@ export function GameScreen({
         onExit={exitRun}
         onUnlockAll={onUnlockAll}
         onReplayTutorial={
-          !customRun && levelNumber >= 1 && levelNumber <= 5
+          !customRun && (endlessMode || (levelNumber >= 1 && levelNumber <= 5) || levelNumber === 10)
             ? () => {
                 setDebugOpen(false);
                 closeTopPopovers();
@@ -2894,6 +3345,7 @@ export function GameScreen({
           missionComplete={state.endReason === "closing"}
           onRestart={restartRun}
           onExit={onExit}
+          exitLabel={exitLabel}
           onNext={onNextLevel}
           hasNext={hasNextLevel}
         />

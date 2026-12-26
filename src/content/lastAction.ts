@@ -2,11 +2,12 @@ export type LastPlayAction =
   | { mode: "campaign"; levelIndex: number }
   | { mode: "workshop"; mapName?: string }
   | { mode: "editor"; mapName?: string }
-  | { mode: "infinite" };
+  | { mode: "infinite"; mapId?: string; mapName?: string };
 
 const STORAGE_KEY = "xiaolan-last-action-v1";
 const TUTORIAL_PLAYED_KEY = "xiaolan-tutorial-played-v1";
 const LEVEL_TUTORIALS_KEY = "xiaolan-level-tutorials-v3";
+const ENDLESS_TUTORIAL_KEY = "xiaolan-endless-tutorial-v1";
 
 export function hasSeenLevelTutorial(levelNumber: number): boolean {
   try {
@@ -32,11 +33,30 @@ export function markLevelTutorialSeen(levelNumber: number): void {
   }
 }
 
-/** 清除全部关卡的新手教学已看标记（调试模式解锁关卡或测试教学时保留新手引导） */
+export function hasSeenEndlessTutorial(): boolean {
+  try {
+    if (typeof localStorage === "undefined") return false;
+    return localStorage.getItem(ENDLESS_TUTORIAL_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function markEndlessTutorialSeen(): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(ENDLESS_TUTORIAL_KEY, "1");
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/** 清除全部关卡与无限模式的新手教学已看标记（调试模式解锁关卡或测试教学时保留新手引导） */
 export function clearLevelTutorialsSeen(): void {
   try {
     if (typeof localStorage === "undefined") return;
     localStorage.removeItem(LEVEL_TUTORIALS_KEY);
+    localStorage.removeItem(ENDLESS_TUTORIAL_KEY);
   } catch {
     // Ignore storage errors
   }
@@ -69,6 +89,7 @@ export function resetFreshPlayTest(): void {
         STORAGE_KEY,
         TUTORIAL_PLAYED_KEY,
         LEVEL_TUTORIALS_KEY,
+        ENDLESS_TUTORIAL_KEY,
         "xiaolan-debug",
         "xiaolan-debug-unlocked",
       ];
@@ -110,7 +131,11 @@ export function loadLastPlayAction(): LastPlayAction | null {
       return { mode: "editor", mapName: typeof parsed.mapName === "string" ? parsed.mapName : undefined };
     }
     if (parsed.mode === "infinite") {
-      return { mode: "infinite" };
+      return {
+        mode: "infinite",
+        mapId: typeof parsed.mapId === "string" ? parsed.mapId : undefined,
+        mapName: typeof parsed.mapName === "string" ? parsed.mapName : undefined,
+      };
     }
     return null;
   } catch {

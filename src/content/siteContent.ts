@@ -4,11 +4,18 @@ export interface ContentSection {
   items?: string[];
 }
 
+export interface CreditLink {
+  label: string;
+  href: string;
+  title?: string;
+}
+
 export interface CreditEntry {
   name: string;
-  role: string;
+  role?: string;
   note?: string;
   href?: string;
+  links?: CreditLink[];
   logo?: string;
 }
 
@@ -25,18 +32,18 @@ export interface ChangelogRelease {
   changes: string[];
 }
 
-export const appVersion = "0.3.0";
+export const appVersion = "0.4.0";
 
 export const privacyPolicy = {
-  updatedAt: "2026-12-05",
+  updatedAt: "2026-12-26",
   intro:
     "本页面说明《小蓝调度员》如何处理游戏本地数据以及创意工坊地图上传功能提交的信息。",
   sections: [
     {
       heading: "本地保存的信息",
       paragraphs: [
-        "游戏会在本地存储中保存主题、声音、调试开关、关卡解锁与星级记录、创意工坊收藏与本机屏蔽偏好、创作者会话令牌（不含明文口令），以及地图编辑器草稿。",
-        "这些数据仅保存在你的设备本地，用于恢复游戏设置、创作内容和便捷管理自己的社区地图。",
+        "游戏会在本地存储中保存主题、声音、调试开关、关卡解锁与星级记录、无限模式存档与存活纪录、创意工坊收藏与本机屏蔽偏好、创作者会话令牌（不含明文口令），以及地图编辑器草稿。",
+        "这些数据仅保存在你的设备本地，用于恢复游戏设置、运营进度、创作内容和便捷管理自己的社区地图。",
       ],
     },
     {
@@ -64,30 +71,65 @@ export const privacyPolicy = {
 // 修改鸣谢内容和署名时，只需编辑下方数组。
 export const creditGroups: CreditGroup[] = [
   {
-    heading: "项目与制作",
+    heading: "开发",
     entries: [
       {
         name: "黄导",
-        role: "游戏设计、运营逻辑与开发",
-        href: "https://hd.berorg.com",
         logo: "images/hd-logo.png",
+        links: [
+          {
+            label: "个人主页",
+            href: "https://hd.berorg.com",
+            title: "黄导个人主页",
+          },
+          {
+            label: "黄导游戏导航",
+            href: "https://hd.berorg.com/Cilent/2026/Games",
+            title: "黄导制作的游戏导航",
+          },
+        ],
       },
     ],
   },
   {
-    heading: "内容与支持",
+    heading: "特别鸣谢",
     entries: [
-      { name: "7MA、中国海洋大学", role: "项目灵感来源" },
-      { name: "好好", role: "支持、试玩与陪伴" },
-      { name: "曈、火星胖能猫yu、高同学、绷绷炸弹...", role: "试玩与问题反馈" },
+      {
+        name: "圈圈",
+      },
+    ],
+  },
+  {
+    heading: "鸣谢",
+    entries: [
+      {
+        name: "edan 坨坨 高同学 我是东北小丸子 HD2 basdfg 好好 小熊软糖 Wty 绷绷炸弹 火星胖能猫yu",
+      },
     ],
   },
 ];
+
+export const creditsAiNote = "部分内容由AI生成";
 
 export const creditsFooterNote =
   "感谢这个伟大的时代，感谢AI的蓬勃发展，让想法能够轻易地落地为现实。";
 
 export const changelogReleases: ChangelogRelease[] = [
+  {
+    version: "0.4.0",
+    date: "2026-12-26",
+    title: "无限模式上线、双章 12 关跨夜布阵与工坊无限兼容",
+    summary:
+      "正式推出跨日永续运营「无限模式」与完整 12 关双章战役，新增傍晚到次日午间的夜间预置机制、12 站南北双宿舍环线地图、工坊地图无限模式全兼容与调试模式自动运营沙盒。",
+    changes: [
+      "第二章扩充至 6 关（全战役共 12 关）：在原有 2-1 至 2-3 基础上新增「2-4 守夜布阵」（18:00 至次日 12:30 跨夜运营）、「2-5 双苑环线」（全新 12 站南北双宿舍大校园）与「2-6 昼夜终章」（双宿舍跨夜综合大考），形成由浅入深的完整双章 12 关递进体系。",
+      "跨夜运营与夜间预置机制：支持跨零点时钟与次日高峰判定；深夜 22:30 后进入零客流、零拥堵的「夜间预置」窗口，顶部实时显示宿舍备车与全校低电清零进度，布车就绪后可一键「跳至天亮」（在途拖车与循环专线均真实结算到位）。",
+      "无限模式正式上线：开放蓝白轻拟态选图大厅，内置「经典十站校园」「双苑十二站环线」「西海岸实景校区」3 张官方运营图；支持 24 小时永续循环、每日 06:00 合规日结与日薪刷新、客流逐日递增、6 种校园天气/事件轮换与明日预告、深夜「扩编」增购拖车/增聘工人/车厢扩容，以及局内 3 步首次互动引导与存活纪录统计。",
+      "创意工坊全面兼容无限模式：无限模式引擎自动适配任意站点类型组合与规模的工坊地图（含单类型或无宿舍小图客流缩放、车队资金安全兜底、可达成夜间目标与路网连通性体检）；支持从创意工坊详情页或无限大厅「工坊地图」页签双入口开局，存档与最高天数完全互通。",
+      "多端存档同步接口预留：设计并接入可插拔的无限模式云存档协议与确定性冲突合并接口，当前默认本地自动存档，后续可无缝对接云端多端同步。",
+      "调试模式自动运营沙盒：在调试模式下右侧工具栏新增独立「自动」按钮，可一键托管拖车调运、满站清淤、工人维保与夜间自动跳天亮，便于双手脱离观察沙盒推演。",
+    ],
+  },
   {
     version: "0.3.0",
     date: "2026-12-22",

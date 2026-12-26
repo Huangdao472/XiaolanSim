@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { formatGameTime } from "../lib/format";
+import { formatDayTime } from "../lib/format";
 import { exportJsonFileNative, exportJsonFileWeb, isNativeApp } from "../lib/nativeBridge";
 import type { GameEngine } from "../sim/GameEngine";
 import { Icon } from "./Icons";
@@ -44,14 +44,39 @@ export function DebugDrawer({
 }: DebugDrawerProps) {
   const state = engine.getState();
   const levelSpan = state.level.endMinute - state.level.startMinute;
-  const jumpTimes = [
-    { label: formatGameTime(state.level.startMinute + Math.min(20, levelSpan)), minute: state.level.startMinute + Math.min(20, levelSpan), note: "开局" },
-    { label: formatGameTime(state.level.startMinute + Math.round(levelSpan * 0.35)), minute: state.level.startMinute + Math.round(levelSpan * 0.35), note: "前段" },
-    { label: formatGameTime(state.level.startMinute + Math.round(levelSpan * 0.5)), minute: state.level.startMinute + Math.round(levelSpan * 0.5), note: "中段" },
-    { label: formatGameTime(state.level.startMinute + Math.round(levelSpan * 0.62)), minute: state.level.startMinute + Math.round(levelSpan * 0.62), note: "峰值" },
-    { label: formatGameTime(state.level.startMinute + Math.round(levelSpan * 0.75)), minute: state.level.startMinute + Math.round(levelSpan * 0.75), note: "后段" },
-    { label: formatGameTime(Math.max(state.level.startMinute, state.level.endMinute - 10)), minute: Math.max(state.level.startMinute, state.level.endMinute - 10), note: "收尾" },
-  ];
+  const isEndless = Boolean(state.endless?.enabled);
+  const endlessDayBase = isEndless
+    ? Math.max(0, Math.floor((state.gameMinute - 360) / 1440)) * 1440
+    : 0;
+  const nightPrepWin = state.level.demandWindows.find((w) => w.phaseKind === "night_prep");
+  const rawJumpTimes = isEndless
+    ? [
+        { minute: endlessDayBase + 455, note: "早八" },
+        { minute: endlessDayBase + 700, note: "午峰" },
+        { minute: endlessDayBase + 1040, note: "晚峰" },
+        { minute: endlessDayBase + (nightPrepWin?.startMinute ?? 1350) + 2, note: "夜间预置" },
+        { minute: endlessDayBase + 1800, note: "次日破晓" },
+        { minute: endlessDayBase + 1800 + 1440, note: "+2天黎明" },
+      ]
+    : [
+        { minute: state.level.startMinute + Math.min(20, levelSpan), note: "开局" },
+        { minute: state.level.startMinute + Math.round(levelSpan * 0.3), note: "前段" },
+        ...(nightPrepWin
+          ? [
+              { minute: nightPrepWin.startMinute + 2, note: "夜间预置" },
+              { minute: nightPrepWin.endMinute, note: "次日破晓" },
+            ]
+          : [
+              { minute: state.level.startMinute + Math.round(levelSpan * 0.5), note: "中段" },
+              { minute: state.level.startMinute + Math.round(levelSpan * 0.62), note: "峰值" },
+            ]),
+        { minute: state.level.startMinute + Math.round(levelSpan * 0.8), note: "后段" },
+        { minute: Math.max(state.level.startMinute, state.level.endMinute - 10), note: "收尾" },
+      ];
+  const jumpTimes = rawJumpTimes.map((item) => ({
+    ...item,
+    label: formatDayTime(item.minute, state.level.startMinute, isEndless),
+  }));
   const selectedConfig = state.level.stations.find((station) => station.id === selectedStationId);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importError, setImportError] = useState<string | null>(null);
@@ -104,8 +129,8 @@ export function DebugDrawer({
               <div><strong>时间旅行</strong><small>快速检查不同潮汐窗口</small></div>
             </div>
             <div className={styles.timeGrid}>
-              {jumpTimes.map((item) => (
-                <button type="button" key={item.label} onClick={() => jump(item.minute)}>
+              {jumpTimes.map((item, idx) => (
+                <button type="button" key={`${item.minute}-${idx}`} onClick={() => jump(item.minute)}>
                   <strong>{item.label}</strong>
                   <small>{item.note}</small>
                 </button>
@@ -130,7 +155,7 @@ export function DebugDrawer({
               <div><strong>选中站状态</strong><small>{selectedConfig?.name ?? "尚未选站"}</small></div>
             </div>
             <div className={styles.stateBox}>
-              <div><span>当前时间</span><strong>{formatGameTime(state.gameMinute)}</strong></div>
+              <div><span>当前时间</span><strong>{formatDayTime(state.gameMinute, state.level.startMinute, isEndless)}</strong></div>
               <div><span>可用车辆</span><strong>{engine.getStation(selectedStationId)?.availableBikes ?? 0}</strong></div>
               <div><span>等待人数</span><strong>{engine.getStation(selectedStationId)?.waitingStudents ?? 0}</strong></div>
               <div><span>随机种子</span><strong>{state.seed}</strong></div>

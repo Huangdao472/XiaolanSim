@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { audioManager } from "../audio/audioManager";
+import { buildWorkshopEndlessLevel } from "../content/endlessPresets";
+import { loadEndlessRecords } from "../content/endlessRecords";
+import { loadRunSnapshot } from "../content/runSave";
 import {
   blockWorkshopCreator,
   clearWorkshopPrefs,
@@ -32,6 +35,7 @@ import {
   saveWorkshopIdentity,
   type WorkshopIdentity,
 } from "../lib/workshopApi";
+import { checkEndlessMapReadiness } from "../sim/endless";
 import type { LevelConfig } from "../types/game";
 import { Icon } from "./Icons";
 import { WorkshopMapPreview } from "./WorkshopMapPreview";
@@ -52,10 +56,11 @@ function formatPublishedDate(iso?: string): string {
   return parsed.toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
 }
 
-export function WorkshopScreen({ onBack, onOpenEditor, onPlaytest }: {
+export function WorkshopScreen({ onBack, onOpenEditor, onPlaytest, onPlayEndless }: {
   onBack: () => void;
   onOpenEditor: (level?: LevelConfig) => void;
   onPlaytest: (level: LevelConfig) => void;
+  onPlayEndless?: (level: LevelConfig, fresh: boolean) => void;
 }) {
   const [selected, setSelected] = useState<WorkshopMap | null>(null);
   const [detailClosing, setDetailClosing] = useState(false);
@@ -331,6 +336,23 @@ export function WorkshopScreen({ onBack, onOpenEditor, onPlaytest }: {
     selected && identity && selected.source === "community" && selected.creator.id === identity.creatorId,
   );
   const mutedCount = prefs.hiddenMapIds.length + prefs.blockedCreatorIds.length;
+  const selectedEndlessLevel = selected ? buildWorkshopEndlessLevel(selected) : null;
+  const selectedEndlessSave = selectedEndlessLevel ? loadRunSnapshot(selectedEndlessLevel) : null;
+  const selectedEndlessSavedDay = selectedEndlessSave?.snapshot.state.endless?.day ?? 1;
+  const selectedEndlessBestDays = selectedEndlessLevel
+    ? (loadEndlessRecords().byMap[selectedEndlessLevel.id]?.bestDays ?? 0)
+    : 0;
+
+  const launchSelectedEndless = (fresh: boolean) => {
+    if (!selected || !selectedEndlessLevel || !onPlayEndless) return;
+    const readinessError = checkEndlessMapReadiness(selected.level);
+    if (readinessError) {
+      audioManager.playSfx("error");
+      setNotice(readinessError);
+      return;
+    }
+    onPlayEndless(selectedEndlessLevel, fresh);
+  };
 
   return <main className={`${styles.screen} ${selected ? styles.detailScreen : ""} ${exiting ? styles.screenExiting : ""}`}>
     <header className={styles.header}>
@@ -393,14 +415,37 @@ export function WorkshopScreen({ onBack, onOpenEditor, onPlaytest }: {
           <span aria-label={`运营时间：${formatGameTime(selected.level.startMinute)}至${formatGameTime(selected.level.endMinute)}`}><Icon name="clock" />{formatGameTime(selected.level.startMinute)} — {formatGameTime(selected.level.endMinute)}</span>
           <span aria-label={`初始资金：${selected.level.startingFunds}`}><Icon name="coin" />{selected.level.startingFunds.toLocaleString("zh-CN")}</span>
           <span aria-label={`站点数量：${selected.level.stations.length}`}><Icon name="map" />{selected.level.stations.length}</span>
+          {selectedEndlessBestDays > 0 && (
+            <span className={styles.factEndless} aria-label={`无限模式最高存活：${selectedEndlessBestDays} 天`}>
+              <Icon name="infinity" />无限 {selectedEndlessBestDays} 天
+            </span>
+          )}
         </div>
         <p className={styles.note}>
           {selected.source === "official"
-            ? "官方精选校园地图，支持直接试玩、下载 JSON 或在编辑器中二次创作。"
-            : `社区投稿地图，由 ${selected.creator.name} 发布${publishedDate ? `（${publishedDate}）` : ""}${updatedDate ? `，最近更新于 ${updatedDate}` : ""}；支持直接试玩、下载 JSON 或在编辑器中二次创作。`}
+            ? "官方精选校园地图，支持直接试玩、无限模式、下载 JSON 或在编辑器中二次创作。"
+            : `社区投稿地图，由 ${selected.creator.name} 发布${publishedDate ? `（${publishedDate}）` : ""}${updatedDate ? `，最近更新于 ${updatedDate}` : ""}；支持直接试玩、无限模式、下载 JSON 或在编辑器中二次创作。`}
         </p>
         <div className={styles.actions}>
-          <button type="button" data-sfx="task" className={styles.primary} onClick={() => onPlaytest(selected.level)}><Icon name="play" />一键试玩</button>
+          <button
+            type="button"
+            data-sfx="task"
+            className={`${styles.primary} ${onPlayEndless ? styles.primaryHalf : ""}`}
+            onClick={() => onPlaytest(selected.level)}
+          >
+            <Icon name="play" />一键试玩
+          </button>
+          {onPlayEndless && (
+            <button
+              type="button"
+              data-sfx="task"
+              className={styles.endlessPrimary}
+              onClick={() => launchSelectedEndless(!selectedEndlessSave)}
+            >
+              <Icon name="infinity" />
+              {selectedEndlessSave ? `继续无限 第${selectedEndlessSavedDay}天` : "无限模式"}
+            </button>
+          )}
           <button type="button" data-sfx="select" onClick={() => onOpenEditor(selected.level)}><Icon name="build" />{isOwner ? "编辑并更新" : "在编辑器中打开"}</button>
           <button type="button" data-sfx="none" onClick={() => download(selected)}><Icon name="download" />下载 JSON</button>
           <button
@@ -416,6 +461,15 @@ export function WorkshopScreen({ onBack, onOpenEditor, onPlaytest }: {
             <FavoriteIcon filled={activity.favorites.includes(selected.id)} />
             {activity.favorites.includes(selected.id) ? "已收藏" : "收藏"}
           </button>
+          {onPlayEndless && selectedEndlessSave && (
+            <button
+              type="button"
+              data-sfx="task"
+              onClick={() => launchSelectedEndless(true)}
+            >
+              <Icon name="restart" />重开无限
+            </button>
+          )}
         </div>
 
         {selected.source === "community" && (

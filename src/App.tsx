@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { audioManager, type SfxName } from "./audio/audioManager";
 import { campaignLevelAt, campaignLevels, loadCampaignLevel, mainMenuMap } from "./content/campaign";
+import { loadEndlessRecords } from "./content/endlessRecords";
 import {
   loadCampaignProgress,
   saveCampaignProgress,
@@ -20,6 +21,7 @@ import {
   appVersion,
   changelogReleases,
   creditGroups,
+  creditsAiNote,
   creditsFooterNote,
   privacyPolicy,
 } from "./content/siteContent";
@@ -34,6 +36,7 @@ import {
 } from "./lib/nativeBridge";
 import type { MapTheme } from "./render/MapRenderer";
 import type { LevelConfig } from "./types/game";
+import { EndlessLobbyModal } from "./ui/EndlessLobbyModal";
 import { GameModal, ModalLoadingBody } from "./ui/GameModal";
 import { GameScreen } from "./ui/GameScreen";
 import { LevelBriefing } from "./ui/LevelBriefing";
@@ -87,6 +90,9 @@ export default function App() {
   const [editorInitialLevel, setEditorInitialLevel] = useState<LevelConfig | undefined>();
   const [activeLevelNumber, setActiveLevelNumber] = useState(1);
   const [customRun, setCustomRun] = useState(false);
+  const [endlessRun, setEndlessRun] = useState(false);
+  const [endlessLobbyOpen, setEndlessLobbyOpen] = useState(false);
+  const [endlessReturn, setEndlessReturn] = useState<"menu" | "workshop">("menu");
   const [customReturn, setCustomReturn] = useState<"workshop" | "editor">("workshop");
   const [runKey, setRunKey] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -245,6 +251,7 @@ export default function App() {
       setActiveLevel(loadedCampaign.level);
       setActiveLevelNumber(loadedCampaign.index);
       setCustomRun(false);
+      setEndlessRun(false);
       if (screen !== "menu") {
         setReturnToLevelMenu(source === "levels");
         setScreen("menu");
@@ -280,6 +287,7 @@ export default function App() {
       setActiveLevel(loadedCampaign.level);
       setActiveLevelNumber(loadedCampaign.index);
       setCustomRun(false);
+      setEndlessRun(false);
       setBriefingOpen(false);
       markTutorialStarted();
       recordLastAction({ mode: "campaign", levelIndex: loadedCampaign.index });
@@ -327,6 +335,27 @@ export default function App() {
     setActiveLevel(customLevel);
     setActiveLevelNumber(0);
     setCustomRun(true);
+    setEndlessRun(false);
+    setRunKey((value) => value + 1);
+    setGameReady(false);
+    setLoading(true);
+    setScreen("game");
+  };
+
+  const startEndlessLevel = (
+    endlessLevel: LevelConfig,
+    fresh: boolean,
+    returnTo: "menu" | "workshop" = "menu",
+  ) => {
+    recordLastAction({ mode: "infinite", mapId: endlessLevel.id, mapName: endlessLevel.name });
+    setEndlessReturn(returnTo);
+    setEndlessLobbyOpen(false);
+    setBriefingOpen(false);
+    if (fresh) clearRunSnapshot(endlessLevel);
+    setActiveLevel(endlessLevel);
+    setActiveLevelNumber(0);
+    setCustomRun(false);
+    setEndlessRun(true);
     setRunKey((value) => value + 1);
     setGameReady(false);
     setLoading(true);
@@ -394,6 +423,7 @@ export default function App() {
   if (screen === "menu") {
     const campaign = { ...(campaignLevelAt(activeLevelNumber) ?? campaignLevels[0]!), level: activeLevel };
     const savedRun = briefingOpen ? loadRunSnapshot(activeLevel) : null;
+    const endlessBestDays = loadEndlessRecords().bestDaysOverall;
     const firstLevel = campaignLevels[0]?.level;
     const hasPlayedFirstLevel =
       tutorialPlayed ||
@@ -415,7 +445,7 @@ export default function App() {
           introEnabled={menuIntroEnabled}
           initialLevelMenuOpen={returnToLevelMenu}
           keepLevelMenuOnSelect
-          briefingOpen={briefingOpen}
+          briefingOpen={briefingOpen || endlessLobbyOpen}
           theme={theme}
           musicEnabled={musicEnabled}
           soundEnabled={soundEnabled}
@@ -440,6 +470,11 @@ export default function App() {
             setBriefingOpen(false);
             setScreen("workshop");
           }}
+          onOpenEndless={() => {
+            setBriefingOpen(false);
+            setEndlessLobbyOpen(true);
+          }}
+          endlessBestDays={endlessBestDays}
           onOpenEditor={() => {
             recordLastAction({ mode: "editor" });
             setBriefingOpen(false);
@@ -460,6 +495,17 @@ export default function App() {
             onStartFresh={startFreshGame}
           />
         )}
+        <EndlessLobbyModal
+          open={endlessLobbyOpen}
+          initialMapId={lastAction?.mode === "infinite" ? lastAction.mapId : undefined}
+          onClose={() => setEndlessLobbyOpen(false)}
+          onStartEndless={(level, fresh) => startEndlessLevel(level, fresh, "menu")}
+          onOpenWorkshop={() => {
+            setEndlessLobbyOpen(false);
+            recordLastAction({ mode: "workshop" });
+            setScreen("workshop");
+          }}
+        />
       </>
     );
   } else if (screen === "workshop") {
@@ -473,6 +519,7 @@ export default function App() {
             setScreen("editor");
           }}
           onPlaytest={(level) => loadCustomLevel(level, "workshop")}
+          onPlayEndless={(level, fresh) => startEndlessLevel(level, fresh, "workshop")}
         />
       </Suspense>
     );
@@ -500,6 +547,7 @@ export default function App() {
             levelNumber={activeLevelNumber}
             highestUnlocked={progress.unlocked}
             customRun={customRun}
+            endlessMode={endlessRun}
             theme={theme}
             debugEnabled={debugEnabled}
             debugEntryUnlocked={debugEntryUnlocked}
@@ -517,15 +565,26 @@ export default function App() {
             onExit={() => {
               setBriefingOpen(false);
               setReturnToLevelMenu(false);
+              if (endlessRun) {
+                setEndlessRun(false);
+                if (endlessReturn === "workshop") {
+                  setScreen("workshop");
+                } else {
+                  setEndlessLobbyOpen(true);
+                  setScreen("menu");
+                }
+                return;
+              }
               setScreen(customRun ? customReturn : "menu");
             }}
+            exitLabel={endlessRun && endlessReturn === "workshop" ? "返回工坊" : undefined}
             onRestart={startFreshGame}
             onLoadLevel={loadCustomLevel}
             onLevelComplete={recordCompletion}
             onNextLevel={nextLevel}
             onUnlockAll={unlockAllLevels}
             onResetFreshPlay={resetFreshPlayTest}
-            hasNextLevel={!customRun && activeLevelNumber < campaignLevels.length}
+            hasNextLevel={!customRun && !endlessRun && activeLevelNumber < campaignLevels.length}
           />
         </div>
         {loading && (
@@ -589,7 +648,7 @@ export default function App() {
               sections={privacyPolicy.sections}
             />
           ) : infoModal === "credits" ? (
-            <InfoPage kind="credits" groups={creditGroups} footnote={creditsFooterNote} />
+            <InfoPage kind="credits" groups={creditGroups} aiNote={creditsAiNote} footnote={creditsFooterNote} />
           ) : infoModal === "changelog" ? (
             <InfoPage kind="changelog" releases={changelogReleases} />
           ) : null}

@@ -207,7 +207,7 @@ function sourceRule(
 }
 
 export function defaultFlowConfig(window: DemandWindow): DemandFlowConfig {
-  const minute = window.startMinute;
+  const minute = ((window.startMinute % 1440) + 1440) % 1440;
   if (minute < 480) {
     const dormitoryDestinations = { teaching: 0.42, academy: 0.28, study: 0.2, life: 0.1 };
     const returnDestinations = { study: 0.15, life: 0.85 };

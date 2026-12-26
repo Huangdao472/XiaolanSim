@@ -84,15 +84,79 @@ export interface DemandFlowConfig {
   sources: DemandSourceRule[];
 }
 
+export type DemandWindowPhaseKind = "normal" | "night_prep";
+
 export interface DemandWindow {
   id: string;
   label: string;
   startMinute: number;
   endMinute: number;
   baseRate: number;
+  phaseKind?: DemandWindowPhaseKind;
   originWeights?: Record<string, number>;
   destinationWeights?: Record<string, number>;
   flow?: DemandFlowConfig;
+}
+
+export interface NightPrepStationTarget {
+  stationId: string;
+  minAvailable: number;
+}
+
+export interface NightPrepTarget {
+  summary: string;
+  stationTargets: NightPrepStationTarget[];
+  maxLowBattery?: number;
+}
+
+export type EndlessDayModifierId =
+  | "normal"
+  | "morning_assembly"
+  | "exam_week"
+  | "rain_rush"
+  | "campus_fair"
+  | "double_peak";
+
+export interface EndlessDayModifier {
+  id: EndlessDayModifierId;
+  name: string;
+  description: string;
+  demandMultiplier: number;
+  batteryDrainMultiplier: number;
+  fareMultiplier: number;
+  focusKinds?: StationKind[];
+}
+
+export interface EndlessDaySummary {
+  day: number;
+  modifierId: EndlessDayModifierId;
+  ridesCompleted: number;
+  revenue: number;
+  wageSpent: number;
+  complianceBonus: number;
+  peakComplaint: number;
+}
+
+export interface EndlessRunState {
+  enabled: true;
+  day: number;
+  demandMultiplier: number;
+  currentModifier: EndlessDayModifier;
+  nextModifier: EndlessDayModifier;
+  purchasedTrucks: number;
+  purchasedWorkers: number;
+  truckCapacityBonus: number;
+  dayStartRides: number;
+  dayStartRevenue: number;
+  dayStartWage: number;
+  dayPeakComplaint: number;
+  lastSettledDay: number;
+  history: EndlessDaySummary[];
+}
+
+export interface GameEngineOptions {
+  endless?: boolean;
+  initialDay?: number;
 }
 
 export interface TutorialConfig {
@@ -128,6 +192,7 @@ export interface LevelConfig {
   complaintFailure: number;
   complaintFailureMinutes?: number;
   disableMaintenance?: boolean;
+  nightPrepTarget?: NightPrepTarget;
   tutorial: TutorialConfig;
   stations: StationConfig[];
   edges: EdgeConfig[];
@@ -293,6 +358,7 @@ export interface GameState {
   score: number;
   stars: number;
   grade: ScoreGrade | null;
+  endless?: EndlessRunState | null;
 }
 
 export interface GameEngineSnapshot {

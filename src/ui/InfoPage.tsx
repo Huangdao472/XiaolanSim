@@ -7,7 +7,7 @@ import styles from "./InfoPage.module.css";
 
 type InfoPageProps =
   | { kind: "privacy"; updatedAt: string; intro: string; sections: ContentSection[] }
-  | { kind: "credits"; groups: CreditGroup[]; footnote?: string }
+  | { kind: "credits"; groups: CreditGroup[]; aiNote?: string; footnote?: string }
   | { kind: "changelog"; releases: ChangelogRelease[] };
 
 export function InfoPage(props: InfoPageProps) {
@@ -36,33 +36,53 @@ export function InfoPage(props: InfoPageProps) {
               <section key={group.heading}>
                 <h3>{group.heading}</h3>
                 <div className={styles.creditList}>
-                  {group.entries.map((entry) => (
-                    <article key={`${group.heading}-${entry.name}`}>
-                      <div>
-                        <span className={styles.creditIdentity}>
-                          {entry.logo ? (
-                            <img
-                              src={`${import.meta.env.BASE_URL}${entry.logo}`}
-                              alt={`${entry.name} Logo`}
-                              className={styles.creditLogo}
-                            />
+                  {group.entries.map((entry) => {
+                    const entryLinks = entry.links?.length
+                      ? entry.links
+                      : entry.href
+                        ? [{ label: "访问链接", href: entry.href }]
+                        : [];
+                    return (
+                      <article key={`${group.heading}-${entry.name}`}>
+                        <div className={styles.creditRow}>
+                          <span className={styles.creditIdentity}>
+                            {entry.logo ? (
+                              <img
+                                src={`${import.meta.env.BASE_URL}${entry.logo}`}
+                                alt={`${entry.name} Logo`}
+                                className={styles.creditLogo}
+                              />
+                            ) : null}
+                            <strong>{entry.name}</strong>
+                          </span>
+                          {entry.role ? (
+                            <span className={styles.creditRole}>{entry.role}</span>
                           ) : null}
-                          <strong>{entry.name}</strong>
-                        </span>
-                        <span className={styles.creditRole}>{entry.role}</span>
-                      </div>
-                      {entry.note ? <p>{entry.note}</p> : null}
-                      {entry.href ? (
-                        <a href={entry.href} target="_blank" rel="noreferrer">
-                          访问链接 ↗
-                        </a>
-                      ) : null}
-                    </article>
-                  ))}
+                        </div>
+                        {entry.note ? <p>{entry.note}</p> : null}
+                        {entryLinks.length > 0 ? (
+                          <div className={styles.creditLinks}>
+                            {entryLinks.map((link) => (
+                              <a
+                                key={link.href}
+                                href={link.href}
+                                title={link.title ?? link.label}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                {link.label} ↗
+                              </a>
+                            ))}
+                          </div>
+                        ) : null}
+                      </article>
+                    );
+                  })}
                 </div>
               </section>
             ))}
           </div>
+          {props.aiNote ? <p className={styles.creditAiNote}>{props.aiNote}</p> : null}
           {props.footnote ? <p className={styles.creditFootnote}>{props.footnote}</p> : null}
         </>
       ) : (
